@@ -1,3 +1,5 @@
+From: AI Studio
+
 # HANDOFF.md — Session Handoff
 
 - **App Version:** `Beta 1.13.6` (`1.13.6`)

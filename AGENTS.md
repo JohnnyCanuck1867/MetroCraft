@@ -17,13 +17,10 @@ Single source of truth for editing rules, workflow guardrails, and multi-assista
 
 Every AI assistant working on this repository must follow this lifecycle:
 
-1. **Session Start — Read Context First:**
-   - Read `PROJECT_STATE.md` and `HANDOFF.md` at the start of every session before planning or making edits.
-2. **During / After Work — Targeted `PROJECT_STATE.md` Updates:**
-   - Update `PROJECT_STATE.md` **only** when the Project File Map (files added, renamed, split, or removed), the locked version number, or the Task Queue / 5 most recent completed entries change (archiving any older completed entries to `CHANGELOG.md`).
-3. **Session End — Overwrite `HANDOFF.md` (Strictly < 25 Lines):**
-   - Completely overwrite `HANDOFF.md` at the end of every session (strictly **under 25 lines** total) with:
-     - Modified, added, or split files
-     - Changed imports, exports, or function/type names
-     - Current build/lint status
-     - Immediate next step
+- **Platform Labels & Equivalence:** Identify your platform using a standard tag (e.g., `AI Studio`, `Gemini`, `Claude`, `Grok`). Treat `AI Studio` and `Gemini` as equivalent aliases for the same Google AI Studio environment when comparing authorship.
+- **Session Start:** Read `PROJECT_STATE.md` and `HANDOFF.md` before making edits. If `HANDOFF.md` was written by a different platform, inspect the listed files first so your context matches the current codebase.
+- **Updating `HANDOFF.md`:** Check the `From: [Platform]` line at the top of `HANDOFF.md` before writing:
+  - If the header matches your current platform (including equivalent aliases like `AI Studio` / `Gemini`), **append** your new session notes to the existing entries so earlier edits from this streak are preserved.
+  - If the header is from a different platform, **overwrite** the file completely, set line 1 to `From: [Your Platform]`, and write a fresh brief.
+  - Keep all entries concise, covering modified/split files, changed imports/exports/function names, current build status, and the immediate next step.
+- **File Size Flag (No Auto-Split):** Do not automatically split files during feature or bug-fix tasks. If a file you are already editing exceeds ~1,250 lines, note it in `HANDOFF.md` as a candidate for a future modular split.
