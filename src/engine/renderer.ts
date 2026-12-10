@@ -1,0 +1,57 @@
+import { GRID_H, GRID_W, GameState, TILE_SIZE } from '../types/game';
+import { renderRoutesAndFleet } from './render/renderRoutesAndFleet';
+import { renderSystemMapCanvas } from './render/renderSystemMap';
+import { renderTransitInfra } from './render/renderTransitInfra';
+import {
+  CameraState,
+  RenderBounds,
+  RenderOptions,
+  tileToWorldCenter,
+} from './render/renderUtils';
+import { renderWorldBase } from './render/renderWorldBase';
+
+export type { CameraState, RenderOptions };
+export { tileToWorldCenter, renderSystemMapCanvas };
+
+export function renderMapCanvas(
+  canvas: HTMLCanvasElement,
+  gameState: GameState | null,
+  cam: CameraState,
+  opts: RenderOptions
+): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const w = canvas.width;
+  const h = canvas.height;
+
+  ctx.fillStyle = '#08101e';
+  ctx.fillRect(0, 0, w, h);
+
+  if (!gameState) return;
+
+  const halfW = w / 2 / cam.zoom;
+  const halfH = h / 2 / cam.zoom;
+  const bounds: RenderBounds = {
+    minX: Math.max(0, Math.floor((cam.x - halfW) / TILE_SIZE) - 2),
+    maxX: Math.min(GRID_W - 1, Math.ceil((cam.x + halfW) / TILE_SIZE) + 2),
+    minY: Math.max(0, Math.floor((cam.y - halfH) / TILE_SIZE) - 2),
+    maxY: Math.min(GRID_H - 1, Math.ceil((cam.y + halfH) / TILE_SIZE) + 2),
+    isUndergroundView:
+      opts.activeElevationView === '-1' ||
+      opts.activeElevationView === '-2' ||
+      opts.activeElevationView === '-3',
+    isElevatedView: opts.activeElevationView === '1',
+  };
+
+  ctx.save();
+  ctx.translate(w / 2, h / 2);
+  ctx.scale(cam.zoom, cam.zoom);
+  ctx.translate(-cam.x, -cam.y);
+
+  renderWorldBase(ctx, gameState, cam, opts, bounds);
+  renderTransitInfra(ctx, gameState, cam, opts, bounds);
+  renderRoutesAndFleet(ctx, gameState, cam, opts, bounds);
+
+  ctx.restore();
+}

@@ -1,0 +1,790 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActiveTool,
+  DEFAULT_ROUTE_COLORS,
+  DefaultRouteColors,
+  DrawerKey,
+  ElevationKey,
+  GameMode,
+  GameState,
+  GRID_H,
+  GRID_W,
+  OverlayMode,
+  RouteScheduleByDay,
+  SysMapFilter,
+  TILE_SIZE,
+  TransitRoute,
+} from './types/game';
+import {
+  getDefaultColorForRoute,
+  mergeAgencySettings,
+} from './utils/format';
+import { generateNewCity } from './engine/cityGenerator';
+import {
+  rebuildLiveVehicles,
+  recomputeAccessibilityAndDemand,
+  recordLedgerEntry,
+  stepSimulationTick,
+} from './engine/simulation';
+import { ensureRouteSchedule } from './engine/schedule';
+import { renderMapCanvas } from './engine/renderer';
+import { TitleScreen } from './components/TitleScreen';
+import { TopHeader } from './components/TopHeader';
+import { UtilityDrawer } from './components/UtilityDrawer';
+import { BottomNav } from './components/BottomNav';
+import { SideDrawer } from './components/SideDrawer';
+import { PlacementControls } from './components/PlacementControls';
+import { ProjectCornerHud } from './components/ProjectCornerHud';
+import { TutorialTracker } from './components/TutorialTracker';
+import { CurbStopOverlays } from './components/CurbStopOverlays';
+import {
+  StationOverlayData,
+  StationOverlays,
+  TerminalOverlays,
+  TrackTechOverlayData,
+  TrackTechOverlays,
+} from './components/TerminalOverlays';
+import { LedgerModal } from './components/Modals';
+import { GovernanceModal, GovernanceTab } from './components/GovernanceModal';
+import { useCanvasInteraction } from './hooks/useCanvasInteraction';
+import { useFacilityAndProjectHandlers } from './hooks/useFacilityAndProjectHandlers';
+import { useMapTileActions } from './hooks/useMapTileActions';
+import { useRouteBuilder } from './hooks/useRouteBuilder';
+import { useTutorialController } from './hooks/useTutorialController';
+
+export default function App() {
+  const [gameState, setGameState] = useState<GameState | null>(null);
+  const gameStateRef = useRef<GameState | null>(null);
+
+  // HUD / UI state
+  const [hudPulse, setHudPulse] = useState(0);
+  const [simSpeed, setSimSpeed] = useState<number>(1);
+  const simSpeedRef = useRef<number>(1);
+
+  const [activeDrawer, setActiveDrawer] = useState<DrawerKey>(null);
+  const [activeTool, setActiveTool] = useState<ActiveTool>(null);
+  const activeToolRef = useRef<ActiveTool>(null);
+
+  const [activeElevationView, setActiveElevationView] = useState<ElevationKey>('all');
+  const [overlayMode, setOverlayMode] = useState<OverlayMode>('none');
+  const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
+  const [highlightRouteStopsId, setHighlightRouteStopsId] = useState<string | null>(null);
+  const [showAllStops, setShowAllStops] = useState<boolean>(false);
+  const [selectedStopRef, setSelectedStopRef] = useState<{ routeId: string; stopId: string } | null>(null);
+  const [focusedDivisionId, setFocusedDivisionId] = useState<string | null>(null);
+  const [sysMapFilter, setSysMapFilter] = useState<SysMapFilter>('all');
+
+  const [activeDraftPhaseIdx, setActiveDraftPhaseIdx] = useState<number>(0);
+  const [rampDirIdx, setRampDirIdx] = useState<number>(0);
+  const [dragBuildEnabled, setDragBuildEnabled] = useState<boolean>(false);
+
+  const [showLedgerModal, setShowLedgerModal] = useState<boolean>(false);
+  const [governanceTab, setGovernanceTab] = useState<GovernanceTab | null>(null);
+  const [trackPopover, setTrackPopover] = useState<TrackTechOverlayData | null>(null);
+  const [stationPopover, setStationPopover] = useState<StationOverlayData | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [topHeaderBottom, setTopHeaderBottom] = useState<number>(76);
+  const toastTimeoutRef = useRef<number | null>(null);
+
+  // Keep refs synced
+  useEffect(() => {
+    simSpeedRef.current = simSpeed;
+  }, [simSpeed]);
+
+  useEffect(() => {
+    activeToolRef.current = activeTool;
+  }, [activeTool]);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    if (toastTimeoutRef.current) window.clearTimeout(toastTimeoutRef.current);
+    toastTimeoutRef.current = window.setTimeout(() => {
+      setToastMsg(null);
+    }, 3200);
+  }, []);
+
+  const syncHud = useCallback(() => {
+    setHudPulse((n) => (n + 1) % 1000000);
+  }, []);
+
+  const {
+    canvasRef,
+    camRef,
+    hoveredStopCluster,
+    setHoveredStopCluster,
+    hoveredStopClusterIdRef,
+    stopPopover,
+    setStopPopover,
+    hoveredTerminal,
+    setHoveredTerminal,
+    terminalPopover,
+    setTerminalPopover,
+    applyTileActionRef,
+    handleLocateTile,
+    worldToScreen,
+    findCurbClusterAtWorld,
+    handleCanvasPointerDown,
+    handleCanvasPointerMove,
+    handleCanvasPointerUp,
+    handleWheelZoom,
+  } = useCanvasInteraction({
+    gameState,
+    gameStateRef,
+    activeToolRef,
+    dragBuildEnabled,
+    selectedRouteId,
+    highlightRouteStopsId,
+    showAllStops,
+    setActiveTool,
+  });
+
+  // Launch or load city
+  const initCitySession = useCallback(
+    (state: GameState) => {
+      gameStateRef.current = state;
+      setGameState(state);
+      setActiveDrawer(null);
+      setActiveTool(null);
+      setSelectedRouteId(null);
+      setHighlightRouteStopsId(null);
+      setSelectedStopRef(null);
+      setHoveredStopCluster(null);
+      setStopPopover(null);
+      setHoveredTerminal(null);
+      setTerminalPopover(null);
+      setStationPopover(null);
+      setTrackPopover(null);
+      setFocusedDivisionId(null);
+      setActiveDraftPhaseIdx(0);
+      camRef.current = {
+        x: Math.floor(GRID_W * 0.48) * TILE_SIZE,
+        y: Math.floor(GRID_H * 0.62) * TILE_SIZE,
+        zoom: window.innerWidth < 640 ? 0.56 : 0.75,
+        hoverTile: null,
+      };
+      showToast(`Operations initialized in ${state.cityName}`);
+    },
+    [camRef, setHoveredStopCluster, setHoveredTerminal, setStopPopover, setTerminalPopover, showToast]
+  );
+
+  const {
+    tutorialSession,
+    setTutorialSession,
+    handleStartTutorial,
+    handleSwitchTutorialModule,
+    handleSkipTutorialStep,
+    handleExitTutorial,
+  } = useTutorialController({
+    gameStateRef,
+    camRef,
+    initCitySession,
+    setGovernanceTab,
+    setShowAllStops,
+    syncHud,
+    showToast,
+  });
+
+  const handleStartNewCity = useCallback(
+    (opts: { cityName: string; agencyName: string; mode: GameMode; seed: number }) => {
+      setTutorialSession(null);
+      const state = generateNewCity(opts.cityName, opts.agencyName, opts.mode, opts.seed);
+      initCitySession(state);
+    },
+    [initCitySession, setTutorialSession]
+  );
+
+  const handleLoadCityState = useCallback(
+    (state: GameState) => {
+      setTutorialSession(null);
+      initCitySession(state);
+    },
+    [initCitySession, setTutorialSession]
+  );
+
+  // Main simulation & render RAF loop
+  useEffect(() => {
+    if (!gameState) return;
+    let rafId = 0;
+    let lastTime = performance.now();
+    let hudTimer = 0;
+
+    const frame = (now: number) => {
+      const dtSec = Math.min(0.1, (now - lastTime) / 1000);
+      lastTime = now;
+
+      const st = gameStateRef.current;
+      if (st) {
+        const spd = simSpeedRef.current;
+        if (spd > 0) {
+          // 1x = 1 game hour every ~20 real seconds
+          const dtHours = (dtSec * spd) / 20;
+          const completedMsgs = stepSimulationTick(st, dtHours);
+          if (completedMsgs.length > 0) {
+            showToast(completedMsgs[completedMsgs.length - 1]);
+            syncHud();
+          }
+        }
+
+        const canvas = canvasRef.current;
+        if (canvas) {
+          renderMapCanvas(canvas, st, camRef.current, {
+            activeElevationView,
+            overlayMode,
+            selectedRouteId,
+            highlightRouteStopsId,
+            focusedDivisionId,
+            activeTool: activeToolRef.current,
+            rampDirIdx,
+            showAllStops,
+            showRouteShields: st.settings?.showRouteShields ?? true,
+            showStreetLabels: st.settings?.showStreetLabels ?? true,
+            selectedStopRef,
+            hoveredStopClusterId: hoveredStopClusterIdRef.current,
+          });
+        }
+
+        hudTimer += dtSec;
+        if (hudTimer >= 0.18) {
+          hudTimer = 0;
+          syncHud();
+        }
+      }
+
+      rafId = requestAnimationFrame(frame);
+    };
+
+    rafId = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(rafId);
+  }, [
+    gameState,
+    activeElevationView,
+    overlayMode,
+    selectedRouteId,
+    highlightRouteStopsId,
+    focusedDivisionId,
+    rampDirIdx,
+    showAllStops,
+    selectedStopRef,
+    syncHud,
+    showToast,
+    canvasRef,
+    camRef,
+    hoveredStopClusterIdRef,
+  ]);
+
+  // Sticky-mode fix: always clear activeTool when closing drawer, switching tabs, or canceling
+  const handleSelectDrawer = useCallback((drawer: Exclude<DrawerKey, null>) => {
+    setActiveTool(null);
+    setDragBuildEnabled(false);
+    setTrackPopover(null);
+    setActiveDrawer((prev) => (prev === drawer ? null : drawer));
+  }, []);
+
+  const handleCloseDrawer = useCallback(() => {
+    setActiveTool(null);
+    setDragBuildEnabled(false);
+    setTrackPopover(null);
+    setActiveDrawer(null);
+  }, []);
+
+  const handleCancelTool = useCallback(() => {
+    setActiveTool(null);
+    setDragBuildEnabled(false);
+    setTrackPopover(null);
+  }, []);
+
+  // Budget helper
+  const chargeCapital = useCallback(
+    (
+      st: GameState,
+      costM: number,
+      category: 'infra' | 'vehicles',
+      label: string
+    ): boolean => {
+      if (st.gameMode === 'budget' && st.treasury < costM) {
+        showToast(`Insufficient funds: requires $${costM.toFixed(2)}M`);
+        return false;
+      }
+      if (st.gameMode === 'budget') {
+        st.treasury -= costM;
+      }
+      recordLedgerEntry(st, category, label, -costM);
+      return true;
+    },
+    [showToast]
+  );
+
+  const { applyTileAction } = useMapTileActions({
+    gameStateRef,
+    activeToolRef,
+    camRef,
+    activeElevationView,
+    activeDraftPhaseIdx,
+    rampDirIdx,
+    selectedStopRef,
+    setActiveTool,
+    setSelectedStopRef,
+    setHighlightRouteStopsId,
+    setHoveredStopCluster,
+    setStopPopover,
+    setHoveredTerminal,
+    setTerminalPopover,
+    setStationPopover,
+    setTrackPopover,
+    findCurbClusterAtWorld,
+    worldToScreen,
+    chargeCapital,
+    showToast,
+    syncHud,
+  });
+
+  useEffect(() => {
+    applyTileActionRef.current = applyTileAction;
+  }, [applyTileAction, applyTileActionRef]);
+
+  const {
+    handleStartDrawRoute,
+    handleChangeDrawServiceType,
+    handleStartBranchRoute,
+    handleUndoRouteWaypoint,
+    handleFinishRoute,
+    handleAutoFinishRoute,
+    handleMirrorReturnRoute,
+    handleConfirmClosingLeg,
+    handleDiscardClosingLeg,
+    handleUpdateRoute,
+    handleRegenerateStops,
+    handleCopyRouteAsExpress,
+    handleCopyRouteAsOvernight,
+    handleSetRouteAllocation,
+    handleDispatchFleet,
+    handleReturnFleet,
+    handleDeleteRoute,
+  } = useRouteBuilder({
+    gameStateRef,
+    activeToolRef,
+    selectedRouteId,
+    highlightRouteStopsId,
+    setActiveDrawer,
+    setActiveTool,
+    setDragBuildEnabled,
+    setSelectedRouteId,
+    setHighlightRouteStopsId,
+    showToast,
+    syncHud,
+  });
+
+  const {
+    handleSpawnDepotGhost,
+    handleRotateDepotGhost,
+    handleConfirmDepotGhost,
+    handleUndoBusTerminalTile,
+    handleConfirmBusTerminal,
+    handleStartExpandTerminal,
+    handleConfirmStationBox,
+    handleRenameDepot,
+    handleBuyVehicles,
+    handleSellVehicle,
+    handleStartDraftProject,
+    handleExitDraftMode,
+    handleAddPhaseToProject,
+    handleSplitProjectIntoPhases,
+    handleRenameProject,
+    handleFinalizeProject,
+    handleDiscardProject,
+    handleLocateProject,
+    handleUndoCorridorWaypoint,
+    handleUndoTrackTile,
+    handleConfirmCorridorTrack,
+    handleConfirmTrackWidening,
+    handleUpdateTerminalSpeedLimit,
+    handleBuyTerminalWashroom,
+    handleBuyTerminalRetail,
+    handleBuyStationWashroom,
+    handleBuyStationRetail,
+    handleOpenStationBoxEditor,
+    handleBuyStationBikeRacks,
+    handleStartBuildBikeHub,
+    handleToggleStationBusker,
+    handleToggleAboveGroundPlatformLayout,
+    handleStartSuggestRowStops,
+    handleRecomputeSuggestRowStops,
+    handleConfirmSuggestRowStops,
+  } = useFacilityAndProjectHandlers({
+    gameStateRef,
+    activeToolRef,
+    camRef,
+    activeElevationView,
+    activeDraftPhaseIdx,
+    setActiveDrawer,
+    setActiveTool,
+    setDragBuildEnabled,
+    setFocusedDivisionId,
+    setActiveDraftPhaseIdx,
+    setHoveredTerminal,
+    setTerminalPopover,
+    setStationPopover,
+    handleLocateTile,
+    chargeCapital,
+    showToast,
+    syncHud,
+  });
+
+  // Title Screen
+  if (!gameState) {
+    return (
+      <TitleScreen
+        onStartNewCity={handleStartNewCity}
+        onLoadCityState={handleLoadCityState}
+        onStartTutorial={handleStartTutorial}
+      />
+    );
+  }
+
+  const hasBottomBanner = Boolean(activeTool);
+
+  return (
+    <div className="relative w-screen h-screen overflow-hidden bg-slate-950 select-none">
+      {/* Main Interactive City Grid Canvas */}
+      <canvas
+        ref={canvasRef}
+        onPointerDown={handleCanvasPointerDown}
+        onPointerMove={handleCanvasPointerMove}
+        onPointerUp={handleCanvasPointerUp}
+        onPointerLeave={() => {
+          setHoveredStopCluster(null);
+          setHoveredTerminal(null);
+        }}
+        onWheel={handleWheelZoom}
+        className="block w-full h-full touch-none cursor-crosshair"
+      />
+
+      {/* Top Header with Agency, Treasury, 3-Icon Governance Pill & Byline */}
+      <TopHeader
+        gameState={gameState}
+        onOpenGovernanceModal={(tab) => setGovernanceTab(tab)}
+        onOpenLedgerModal={() => setShowLedgerModal(true)}
+        onHeaderBottomChange={setTopHeaderBottom}
+      />
+
+      {/* Corner Project Cost/Time & Active Construction HUD */}
+      <ProjectCornerHud
+        gameState={gameState}
+        activeDraftPhaseIdx={activeDraftPhaseIdx}
+        hasActiveTool={Boolean(activeTool)}
+        onFinalizeProject={handleFinalizeProject}
+        onDiscardProject={handleDiscardProject}
+        onOpenProjectsDrawer={() => {
+          setActiveTool(null);
+          setActiveDrawer('infra');
+        }}
+        topOffsetPx={topHeaderBottom + 6}
+      />
+
+      {/* Left/Bottom Responsive Management Drawer */}
+      <SideDrawer
+        activeDrawer={activeDrawer}
+        onClose={handleCloseDrawer}
+        gameState={gameState}
+        hudPulse={hudPulse}
+        activeTool={activeTool}
+        onSelectTool={(t) => {
+          setActiveTool(t);
+          if (t && ((gameState.settings?.autoCloseDrawerOnTool ?? true) || window.innerWidth < 640)) {
+            setActiveDrawer(null);
+          }
+        }}
+        selectedRouteId={selectedRouteId}
+        highlightRouteStopsId={highlightRouteStopsId}
+        focusedDivisionId={focusedDivisionId}
+        sysMapFilter={sysMapFilter}
+        onSelectRoute={setSelectedRouteId}
+        onStartDrawRoute={handleStartDrawRoute}
+        onStartBranchRoute={handleStartBranchRoute}
+        onCopyAsExpress={handleCopyRouteAsExpress}
+        onCopyAsOvernight={handleCopyRouteAsOvernight}
+        onToggleShowStops={(id) =>
+          setHighlightRouteStopsId((prev) => (prev === id ? null : id))
+        }
+        onStartPlaceStops={(routeId) => {
+          setActiveDrawer(null);
+          setActiveTool({ kind: 'place_stops', routeId, lastDragTile: null });
+          showToast('Tap or Sweep along route corridor to place stops.');
+        }}
+        onUpdateRoute={handleUpdateRoute}
+        onRegenerateStops={handleRegenerateStops}
+        onSetRouteAllocation={handleSetRouteAllocation}
+        onDispatchFleet={handleDispatchFleet}
+        onReturnFleet={handleReturnFleet}
+        onDeleteRoute={handleDeleteRoute}
+        onLocateTile={handleLocateTile}
+        onFocusDivision={setFocusedDivisionId}
+        onSpawnDepotGhost={handleSpawnDepotGhost}
+        onRenameDepot={handleRenameDepot}
+        onBuyVehicles={handleBuyVehicles}
+        onSellVehicle={handleSellVehicle}
+        onSetSysMapFilter={setSysMapFilter}
+        onOpenScheduleOverview={() => setGovernanceTab('schedule')}
+        activeDraftPhaseIdx={activeDraftPhaseIdx}
+        onStartDraftProject={handleStartDraftProject}
+        onExitDraftMode={handleExitDraftMode}
+        onSelectDraftPhaseIdx={setActiveDraftPhaseIdx}
+        onAddPhaseToProject={handleAddPhaseToProject}
+        onSplitProjectIntoPhases={handleSplitProjectIntoPhases}
+        onRenameProject={handleRenameProject}
+        onFinalizeProject={handleFinalizeProject}
+        onDiscardProject={handleDiscardProject}
+        onLocateProject={handleLocateProject}
+        onStartSuggestRowStops={handleStartSuggestRowStops}
+      />
+
+      {/* Active Build / Direct Drag Depot Bar */}
+      <PlacementControls
+        gameState={gameState}
+        activeTool={activeTool}
+        rampDirIdx={rampDirIdx}
+        dragBuildEnabled={dragBuildEnabled}
+        onRotateRampDir={() => setRampDirIdx((i) => (i + 1) % 4)}
+        onToggleDragBuild={() => setDragBuildEnabled((d) => !d)}
+        onChangeDrawServiceType={handleChangeDrawServiceType}
+        onFinishRoute={handleFinishRoute}
+        onAutoFinishRoute={handleAutoFinishRoute}
+        onMirrorReturnRoute={handleMirrorReturnRoute}
+        onConfirmClosingLeg={handleConfirmClosingLeg}
+        onDiscardClosingLeg={handleDiscardClosingLeg}
+        onUndoRouteWaypoint={handleUndoRouteWaypoint}
+        onCancelTool={handleCancelTool}
+        onRotateDepotGhost={handleRotateDepotGhost}
+        onConfirmDepotGhost={handleConfirmDepotGhost}
+        onUpdateStationBox={(nextTool) => setActiveTool(nextTool)}
+        onConfirmStationBox={handleConfirmStationBox}
+        onUpdateBusTerminal={(nextTool) => setActiveTool(nextTool)}
+        onUndoBusTerminalTile={handleUndoBusTerminalTile}
+        onConfirmBusTerminal={handleConfirmBusTerminal}
+        onUndoCorridorWaypoint={handleUndoCorridorWaypoint}
+        onUndoTrackTile={handleUndoTrackTile}
+        onUpdateTrackTool={(nextTool) => setActiveTool(nextTool)}
+        onUpdateIslandTool={(nextTool) => setActiveTool(nextTool)}
+        onUpdateLoopTool={(nextTool) => setActiveTool(nextTool)}
+        onUpdateStationTool={(nextTool) => setActiveTool(nextTool)}
+        onUpdateSuggestRowStops={(nextTool) => setActiveTool(nextTool)}
+        onRecomputeSuggestRowStops={handleRecomputeSuggestRowStops}
+        onConfirmSuggestRowStops={handleConfirmSuggestRowStops}
+        onConfirmCorridorTrack={handleConfirmCorridorTrack}
+        onConfirmTrackWidening={handleConfirmTrackWidening}
+      />
+
+      {/* Compact Top-Right Utility Pill Bar (Zoom, Speed, Map Layers, Analytics, Map Key) */}
+      <UtilityDrawer
+        gameState={gameState}
+        simSpeed={simSpeed}
+        onSetSimSpeed={setSimSpeed}
+        activeElevationView={activeElevationView}
+        onSetElevationView={setActiveElevationView}
+        overlayMode={overlayMode}
+        onSetOverlayMode={setOverlayMode}
+        onZoomIn={() =>
+          (camRef.current.zoom = Math.min(2.6, camRef.current.zoom * 1.2))
+        }
+        onZoomOut={() =>
+          (camRef.current.zoom = Math.max(0.28, camRef.current.zoom * 0.82))
+        }
+        onResetZoom={() => (camRef.current.zoom = 0.78)}
+        topOffsetPx={topHeaderBottom + 6}
+        showAllStops={showAllStops}
+        onToggleShowAllStops={() => setShowAllStops((v) => !v)}
+        showStreetLabels={gameState.settings?.showStreetLabels ?? true}
+        onToggleStreetLabels={() => {
+          const cur = gameState.settings?.showStreetLabels ?? true;
+          gameState.settings = mergeAgencySettings({
+            ...gameState.settings,
+            showStreetLabels: !cur,
+          });
+          syncHud();
+        }}
+      />
+
+      {/* Bottom Navigation Bar */}
+      <BottomNav activeDrawer={activeDrawer} onSelectDrawer={handleSelectDrawer} />
+
+      {/* Interactive Tutorial Tracker Overlay */}
+      {tutorialSession && (
+        <TutorialTracker
+          gameState={gameState}
+          session={tutorialSession}
+          onLocateTile={handleLocateTile}
+          onSwitchModule={handleSwitchTutorialModule}
+          onSkipStep={handleSkipTutorialStep}
+          onExitTutorial={handleExitTutorial}
+        />
+      )}
+
+      {/* Curb Stop Desktop Hover Preview & Soft-Tap Popover */}
+      <CurbStopOverlays
+        hoveredStopCluster={hoveredStopCluster}
+        stopPopover={stopPopover}
+        onClosePopover={() => setStopPopover(null)}
+        onSelectRouteFromPopover={(routeId) => {
+          setSelectedRouteId(routeId);
+          setHighlightRouteStopsId(routeId);
+          setActiveDrawer('routes');
+          setStopPopover(null);
+        }}
+      />
+
+      {/* Surface Bus & Streetcar Terminal Hover Preview & Soft-Tap Popover */}
+      <TerminalOverlays
+        hoveredTerminal={hoveredTerminal}
+        terminalPopover={terminalPopover}
+        agencyBusTerminalSpeedLimit={gameState.busTerminalSpeedLimit ?? 15}
+        washroomFee={gameState.washroomFee ?? 0}
+        onClosePopover={() => setTerminalPopover(null)}
+        onSelectRouteFromPopover={(routeId) => {
+          setSelectedRouteId(routeId);
+          setHighlightRouteStopsId(routeId);
+          setActiveDrawer('routes');
+          setTerminalPopover(null);
+        }}
+        onExpandTerminal={handleStartExpandTerminal}
+        onUpdateTerminalSpeedLimit={handleUpdateTerminalSpeedLimit}
+        onBuyTerminalWashroom={handleBuyTerminalWashroom}
+        onBuyTerminalRetail={handleBuyTerminalRetail}
+      />
+
+      {/* Station Amenities & 3D Box Popover */}
+      <StationOverlays
+        stationPopover={stationPopover}
+        washroomFee={gameState.washroomFee ?? 0}
+        buskerPermitFee={gameState.buskerPermitFee ?? 75}
+        onClose={() => setStationPopover(null)}
+        onBuyStationWashroom={handleBuyStationWashroom}
+        onBuyStationRetail={handleBuyStationRetail}
+        onBuyStationBikeRacks={handleBuyStationBikeRacks}
+        onStartBuildBikeHub={handleStartBuildBikeHub}
+        onToggleStationBusker={handleToggleStationBusker}
+        onToggleAboveGroundPlatformLayout={handleToggleAboveGroundPlatformLayout}
+        onOpenStationBoxEditor={handleOpenStationBoxEditor}
+      />
+
+      {/* Clickable Track Leg Tech Specs Inspector */}
+      <TrackTechOverlays
+        trackPopover={trackPopover}
+        onClose={() => setTrackPopover(null)}
+      />
+
+      {/* Toast Notification Pill */}
+      {toastMsg && (
+        <div className="fixed top-[72px] left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-xl bg-slate-900/95 border border-sky-500/50 text-xs font-bold text-white shadow-xl pointer-events-none max-w-[90vw] truncate">
+          {toastMsg}
+        </div>
+      )}
+
+      {/* Modals */}
+      {showLedgerModal && (
+        <LedgerModal gameState={gameState} onClose={() => setShowLedgerModal(false)} />
+      )}
+
+      {governanceTab && (
+        <GovernanceModal
+          gameState={gameState}
+          initialTab={governanceTab}
+          showAllStops={showAllStops}
+          onToggleShowAllStops={() => setShowAllStops((v) => !v)}
+          onUpdatePolicies={(patch) => {
+            Object.assign(gameState, patch);
+            recomputeAccessibilityAndDemand(gameState);
+            rebuildLiveVehicles(gameState);
+            syncHud();
+          }}
+          onUpdateRouteSchedule={(routeId: string, nextSchedule: RouteScheduleByDay, syncFields) => {
+            const rt = gameState.routes.find((r) => r.id === routeId);
+            if (!rt) return;
+            rt.schedule = nextSchedule;
+            if (syncFields) {
+              Object.assign(rt, syncFields);
+            } else {
+              const norm = ensureRouteSchedule(rt, gameState);
+              rt.peakHeadway = norm.weekday.peakHeadway;
+              rt.offPeakHeadway = norm.weekday.offPeakHeadway;
+              if (rt.serviceType === 'Night') {
+                rt.nightHeadway = norm.weekday.offPeakHeadway;
+              }
+            }
+            rebuildLiveVehicles(gameState);
+            recomputeAccessibilityAndDemand(gameState);
+            syncHud();
+          }}
+          onUpdateSettings={(patch) => {
+            gameState.settings = mergeAgencySettings({
+              ...gameState.settings,
+              ...patch,
+            });
+            syncHud();
+          }}
+          onUpdateDefaultRouteColor={(key: keyof DefaultRouteColors, newColor: string) => {
+            const currentSettings = mergeAgencySettings(gameState.settings);
+            const prevColor = currentSettings.defaultRouteColors[key];
+            currentSettings.defaultRouteColors[key] = newColor;
+            gameState.settings = currentSettings;
+
+            const routeMatchesKey = (r: TransitRoute) => {
+              const svc = r.serviceType || 'Local';
+              if (key === 'busLocal') return r.mode === 'bus' && svc === 'Local';
+              if (key === 'busExpress') return r.mode === 'bus' && svc === 'Express';
+              if (key === 'busNight') return r.mode === 'bus' && svc === 'Night';
+              if (key === 'streetcar') return r.mode === 'streetcar' && svc !== 'Night';
+              if (key === 'streetcarNight') return r.mode === 'streetcar' && svc === 'Night';
+              if (key === 'lrt') return r.mode === 'lrt';
+              if (key === 'subwayExpress') return r.mode === 'subway' && svc === 'Express';
+              if (key === 'subway') return r.mode === 'subway' && svc !== 'Express';
+              return false;
+            };
+
+            for (const rt of gameState.routes) {
+              if (routeMatchesKey(rt) && rt.color.toLowerCase() === prevColor.toLowerCase()) {
+                rt.color = newColor;
+              }
+            }
+            rebuildLiveVehicles(gameState);
+            syncHud();
+          }}
+          onResetDefaultRouteColors={() => {
+            const currentSettings = mergeAgencySettings(gameState.settings);
+            const prevColors = { ...currentSettings.defaultRouteColors };
+            currentSettings.defaultRouteColors = { ...DEFAULT_ROUTE_COLORS };
+            gameState.settings = currentSettings;
+
+            for (const rt of gameState.routes) {
+              const svc = rt.serviceType || 'Local';
+              const nextDefault = getDefaultColorForRoute(currentSettings, rt.mode, svc);
+              const prevDefault = getDefaultColorForRoute(
+                { ...currentSettings, defaultRouteColors: prevColors },
+                rt.mode,
+                svc
+              );
+              if (rt.color.toLowerCase() === prevDefault.toLowerCase()) {
+                rt.color = nextDefault;
+              }
+            }
+            rebuildLiveVehicles(gameState);
+            syncHud();
+            showToast('Reset default modality route colours.');
+          }}
+          onRenameAgency={(name) => {
+            gameState.agencyName = name;
+            syncHud();
+          }}
+          onStartTutorial={handleStartTutorial}
+          onExitToTitle={() => {
+            setGovernanceTab(null);
+            setTutorialSession(null);
+            gameStateRef.current = null;
+            setGameState(null);
+          }}
+          onClose={() => setGovernanceTab(null)}
+          onToast={showToast}
+        />
+      )}
+    </div>
+  );
+}

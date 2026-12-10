@@ -1,0 +1,440 @@
+import { DEPOT_SPECS, GRID_H, GRID_W, GameState, TileCoord, isInfraOperational } from '../../types/game';
+import { idxOf, inBounds } from '../cityGenerator';
+import { isAtGradeRegionalCrossingTile } from '../city/genHelpers';
+import { EDGE_DELTAS } from '../terminals';
+
+export function getStreetIntersectionName(gameState: GameState, tx: number, ty: number): string {
+  const h = gameState.hStreetNames[ty] || 'Main St';
+  const v = gameState.vStreetNames[tx] || 'Centre Ave';
+  return `${h} & ${v}`;
+}
+
+export function getRoadDisplayName(gameState: GameState, tx: number, ty: number): string {
+  const ti = idxOf(tx, ty);
+  const rTier = gameState.roadTierArr[ti];
+  if (rTier === 5) {
+    return (
+      gameState.highwayNames[`H:${ty}`] ||
+      gameState.highwayNames[`V:${tx}`] ||
+      'Provincial Highway'
+    );
+  }
+  return getStreetIntersectionName(gameState, tx, ty);
+}
+
+/**
+ * Returns true if (x, y) is a surface road tile (tiers 1..4) directly abutting an operational
+ * Bus/Streetcar Terminal's Entrance or Exit gate, OR its paired twin carriageway tile across
+ * a divided arterial's yellow median (allowing legal left turns across the median into/out of terminals).
+ */
+export function isTerminalDrivewayRoadTile(
+  gameState: GameState,
+  x: number,
+  y: number
+): boolean {
+  if (!inBounds(x, y)) return false;
+  const ti = idxOf(x, y);
+  const tier = gameState.roadTierArr[ti];
+  if (tier < 1 || tier > 4) return false;
+
+  for (const bt of gameState.busTerminals || []) {
+    if (!isInfraOperational(bt) || bt.incomplete) continue;
+    const gates = [bt.entrance, bt.exit];
+    for (const gate of gates) {
+      if (!gate) continue;
+      const d = EDGE_DELTAS[gate.edgeDir];
+      const rx = gate.x + d.dx;
+      const ry = gate.y + d.dy;
+      if (!inBounds(rx, ry)) continue;
+      const rTier = gameState.roadTierArr[idxOf(rx, ry)];
+      if (rTier < 1 || rTier > 4) continue;
+      if (rx === x && ry === y) return true;
+      if (rTier === 3 || rTier === 4) {
+        const twin = getArterialTwinTile(gameState, rx, ry);
+        if (twin && twin.x === x && twin.y === y) return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function isSurfaceIntersectionTile(
+  gameState: GameState,
+  x: number,
+  y: number
+): boolean {
+  if (!inBounds(x, y)) return false;
+  const ti = idxOf(x, y);
+  const tier = gameState.roadTierArr[ti];
+  if (tier < 1 || tier > 4) return false;
+  if (isTerminalDrivewayRoadTile(gameState, x, y)) return true;
+  const isSurfV = (nx: number, ny: number) => {
+    if (!inBounds(nx, ny)) return false;
+    const nti = idxOf(nx, ny);
+    const nt = gameState.roadTierArr[nti];
+    if (nt >= 1 && nt <= 4) {
+      const na = gameState.roadAxisArr[nti];
+      return na === 'V' || na === 'X' || na === '';
+    }
+    return nt === 5 && gameState.roadGradeArr[nti] === 2;
+  };
+  const isSurfH = (nx: number, ny: number) => {
+    if (!inBounds(nx, ny)) return false;
+    const nti = idxOf(nx, ny);
+    const nt = gameState.roadTierArr[nti];
+    if (nt >= 1 && nt <= 4) {
+      const na = gameState.roadAxisArr[nti];
+      return na === 'H' || na === 'X' || na === '';
+    }
+    return nt === 5 && gameState.roadGradeArr[nti] === 1;
+  };
+  const hasPerpV = isSurfV(x, y - 1) || isSurfV(x, y + 1);
+  const hasPerpH = isSurfH(x - 1, y) || isSurfH(x + 1, y);
+  return hasPerpV && hasPerpH;
+}
+
+/**
+ * Determine one-way North American right-hand carriageway directions for 3-tile highways:
+ * - Horizontal highway: Top row = Westbound (dx = -1), Middle row = Median (blocked), Bottom row = Eastbound (dx = +1)
+ * - Vertical highway: Left col = Southbound (dy = +1), Middle col = Median (blocked), Right col = Northbound (dy = -1)
+ */
+export function getHighwayCarriagewayDirs(
+  gameState: GameState,
+  x: number,
+  y: number
+): { allowedDx: -1 | 0 | 1; allowedDy: -1 | 0 | 1 } {
+  const ti = idxOf(x, y);
+  if (gameState.roadTierArr[ti] !== 5) return { allowedDx: 0, allowedDy: 0 };
+
+  let allowedDx: -1 | 0 | 1 = 0;
+  let allowedDy: -1 | 0 | 1 = 0;
+
+  let sampleX = x;
+  if (gameState.roadGradeArr[ti] === 3) {
+    if (x - 3 >= 0 && gameState.roadTierArr[idxOf(x - 3, y)] === 5) sampleX = x - 3;
+    else if (x + 3 < GRID_W && gameState.roadTierArr[idxOf(x + 3, y)] === 5) sampleX = x + 3;
+  }
+  if (
+    gameState.roadGradeArr[ti] === 0 ||
+    gameState.roadGradeArr[ti] === 2 ||
+    gameState.roadGradeArr[ti] === 3
+  ) {
+    const nIs5 = y > 0 && gameState.roadTierArr[idxOf(sampleX, y - 1)] === 5;
+    const sIs5 = y + 1 < GRID_H && gameState.roadTierArr[idxOf(sampleX, y + 1)] === 5;
+    const isHBand =
+      gameState.roadAxisArr[idxOf(sampleX, y)] === 'H' ||
+      gameState.roadGradeArr[idxOf(sampleX, y)] === 2 ||
+      gameState.roadGradeArr[ti] === 3;
+    if (isHBand) {
+      if (sIs5 && !nIs5) allowedDx = -1;
+      else if (nIs5 && !sIs5) allowedDx = 1;
+    }
+  }
+
+  let sampleY = y;
+  if (gameState.roadGradeArr[ti] === 3) {
+    if (y - 3 >= 0 && gameState.roadTierArr[idxOf(x, y - 3)] === 5) sampleY = y - 3;
+    else if (y + 3 < GRID_H && gameState.roadTierArr[idxOf(x, y + 3)] === 5) sampleY = y + 3;
+  }
+  if (
+    gameState.roadGradeArr[ti] === 0 ||
+    gameState.roadGradeArr[ti] === 1 ||
+    gameState.roadGradeArr[ti] === 3
+  ) {
+    const wIs5 = x > 0 && gameState.roadTierArr[idxOf(x - 1, sampleY)] === 5;
+    const eIs5 = x + 1 < GRID_W && gameState.roadTierArr[idxOf(x + 1, sampleY)] === 5;
+    const isVBand =
+      gameState.roadAxisArr[idxOf(x, sampleY)] === 'V' ||
+      gameState.roadGradeArr[idxOf(x, sampleY)] === 1 ||
+      gameState.roadGradeArr[ti] === 3;
+    if (isVBand) {
+      if (eIs5 && !wIs5) allowedDy = 1;
+      else if (wIs5 && !eIs5) allowedDy = -1;
+    }
+  }
+
+  return { allowedDx, allowedDy };
+}
+
+/**
+ * Determine one-way North American right-hand carriageway directions for 2-tile arterials (tiers 3 & 4):
+ * - Horizontal arterial: Top row = Westbound (dx = -1), Bottom row = Eastbound (dx = +1)
+ * - Vertical arterial: Left col = Southbound (dy = +1), Right col = Northbound (dy = -1)
+ * Returns { 0, 0 } on intersections so turns and median crossings remain legal there.
+ */
+export function getArterialCarriagewayDirs(
+  gameState: GameState,
+  x: number,
+  y: number
+): { allowedDx: -1 | 0 | 1; allowedDy: -1 | 0 | 1 } {
+  if (!inBounds(x, y)) return { allowedDx: 0, allowedDy: 0 };
+  const ti = idxOf(x, y);
+  const rTier = gameState.roadTierArr[ti];
+  if (rTier !== 3 && rTier !== 4) return { allowedDx: 0, allowedDy: 0 };
+  if (isSurfaceIntersectionTile(gameState, x, y)) return { allowedDx: 0, allowedDy: 0 };
+
+  const axis = gameState.roadAxisArr[ti];
+  if (axis === 'H') {
+    const nIsArt =
+      y > 0 &&
+      (gameState.roadTierArr[idxOf(x, y - 1)] === 3 ||
+        gameState.roadTierArr[idxOf(x, y - 1)] === 4);
+    const sIsArt =
+      y + 1 < GRID_H &&
+      (gameState.roadTierArr[idxOf(x, y + 1)] === 3 ||
+        gameState.roadTierArr[idxOf(x, y + 1)] === 4);
+    if (sIsArt && !nIsArt) return { allowedDx: -1, allowedDy: 0 };
+    if (nIsArt && !sIsArt) return { allowedDx: 1, allowedDy: 0 };
+  } else if (axis === 'V') {
+    const wIsArt =
+      x > 0 &&
+      (gameState.roadTierArr[idxOf(x - 1, y)] === 3 ||
+        gameState.roadTierArr[idxOf(x - 1, y)] === 4);
+    const eIsArt =
+      x + 1 < GRID_W &&
+      (gameState.roadTierArr[idxOf(x + 1, y)] === 3 ||
+        gameState.roadTierArr[idxOf(x + 1, y)] === 4);
+    if (eIsArt && !wIsArt) return { allowedDx: 0, allowedDy: 1 };
+    if (wIsArt && !eIsArt) return { allowedDx: 0, allowedDy: -1 };
+  }
+
+  return { allowedDx: 0, allowedDy: 0 };
+}
+
+/**
+ * Find the paired twin carriageway tile across the yellow median on a 2-tile arterial (tiers 3 & 4).
+ * Optional travelDx/travelDy disambiguates 2x2 arterial-meets-arterial intersections using RHT lane geometry.
+ */
+export function getArterialTwinTile(
+  gameState: GameState,
+  x: number,
+  y: number,
+  travelDx = 0,
+  travelDy = 0
+): { x: number; y: number; axis: 'H' | 'V'; isPositiveSide: boolean } | null {
+  if (!inBounds(x, y)) return null;
+  const ti = idxOf(x, y);
+  const rTier = gameState.roadTierArr[ti];
+  if (rTier !== 3 && rTier !== 4) return null;
+
+  const isArtTile = (tx: number, ty: number) => {
+    if (!inBounds(tx, ty)) return false;
+    const rt = gameState.roadTierArr[idxOf(tx, ty)];
+    return rt === 3 || rt === 4;
+  };
+
+  let axis = gameState.roadAxisArr[ti];
+  if (axis === 'X') {
+    const hasHorizArtNeighbor =
+      (x > 0 && isArtTile(x - 1, y) && gameState.roadAxisArr[idxOf(x - 1, y)] === 'H') ||
+      (x + 1 < GRID_W && isArtTile(x + 1, y) && gameState.roadAxisArr[idxOf(x + 1, y)] === 'H');
+    const hasVertArtNeighbor =
+      (y > 0 && isArtTile(x, y - 1) && gameState.roadAxisArr[idxOf(x, y - 1)] === 'V') ||
+      (y + 1 < GRID_H && isArtTile(x, y + 1) && gameState.roadAxisArr[idxOf(x, y + 1)] === 'V');
+    if (hasHorizArtNeighbor && !hasVertArtNeighbor) axis = 'H';
+    else if (hasVertArtNeighbor && !hasHorizArtNeighbor) axis = 'V';
+    else if (travelDx !== 0 && travelDy === 0) axis = 'H';
+    else if (travelDy !== 0 && travelDx === 0) axis = 'V';
+    else return null;
+  }
+
+  if (axis === 'H') {
+    const nIsArt = isArtTile(x, y - 1);
+    const sIsArt = isArtTile(x, y + 1);
+    if (sIsArt && !nIsArt) return { x, y: y + 1, axis: 'H', isPositiveSide: false };
+    if (nIsArt && !sIsArt) return { x, y: y - 1, axis: 'H', isPositiveSide: true };
+    if (nIsArt && sIsArt && travelDx !== 0) {
+      const ty = y - travelDx; // Eastbound (+1) -> y-1; Westbound (-1) -> y+1
+      if (isArtTile(x, ty)) {
+        return { x, y: ty, axis: 'H', isPositiveSide: travelDx > 0 };
+      }
+    }
+  } else if (axis === 'V') {
+    const wIsArt = isArtTile(x - 1, y);
+    const eIsArt = isArtTile(x + 1, y);
+    if (eIsArt && !wIsArt) return { x: x + 1, y, axis: 'V', isPositiveSide: false };
+    if (wIsArt && !eIsArt) return { x: x - 1, y, axis: 'V', isPositiveSide: true };
+    if (wIsArt && eIsArt && travelDy !== 0) {
+      const tx = x + travelDy; // Southbound (+1) -> x+1; Northbound (-1) -> x-1
+      if (isArtTile(tx, y)) {
+        return { x: tx, y, axis: 'V', isPositiveSide: travelDy < 0 };
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Mixed-traffic streetcar tracks (track_sc_mixed) must stay on surface roads (tiers 1..4/6)
+ * unless directly adjacent to or connecting a Streetcar Loop, Streetcar Terminal, Surface Station (0),
+ * Streetcar Carhouse perimeter, or Dedicated ROW streetcar track (track_sc_row).
+ */
+export function canPlaceMixedStreetcarAt(
+  gameState: GameState,
+  tx: number,
+  ty: number
+): boolean {
+  if (!inBounds(tx, ty)) return false;
+  const ti = idxOf(tx, ty);
+  if (gameState.zoneArr[ti] === 0) return false;
+  if (isAtGradeRegionalCrossingTile(gameState, tx, ty)) return false;
+  if (gameState.roadTierArr[ti] > 0) return true;
+
+  // Adjacent or on a tier-0 Turnaround Loop
+  for (const l of gameState.loops) {
+    if ((l.tier ?? 0) !== 0) continue;
+    const lTiles = l.tiles && l.tiles.length > 0 ? l.tiles : [{ x: l.x, y: l.y }];
+    if (lTiles.some((lt) => Math.abs(lt.x - tx) + Math.abs(lt.y - ty) <= 1)) {
+      return true;
+    }
+  }
+
+  // Adjacent or on a Streetcar Terminal
+  for (const bt of gameState.busTerminals || []) {
+    if (bt.mode !== 'streetcar') continue;
+    if (bt.tiles.some((t) => Math.abs(t.x - tx) + Math.abs(t.y - ty) <= 1)) {
+      return true;
+    }
+  }
+
+  // Adjacent or on a Surface Station (0)
+  for (const stn of gameState.stations) {
+    if (!stn.tiers.includes(0)) continue;
+    if (Math.abs(stn.x - tx) + Math.abs(stn.y - ty) <= 1) return true;
+  }
+
+  // Inside or adjacent to Streetcar Carhouse perimeter (allows explicit lead-in rail into depot footprint)
+  for (const d of gameState.depots) {
+    if (DEPOT_SPECS[d.specId]?.category !== 'streetcar') continue;
+    const adjX = tx >= d.x - 1 && tx <= d.x + d.w;
+    const adjY = ty >= d.y - 1 && ty <= d.y + d.h;
+    if (adjX && adjY) return true;
+  }
+
+  // Adjacent or on Dedicated ROW track (track_sc_row)
+  for (const tr of gameState.tracks) {
+    if (tr.tier === 0 && tr.id === 'track_sc_row') {
+      if (Math.abs(tr.x - tx) + Math.abs(tr.y - ty) <= 1) return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Shortest legal 4-neighbor track stretch path between start and end for tile-by-tile track building.
+ */
+export function computeStreetcarStretchPath(
+  gameState: GameState,
+  start: TileCoord,
+  end: TileCoord,
+  specId: string
+): TileCoord[] {
+  if (!inBounds(start.x, start.y) || !inBounds(end.x, end.y)) return [];
+  const isLegal = (x: number, y: number): boolean => {
+    if (!inBounds(x, y)) return false;
+    const ti = idxOf(x, y);
+    if (gameState.zoneArr[ti] === 0) return false;
+    if (
+      gameState.depots.some(
+        (d) =>
+          d.specId.startsWith('bus') &&
+          x >= d.x &&
+          x < d.x + d.w &&
+          y >= d.y &&
+          y < d.y + d.h
+      )
+    ) {
+      return false;
+    }
+    if (specId === 'track_sc_mixed') {
+      return canPlaceMixedStreetcarAt(gameState, x, y);
+    }
+    if (
+      specId === 'track_sc_row' &&
+      gameState.roadTierArr[ti] > 0 &&
+      isAtGradeRegionalCrossingTile(gameState, x, y)
+    ) {
+      return false;
+    }
+    return true;
+  };
+
+  if (!isLegal(start.x, start.y) || !isLegal(end.x, end.y)) return [];
+  if (start.x === end.x && start.y === end.y) return [{ x: start.x, y: start.y, tier: 0 }];
+
+  interface StretchNode {
+    x: number;
+    y: number;
+    dx: number;
+    dy: number;
+    g: number;
+    f: number;
+    parent: StretchNode | null;
+  }
+
+  const open: StretchNode[] = [
+    {
+      x: start.x,
+      y: start.y,
+      dx: 0,
+      dy: 0,
+      g: 0,
+      f: Math.hypot(end.x - start.x, end.y - start.y),
+      parent: null,
+    },
+  ];
+  const visited = new Map<string, number>();
+  const dirs = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ];
+
+  let iter = 0;
+  while (open.length > 0 && iter < 12000) {
+    iter++;
+    let bi = 0;
+    for (let i = 1; i < open.length; i++) {
+      if (open[i].f < open[bi].f) bi = i;
+    }
+    const curr = open[bi];
+    open[bi] = open[open.length - 1];
+    open.pop();
+
+    if (curr.x === end.x && curr.y === end.y) {
+      const out: TileCoord[] = [];
+      let p: StretchNode | null = curr;
+      while (p) {
+        out.unshift({ x: p.x, y: p.y, tier: 0 });
+        p = p.parent;
+      }
+      return out;
+    }
+
+    for (const [dx, dy] of dirs) {
+      const nx = curr.x + dx;
+      const ny = curr.y + dy;
+      if (!isLegal(nx, ny)) continue;
+      const isTurn = (curr.dx !== 0 || curr.dy !== 0) && (dx !== curr.dx || dy !== curr.dy);
+      const roadBoost = gameState.roadTierArr[idxOf(nx, ny)] > 0 ? 0 : 0.35;
+      const ng = curr.g + 1 + (isTurn ? 0.12 : 0) + roadBoost;
+      const k = `${nx},${ny},${dx},${dy}`;
+      if ((visited.get(k) ?? Infinity) <= ng) continue;
+      visited.set(k, ng);
+      open.push({
+        x: nx,
+        y: ny,
+        dx,
+        dy,
+        g: ng,
+        f: ng + Math.hypot(end.x - nx, end.y - ny) * 1.02,
+        parent: curr,
+      });
+    }
+  }
+
+  return [];
+}
