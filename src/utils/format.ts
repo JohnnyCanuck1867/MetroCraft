@@ -187,3 +187,42 @@ export function getServiceHeadwayColorClass(
   }
   return 'text-rose-400';
 }
+
+export function compareRouteNumbers(aNum: string, bNum: string): number {
+  const cleanA = (aNum || '').trim();
+  const cleanB = (bNum || '').trim();
+  const matchA = /^(\d+)(.*)$/.exec(cleanA);
+  const matchB = /^(\d+)(.*)$/.exec(cleanB);
+
+  if (matchA && matchB) {
+    const intA = parseInt(matchA[1], 10);
+    const intB = parseInt(matchB[1], 10);
+    if (intA !== intB) return intA - intB;
+    const sufCmp = matchA[2].localeCompare(matchB[2], undefined, {
+      numeric: true,
+      sensitivity: 'base',
+    });
+    if (sufCmp !== 0) return sufCmp;
+  } else if (matchA && !matchB) {
+    return -1;
+  } else if (!matchA && matchB) {
+    return 1;
+  }
+
+  return cleanA.localeCompare(cleanB, undefined, { numeric: true, sensitivity: 'base' });
+}
+
+export function compareRoutesByNumber(
+  a: { num: string; branchLetter?: string; name?: string; id?: string },
+  b: { num: string; branchLetter?: string; name?: string; id?: string }
+): number {
+  const numCmp = compareRouteNumbers(a.num, b.num);
+  if (numCmp !== 0) return numCmp;
+  const brCmp = (a.branchLetter || '').localeCompare(b.branchLetter || '', undefined, {
+    sensitivity: 'base',
+  });
+  if (brCmp !== 0) return brCmp;
+  const nameCmp = (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
+  if (nameCmp !== 0) return nameCmp;
+  return (a.id || '').localeCompare(b.id || '');
+}

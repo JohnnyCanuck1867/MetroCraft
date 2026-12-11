@@ -25,11 +25,21 @@ export const SystemMapPanel: React.FC<SystemMapPanelProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
+  const regionalRailColor = gameState.settings?.defaultRouteColors?.regionalRail || '';
+  const routeColorsKey = gameState.routes.map((r) => `${r.id}:${r.color}`).join('|');
+
   useEffect(() => {
     if (canvasRef.current) {
       renderSystemMapCanvas(canvasRef.current, gameState, sysMapFilter);
     }
-  }, [gameState, sysMapFilter, gameState.routes.length, gameState.stations.length]);
+  }, [
+    gameState,
+    sysMapFilter,
+    gameState.routes.length,
+    gameState.stations.length,
+    regionalRailColor,
+    routeColorsKey,
+  ]);
 
   const handleExportPng = () => {
     const canvas = canvasRef.current;

@@ -4,11 +4,14 @@ import {
   INFRA_SPECS,
   ProjectConstructionState,
   TransitMode,
+  isInfraOperational,
 } from '../types/game';
 import { computeStationBoxDeltaCost } from './stations';
 import { computeBusTerminalDraftDeltaCost, TERMINAL_KR_COST } from './terminals';
 import { archiveMajorCapitalProject } from './trackCurves';
 import { idxOf } from './cityGenerator';
+
+export { isInfraOperational };
 
 export const BUILD_TIME_HOURS_TESTING = 1.0;
 
@@ -17,13 +20,6 @@ export interface InfraConstructionLike {
   constructionState?: ProjectConstructionState;
   projectId?: string;
   phaseIdx?: number;
-}
-
-export function isInfraOperational(item: InfraConstructionLike | null | undefined): boolean {
-  if (!item) return false;
-  if (item.isBlueprint) return false;
-  if (!item.constructionState || item.constructionState === 'complete') return true;
-  return false;
 }
 
 export function isInfraDraft(item: InfraConstructionLike | null | undefined): boolean {

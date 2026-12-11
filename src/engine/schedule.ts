@@ -7,6 +7,10 @@ import {
 } from '../types/game';
 
 const DAY_NAMES_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+const WEEKEND_HEADWAY_MULTIPLIERS = {
+  saturday: 1.2,
+  sunday: 1.5,
+} as const;
 
 export function getDayOfWeekIndex(day: number): number {
   return ((Math.max(1, Math.floor(day)) - 1) % 7 + 7) % 7;
@@ -69,8 +73,8 @@ export function createDefaultRouteSchedule(
 
   return {
     weekday: mk(1),
-    saturday: mk(isNight ? 1 : 1.2),
-    sunday: mk(isNight ? 1 : 1.5),
+    saturday: mk(isNight ? 1 : WEEKEND_HEADWAY_MULTIPLIERS.saturday),
+    sunday: mk(isNight ? 1 : WEEKEND_HEADWAY_MULTIPLIERS.sunday),
   };
 }
 
@@ -119,13 +123,13 @@ export function ensureRouteSchedule(
     weekday: norm(route.schedule.weekday, basePeak, baseOffPeak),
     saturday: norm(
       route.schedule.saturday,
-      isNight ? defNightHw : Math.min(60, Math.round(basePeak * 1.2)),
-      isNight ? defNightHw : Math.min(60, Math.round(baseOffPeak * 1.2))
+      isNight ? defNightHw : Math.min(60, Math.round(basePeak * WEEKEND_HEADWAY_MULTIPLIERS.saturday)),
+      isNight ? defNightHw : Math.min(60, Math.round(baseOffPeak * WEEKEND_HEADWAY_MULTIPLIERS.saturday))
     ),
     sunday: norm(
       route.schedule.sunday,
-      isNight ? defNightHw : Math.min(60, Math.round(basePeak * 1.5)),
-      isNight ? defNightHw : Math.min(60, Math.round(baseOffPeak * 1.5))
+      isNight ? defNightHw : Math.min(60, Math.round(basePeak * WEEKEND_HEADWAY_MULTIPLIERS.sunday)),
+      isNight ? defNightHw : Math.min(60, Math.round(baseOffPeak * WEEKEND_HEADWAY_MULTIPLIERS.sunday))
     ),
   };
 }

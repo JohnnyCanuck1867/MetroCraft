@@ -20,7 +20,7 @@ import {
   getArterialTwinTile,
   getStreetIntersectionName,
   isSurfaceIntersectionTile,
-} from './corridorRouting';
+} from './routing/roadLanesAndStreetcar';
 import { getStationsCoveringTile } from './stations';
 
 export function hasSafetyIslandForTile(

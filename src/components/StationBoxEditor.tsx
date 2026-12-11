@@ -3,9 +3,9 @@ import {
   ActiveTool,
   GameState,
   INFRA_SPECS,
-  RETAIL_PAX_THRESHOLDS,
   RetailSpace,
   STATION_TIER_COSTS,
+  getRetailThreshold,
   StationPlatform,
   StationWashroom,
   UndergroundTier,
@@ -935,10 +935,7 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
                 .map((slot) => {
                   const built = draftRetail.find((r) => r.slotKey === slot.slotKey);
                   const locked = Boolean(built && savedRetailIds.has(built.id));
-                  const nextThresh =
-                    RETAIL_PAX_THRESHOLDS[
-                      Math.min(RETAIL_PAX_THRESHOLDS.length - 1, draftRetail.length)
-                    ];
+                  const nextThresh = getRetailThreshold(draftRetail.length);
                   return (
                     <button
                       key={slot.slotKey}

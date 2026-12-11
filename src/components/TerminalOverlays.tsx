@@ -6,6 +6,7 @@ import {
   RETAIL_OPEN_STREAK_DAYS,
   RETAIL_PAX_THRESHOLDS,
   Station,
+  getRetailThreshold,
 } from '../types/game';
 import { StationCrowdingStats, TerminalCapacityStats } from '../engine/terminals';
 import { StationRetailSlotSpec } from '../engine/stations';
@@ -541,8 +542,7 @@ export const StationOverlays: React.FC<StationOverlaysProps> = ({
   const retailList = station.retailSpaces || [];
   const activeRetailCount = retailList.filter((r) => r.status === 'active').length;
   const wcList = station.washrooms || [];
-  const nextThreshold =
-    RETAIL_PAX_THRESHOLDS[Math.min(RETAIL_PAX_THRESHOLDS.length - 1, activeRetailCount)];
+  const nextThreshold = getRetailThreshold(activeRetailCount);
   const surfaceSlot = retailSlots.find((s) => s.tier === 0);
   const surfaceRetailBuilt = surfaceSlot
     ? retailList.find((r) => r.slotKey === surfaceSlot.slotKey)

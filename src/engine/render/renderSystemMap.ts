@@ -1,4 +1,4 @@
-import { GRID_H, GRID_W, GameState, SysMapFilter } from '../../types/game';
+import { DEFAULT_ROUTE_COLORS, GRID_H, GRID_W, GameState, SysMapFilter } from '../../types/game';
 import { drawRouteShield } from './renderUtils';
 import { simplifyGridPath, traceQuadraticSmoothPolyline } from '../regionalCurve';
 
@@ -38,7 +38,9 @@ export function renderSystemMapCanvas(
         const simplified = simplifyGridPath(rl.path, pinned, 1.35);
         const pts = simplified.map((pt) => ({ x: mapX(pt.x), y: mapY(pt.y) }));
         ctx.save();
-        ctx.strokeStyle = '#9333ea';
+        ctx.strokeStyle =
+          gameState.settings?.defaultRouteColors?.regionalRail ||
+          DEFAULT_ROUTE_COLORS.regionalRail;
         ctx.lineWidth = 6;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';

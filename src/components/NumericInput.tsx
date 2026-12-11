@@ -6,6 +6,7 @@ interface NumericInputProps {
   max: number;
   allowDecimal?: boolean;
   decimals?: number;
+  fixedDecimals?: boolean;
   onChange: (nextValue: number) => void;
   ariaLabel?: string;
   title?: string;
@@ -18,13 +19,18 @@ export const NumericInput: React.FC<NumericInputProps> = ({
   max,
   allowDecimal = false,
   decimals = 2,
+  fixedDecimals = false,
   onChange,
   ariaLabel,
   title,
   className = '',
 }) => {
   const formatVal = (v: number) =>
-    allowDecimal ? String(Number(v.toFixed(decimals))) : String(Math.round(v));
+    allowDecimal
+      ? fixedDecimals
+        ? v.toFixed(decimals)
+        : String(Number(v.toFixed(decimals)))
+      : String(Math.round(v));
 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<string>(() => formatVal(value));

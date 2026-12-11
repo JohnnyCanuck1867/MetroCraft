@@ -1,6 +1,6 @@
 import { DIRS_4, GameState, TILE_SIZE } from '../../types/game';
 import { idxOf, inBounds } from '../cityGenerator';
-import { computeStreetcarStretchPath, getArterialTwinTile } from '../corridorRouting';
+import { computeStreetcarStretchPath, getArterialTwinTile } from '../routing/roadLanesAndStreetcar';
 import { collectCurbStopClusters } from '../stopPlacement';
 import { canPlaceDepotAt } from '../simulation';
 import { EDGE_DELTAS, getTerminalAbuttingEdges, tileKey } from '../terminals';

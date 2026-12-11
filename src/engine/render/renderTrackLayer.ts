@@ -5,7 +5,7 @@ import {
   TrackSegment,
 } from '../../types/game';
 import { idxOf, inBounds } from '../cityGenerator';
-import { getArterialTwinTile } from '../corridorRouting';
+import { getArterialTwinTile } from '../routing/roadLanesAndStreetcar';
 import { sampleSubLegPolyline } from '../trackCurves';
 import {
   CameraState,
@@ -13,20 +13,11 @@ import {
   RenderOptions,
   tileToWorldCenter,
 } from './renderUtils';
-
-export type ConstructionHatchDrawer = (
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  radius?: number
-) => void;
-
-export type ConstructionStateGetter = (item: {
-  isBlueprint?: boolean;
-  constructionState?: ProjectConstructionState;
-}) => ProjectConstructionState;
+import {
+  drawOrangeHatchRect,
+  getConstructionHatchPattern,
+  getItemConstructionState,
+} from './constructionOverlay';
 
 function intersectRays(
   o1: { x: number; y: number },
@@ -88,10 +79,7 @@ export function renderRailTrackAndLoopLayers(
   gameState: GameState,
   cam: CameraState,
   opts: RenderOptions,
-  bounds: RenderBounds,
-  getItemConstructionState: ConstructionStateGetter,
-  getConstructionHatchPattern: (ctx: CanvasRenderingContext2D) => CanvasPattern | null,
-  drawOrangeHatchRect: ConstructionHatchDrawer
+  bounds: RenderBounds
 ): void {
   const { minX, maxX, minY, maxY } = bounds;
   const T = TILE_SIZE;

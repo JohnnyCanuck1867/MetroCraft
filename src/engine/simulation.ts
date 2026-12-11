@@ -15,6 +15,7 @@ import {
   VEHICLE_SPECS,
   WALK_CATCHMENT_TILES,
   WASHROOM_DAILY_CLEANING_M,
+  getRetailThreshold,
   isInfraOperational,
 } from '../types/game';
 import { computeCityPopulation, idxOf, inBounds } from './cityGenerator';
@@ -542,10 +543,7 @@ export function processDailyAmenitiesAndTenancy(gameState: GameState): void {
       // 1) Maintain active retail bays; 7 consecutive days below threshold closes 1 random store
       const activeSpaces = opSpaces.filter((r) => r.status === 'active');
       if (activeSpaces.length > 0) {
-        const keepThresh =
-          RETAIL_PAX_THRESHOLDS[
-            Math.min(RETAIL_PAX_THRESHOLDS.length - 1, activeSpaces.length - 1)
-          ];
+        const keepThresh = getRetailThreshold(activeSpaces.length - 1);
         if (dailyPax < keepThresh) {
           let triggerClose = false;
           for (const sp of activeSpaces) {
@@ -576,10 +574,7 @@ export function processDailyAmenitiesAndTenancy(gameState: GameState): void {
       const updatedActiveCount = opSpaces.filter((r) => r.status === 'active').length;
       const vacantSpaces = opSpaces.filter((r) => r.status === 'vacant');
       if (vacantSpaces.length > 0) {
-        const openThresh =
-          RETAIL_PAX_THRESHOLDS[
-            Math.min(RETAIL_PAX_THRESHOLDS.length - 1, updatedActiveCount)
-          ];
+        const openThresh = getRetailThreshold(updatedActiveCount);
         if (dailyPax >= openThresh) {
           let openedOne = false;
           for (const sp of vacantSpaces) {
