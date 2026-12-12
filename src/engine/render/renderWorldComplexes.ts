@@ -1,0 +1,517 @@
+// Extracted verbatim from renderWorldBase.ts lines 883–1384
+import { GRID_H, GRID_W, GameState, TILE_SIZE } from '../../types/game';
+import { idxOf, inBounds } from '../cityGenerator';
+import { CameraState, RenderBounds, RenderOptions } from './renderUtils';
+
+export function renderWorldComplexes(
+  ctx: CanvasRenderingContext2D,
+  gameState: GameState,
+  cam: CameraState,
+  opts: RenderOptions,
+  bounds: RenderBounds
+): void {
+  const { minX, maxX, minY, maxY, isUndergroundView, isElevatedView } = bounds;
+
+  // 1b. Render Contiguous Multi-Tile Airport Complex
+  if (!isUndergroundView && gameState.airportComplex) {
+    const { runwayRect, terminalRect } = gameState.airportComplex;
+    const rx = runwayRect.x * TILE_SIZE;
+    const ry = runwayRect.y * TILE_SIZE;
+    const rw = runwayRect.w * TILE_SIZE;
+    const rh = runwayRect.h * TILE_SIZE;
+
+    const tx = terminalRect.x * TILE_SIZE;
+    const ty = terminalRect.y * TILE_SIZE;
+    const tw = terminalRect.w * TILE_SIZE;
+    const th = terminalRect.h * TILE_SIZE;
+
+    if (
+      rx + rw >= minX * TILE_SIZE &&
+      rx <= (maxX + 1) * TILE_SIZE &&
+      ty + th + rh >= minY * TILE_SIZE &&
+      ty <= (maxY + 1) * TILE_SIZE
+    ) {
+      ctx.save();
+      if (isElevatedView) ctx.globalAlpha = 0.3;
+
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(rx + 2, ry + 3, rw - 4, rh - 6);
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(rx + 2, ry + 3, rw - 4, rh - 6);
+
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.8)';
+      for (let k = 0; k < 4; k++) {
+        const ky = ry + 10 + k * ((rh - 24) / 4);
+        ctx.fillRect(rx + 8, ky, 14, 4);
+        ctx.fillRect(rx + rw - 22, ky, 14, 4);
+      }
+
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.85)';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([12, 9]);
+      ctx.beginPath();
+      ctx.moveTo(rx + 28, ry + rh / 2);
+      ctx.lineTo(rx + rw - 28, ry + rh / 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#263244';
+      ctx.fillRect(tx + 2, ty + 2, tw - 4, th - 2);
+      ctx.fillStyle = '#581c87';
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 2;
+      ctx.fillRect(tx + 8, ty + 6, tw - 16, th - 22);
+      ctx.strokeRect(tx + 8, ty + 6, tw - 16, th - 22);
+
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(tx + tw * 0.25, ty + th - 16);
+      ctx.lineTo(tx + tw * 0.25, ry + rh * 0.28);
+      ctx.moveTo(tx + tw * 0.75, ty + th - 16);
+      ctx.lineTo(tx + tw * 0.75, ry + rh * 0.28);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+
+  // 1c. Render Contiguous Multi-Tile University Campus
+  if (!isUndergroundView && gameState.universityComplex) {
+    const { bounds, quadRect, rects } = gameState.universityComplex;
+    const bx = bounds.x * TILE_SIZE;
+    const by = bounds.y * TILE_SIZE;
+    const bw = bounds.w * TILE_SIZE;
+    const bh = bounds.h * TILE_SIZE;
+
+    if (
+      bx + bw >= minX * TILE_SIZE &&
+      bx <= (maxX + 1) * TILE_SIZE &&
+      by + bh >= minY * TILE_SIZE &&
+      by <= (maxY + 1) * TILE_SIZE
+    ) {
+      ctx.save();
+      if (isElevatedView) ctx.globalAlpha = 0.3;
+
+      const lib = rects.find((r) => r.role === 'library');
+      const acad = rects.find((r) => r.role === 'academic');
+      const ath = rects.find((r) => r.role === 'athletics');
+
+      for (const wing of [lib, acad, ath]) {
+        if (!wing) continue;
+        ctx.fillStyle = '#3b0764';
+        ctx.fillRect(
+          wing.x * TILE_SIZE + 1,
+          wing.y * TILE_SIZE + 1,
+          wing.w * TILE_SIZE - 2,
+          wing.h * TILE_SIZE - 2
+        );
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(
+          wing.x * TILE_SIZE + 1,
+          wing.y * TILE_SIZE + 1,
+          wing.w * TILE_SIZE - 2,
+          wing.h * TILE_SIZE - 2
+        );
+      }
+
+      if (acad) {
+        const ax = acad.x * TILE_SIZE;
+        const ay = acad.y * TILE_SIZE;
+        const aw = acad.w * TILE_SIZE;
+        const ah = acad.h * TILE_SIZE;
+        ctx.fillStyle = '#581c87';
+        ctx.fillRect(ax + 4, ay + 4, aw - 8, ah - 8);
+
+        ctx.fillStyle = '#7e22ce';
+        ctx.strokeStyle = '#e9d5ff';
+        ctx.lineWidth = 1.2;
+        const hallBoxes = [
+          { x: ax + 6, y: ay + 6, w: TILE_SIZE * 1.65, h: ah - 12 },
+          { x: ax + aw - TILE_SIZE * 1.65 - 6, y: ay + 6, w: TILE_SIZE * 1.65, h: ah - 12 },
+          { x: ax + TILE_SIZE * 2, y: ay + ah - TILE_SIZE * 1.65, w: aw - TILE_SIZE * 4, h: TILE_SIZE * 1.35 },
+        ];
+        for (const hb of hallBoxes) {
+          ctx.fillRect(hb.x, hb.y, hb.w, hb.h);
+          ctx.strokeRect(hb.x, hb.y, hb.w, hb.h);
+        }
+      }
+
+      if (lib) {
+        const lx = lib.x * TILE_SIZE;
+        const ly = lib.y * TILE_SIZE;
+        const lw = lib.w * TILE_SIZE;
+        const lh = lib.h * TILE_SIZE;
+        ctx.fillStyle = '#6d28d9';
+        ctx.strokeStyle = '#ddd6fe';
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(lx + 8, ly + 6, lw - 16, lh - 14);
+        ctx.strokeRect(lx + 8, ly + 6, lw - 16, lh - 14);
+        ctx.fillStyle = '#a78bfa';
+        ctx.beginPath();
+        ctx.arc(lx + lw / 2, ly + lh * 0.46, Math.min(lw, lh) * 0.22, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const qx = quadRect.x * TILE_SIZE;
+      const qy = quadRect.y * TILE_SIZE;
+      const qw = quadRect.w * TILE_SIZE;
+      const qh = quadRect.h * TILE_SIZE;
+      ctx.fillStyle = '#15803d';
+      ctx.fillRect(qx + 2, qy + 2, qw - 4, qh - 4);
+      ctx.strokeStyle = '#86efac';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(qx + 2, qy + 2, qw - 4, qh - 4);
+
+      ctx.strokeStyle = 'rgba(241, 245, 249, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(qx + 4, qy + 4);
+      ctx.lineTo(qx + qw - 4, qy + qh - 4);
+      ctx.moveTo(qx + qw - 4, qy + 4);
+      ctx.lineTo(qx + 4, qy + qh - 4);
+      ctx.stroke();
+
+      ctx.fillStyle = '#bae6fd';
+      ctx.beginPath();
+      ctx.arc(qx + qw / 2, qy + qh / 2, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (ath) {
+        const fx = ath.x * TILE_SIZE;
+        const fy = ath.y * TILE_SIZE;
+        const fw = ath.w * TILE_SIZE;
+        const fh = ath.h * TILE_SIZE;
+        const fieldW = fw * 0.62 - 8;
+        const fieldH = fh - 12;
+        ctx.fillStyle = '#166534';
+        ctx.strokeStyle = '#fb923c';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.roundRect(fx + 6, fy + 6, fieldW, fieldH, fieldH * 0.42);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(fx + 6 + fieldW / 2, fy + 9);
+        ctx.lineTo(fx + 6 + fieldW / 2, fy + 6 + fieldH - 3);
+        ctx.stroke();
+
+        ctx.fillStyle = '#7e22ce';
+        ctx.strokeStyle = '#e9d5ff';
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(fx + fw * 0.65, fy + 7, fw * 0.31, fh - 14);
+        ctx.strokeRect(fx + fw * 0.65, fy + 7, fw * 0.31, fh - 14);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  // 1d. Render High Schools & Grade Schools
+  if (!isUndergroundView && gameState.schools?.length) {
+    for (const sch of gameState.schools) {
+      const { x, y, w: sw, h: sh } = sch.rect;
+      if (x + sw < minX || x > maxX || y + sh < minY || y > maxY) continue;
+      const sx = x * TILE_SIZE;
+      const sy = y * TILE_SIZE;
+      const pw = sw * TILE_SIZE;
+      const ph = sh * TILE_SIZE;
+
+      ctx.save();
+      if (isElevatedView) ctx.globalAlpha = 0.3;
+
+      if (sch.kind === 'high_school') {
+        ctx.fillStyle = '#312e81';
+        ctx.fillRect(sx + 1, sy + 1, pw - 2, ph - 2);
+        ctx.strokeStyle = '#a5b4fc';
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(sx + 1, sy + 1, pw - 2, ph - 2);
+
+        const wide = pw >= ph;
+        if (wide) {
+          ctx.fillStyle = '#4f46e5';
+          ctx.fillRect(sx + 5, sy + 5, pw - 10, ph * 0.42 - 4);
+          ctx.strokeStyle = '#e0e7ff';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(sx + 5, sy + 5, pw - 10, ph * 0.42 - 4);
+
+          ctx.fillStyle = '#15803d';
+          ctx.strokeStyle = '#f97316';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.roundRect(sx + 6, sy + ph * 0.48, pw - 12, ph * 0.46, 8);
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = '#4f46e5';
+          ctx.fillRect(sx + 5, sy + 5, pw * 0.42 - 4, ph - 10);
+          ctx.strokeStyle = '#e0e7ff';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(sx + 5, sy + 5, pw * 0.42 - 4, ph - 10);
+
+          ctx.fillStyle = '#15803d';
+          ctx.strokeStyle = '#f97316';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.roundRect(sx + pw * 0.48, sy + 6, pw * 0.46, ph - 12, 8);
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else {
+        ctx.fillStyle = '#4c1d95';
+        ctx.fillRect(sx + 1, sy + 1, pw - 2, ph - 2);
+        ctx.strokeStyle = '#c4b5fd';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(sx + 1, sy + 1, pw - 2, ph - 2);
+
+        const wide = pw >= ph;
+        if (wide) {
+          ctx.fillStyle = '#b45309';
+          ctx.fillRect(sx + 5, sy + 5, pw * 0.52 - 4, ph - 10);
+          ctx.strokeStyle = '#fde68a';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(sx + 5, sy + 5, pw * 0.52 - 4, ph - 10);
+
+          ctx.fillStyle = '#16a34a';
+          ctx.fillRect(sx + pw * 0.54, sy + 6, pw * 0.4 - 2, ph - 12);
+        } else {
+          ctx.fillStyle = '#b45309';
+          ctx.fillRect(sx + 5, sy + 5, pw - 10, ph * 0.52 - 4);
+          ctx.strokeStyle = '#fde68a';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(sx + 5, sy + 5, pw - 10, ph * 0.52 - 4);
+
+          ctx.fillStyle = '#16a34a';
+          ctx.fillRect(sx + 6, sy + ph * 0.54, pw - 12, ph * 0.4 - 2);
+        }
+      }
+
+      ctx.restore();
+    }
+  }
+
+  // 1e. Render Multi-Tile Civic Complexes (SportsBall Place 4x4, Convention Centre, Library, Hospitals)
+  if (!isUndergroundView && gameState.pois?.length) {
+    for (const poi of gameState.pois) {
+      if (!poi.rect) continue;
+      const r = poi.rect;
+      if (r.x + r.w < minX || r.x > maxX || r.y + r.h < minY || r.y > maxY) continue;
+      const sx = r.x * TILE_SIZE;
+      const sy = r.y * TILE_SIZE;
+      const pw = r.w * TILE_SIZE;
+      const ph = r.h * TILE_SIZE;
+
+      ctx.save();
+      if (poi.type === 'arena') {
+        // 4x4 SportsBall Place Plaza & Bowl Roof
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(sx, sy, pw, ph);
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(sx + 1, sy + 1, pw - 2, ph - 2);
+
+        const cx = sx + pw / 2;
+        const cy = sy + ph / 2;
+        ctx.fillStyle = '#475569';
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, pw * 0.42, ph * 0.36, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#0f766e';
+        ctx.strokeStyle = '#5eead4';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, pw * 0.25, ph * 0.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (poi.type === 'convention') {
+        // Metro Convention Centre Concourse & Exhibition Hall
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(sx, sy, pw, ph);
+        ctx.fillStyle = '#3b82f6';
+        ctx.fillRect(sx + 3, sy + 3, pw - 6, ph - 6);
+        ctx.fillStyle = '#60a5fa';
+        ctx.fillRect(sx + 6, sy + 6, pw - 12, ph * 0.42);
+        ctx.strokeStyle = '#dbeafe';
+        ctx.lineWidth = 1.3;
+        ctx.strokeRect(sx + 3, sy + 3, pw - 6, ph - 6);
+      } else if (poi.type === 'library') {
+        // Central Reference Library Stone Wing & Rotunda
+        ctx.fillStyle = '#44403c';
+        ctx.fillRect(sx, sy, pw, ph);
+        ctx.fillStyle = '#a8a29e';
+        ctx.fillRect(sx + 3, sy + 3, pw - 6, ph - 6);
+        ctx.strokeStyle = '#fef3c7';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(sx + 3, sy + 3, pw - 6, ph - 6);
+        ctx.fillStyle = '#78716c';
+        ctx.beginPath();
+        ctx.arc(sx + pw / 2, sy + ph / 2, Math.min(pw, ph) * 0.28, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fde68a';
+        ctx.stroke();
+      } else if (poi.type === 'union_hub') {
+        // 3x2 (or 2x3) Union Station Plain Roof
+        ctx.fillStyle = '#312e81';
+        ctx.fillRect(sx, sy, pw, ph);
+        ctx.fillStyle = '#3b378f';
+        ctx.fillRect(sx + 3, sy + 3, pw - 6, ph - 6);
+        ctx.strokeStyle = '#c4b5fd';
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(sx + 1, sy + 1, pw - 2, ph - 2);
+      } else if (poi.type === 'exhibition') {
+        // 6x5 / 6x6 / 7x6 Exhibition Fairgrounds Midway & Pavilions
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(sx, sy, pw, ph);
+        ctx.fillStyle = '#166534';
+        ctx.fillRect(sx + 3, sy + 3, pw - 6, ph - 6);
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(sx + 2, sy + 2, pw - 4, ph - 4);
+        // Main Exhibition Pavilion Roof
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(sx + 8, sy + 7, pw * 0.52, ph * 0.38);
+        ctx.strokeStyle = '#fde68a';
+        ctx.lineWidth = 1.1;
+        ctx.strokeRect(sx + 8, sy + 7, pw * 0.52, ph * 0.38);
+        // Midway Grandstand Strip
+        ctx.fillStyle = '#7c2d12';
+        ctx.fillRect(sx + 8, sy + ph * 0.58, pw - 16, ph * 0.26);
+        // Ferris wheel ring accent
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(sx + pw * 0.78, sy + ph * 0.32, Math.min(pw, ph) * 0.16, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (poi.type === 'hospital') {
+        // Multi-tile Hospital Campus Wing & Apron
+        ctx.fillStyle = '#1e3a8a';
+        ctx.fillRect(sx, sy, pw, ph);
+        ctx.fillStyle = '#2563eb';
+        ctx.fillRect(sx + 3, sy + 3, pw - 6, ph - 6);
+        ctx.strokeStyle = '#bfdbfe';
+        ctx.lineWidth = 1.3;
+        ctx.strokeRect(sx + 3, sy + 3, pw - 6, ph - 6);
+      }
+      ctx.restore();
+    }
+  }
+
+  // 1f. Render Port & Harbour Industrial District (Navy blue outer perimeter over buildable Industrial Yellow tiles)
+  if (!isUndergroundView && gameState.portComplex?.tiles?.length) {
+    const port = gameState.portComplex;
+    const portSet = new Set<number>(port.tiles.map((t) => idxOf(t.x, t.y)));
+    let pMinX = GRID_W;
+    let pMaxX = 0;
+    let pMinY = GRID_H;
+    let pMaxY = 0;
+    for (const t of port.tiles) {
+      if (t.x < pMinX) pMinX = t.x;
+      if (t.x > pMaxX) pMaxX = t.x;
+      if (t.y < pMinY) pMinY = t.y;
+      if (t.y > pMaxY) pMaxY = t.y;
+    }
+
+    if (pMaxX >= minX - 2 && pMinX <= maxX + 2 && pMaxY >= minY - 2 && pMinY <= maxY + 2) {
+      ctx.save();
+      if (isElevatedView) ctx.globalAlpha = 0.38;
+
+      // Subtle warm industrial-yellow tint reinforcement on non-road port tiles when no diagnostic heatmap is active
+      if (opts.overlayMode === 'none') {
+        for (const t of port.tiles) {
+          if (t.x < minX - 1 || t.x > maxX + 1 || t.y < minY - 1 || t.y > maxY + 1) continue;
+          const ti = idxOf(t.x, t.y);
+          if (gameState.roadTierArr[ti] === 0 && gameState.zoneArr[ti] === 4) {
+            ctx.fillStyle = 'rgba(234, 179, 8, 0.16)';
+            ctx.fillRect(t.x * TILE_SIZE + 0.5, t.y * TILE_SIZE + 0.5, TILE_SIZE - 1, TILE_SIZE - 1);
+          }
+        }
+      }
+
+      // Draw crisp navy blue perimeter outline strictly along the outer boundary of the Port zone
+      ctx.lineCap = 'square';
+      ctx.strokeStyle = '#172554';
+      ctx.lineWidth = 4.4;
+      ctx.beginPath();
+      for (const t of port.tiles) {
+        if (t.x < minX - 1 || t.x > maxX + 1 || t.y < minY - 1 || t.y > maxY + 1) continue;
+        const px = t.x * TILE_SIZE;
+        const py = t.y * TILE_SIZE;
+        if (!inBounds(t.x, t.y - 1) || !portSet.has(idxOf(t.x, t.y - 1))) {
+          ctx.moveTo(px, py);
+          ctx.lineTo(px + TILE_SIZE, py);
+        }
+        if (!inBounds(t.x, t.y + 1) || !portSet.has(idxOf(t.x, t.y + 1))) {
+          ctx.moveTo(px, py + TILE_SIZE);
+          ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE);
+        }
+        if (!inBounds(t.x - 1, t.y) || !portSet.has(idxOf(t.x - 1, t.y))) {
+          ctx.moveTo(px, py);
+          ctx.lineTo(px, py + TILE_SIZE);
+        }
+        if (!inBounds(t.x + 1, t.y) || !portSet.has(idxOf(t.x + 1, t.y))) {
+          ctx.moveTo(px + TILE_SIZE, py);
+          ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE);
+        }
+      }
+      ctx.stroke();
+
+      // Inner bright navy-royal highlight along the outer perimeter for contrast against dark roads & water
+      ctx.strokeStyle = '#1e40af';
+      ctx.lineWidth = 2.0;
+      ctx.stroke();
+
+      // Subtle waterfront berth bollards / crane ticks along water-facing edges (non-blocking)
+      if (cam.zoom >= 0.65) {
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = '#93c5fd';
+        ctx.lineWidth = 0.9;
+        for (let idx = 0; idx < port.tiles.length; idx++) {
+          const t = port.tiles[idx];
+          if (t.x < minX - 1 || t.x > maxX + 1 || t.y < minY - 1 || t.y > maxY + 1) continue;
+          const touchesWaterS = inBounds(t.x, t.y + 1) && gameState.zoneArr[idxOf(t.x, t.y + 1)] === 0;
+          const touchesWaterE = inBounds(t.x + 1, t.y) && gameState.zoneArr[idxOf(t.x + 1, t.y)] === 0;
+          if (!touchesWaterS && !touchesWaterE) continue;
+          const px = t.x * TILE_SIZE;
+          const py = t.y * TILE_SIZE;
+          if ((t.x + t.y) % 3 === 0) {
+            // Tiny edge berth cleat / crane foot strictly on waterfront lip
+            if (touchesWaterS) {
+              ctx.fillRect(px + TILE_SIZE * 0.28, py + TILE_SIZE - 4.5, TILE_SIZE * 0.44, 3.5);
+              ctx.strokeRect(px + TILE_SIZE * 0.28, py + TILE_SIZE - 4.5, TILE_SIZE * 0.44, 3.5);
+            } else if (touchesWaterE) {
+              ctx.fillRect(px + TILE_SIZE - 4.5, py + TILE_SIZE * 0.28, 3.5, TILE_SIZE * 0.44);
+              ctx.strokeRect(px + TILE_SIZE - 4.5, py + TILE_SIZE * 0.28, 3.5, TILE_SIZE * 0.44);
+            }
+          }
+        }
+      }
+
+      // District banner text centered along the Port (zoom-gated)
+      if (cam.zoom >= 0.48) {
+        const lx = (port.anchor.x + 0.5) * TILE_SIZE;
+        const ly = (pMinY + (pMaxY - pMinY) * 0.5) * TILE_SIZE;
+        const targetScreenPx = 11;
+        const worldFontPx = Math.max(7.5, Math.min(13.5, targetScreenPx / cam.zoom));
+        ctx.font = `800 ${worldFontPx.toFixed(2)}px Inter, ui-sans-serif, system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
+        ctx.lineWidth = Math.max(2.2, worldFontPx * 0.35);
+        ctx.strokeText(`⚓ ${port.name}`, lx, ly);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillText(`⚓ ${port.name}`, lx, ly);
+      }
+
+      ctx.restore();
+    }
+  }
+}

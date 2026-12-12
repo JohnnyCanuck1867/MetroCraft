@@ -10,6 +10,7 @@ interface TopHeaderProps {
   gameState: GameState;
   onOpenGovernanceModal: (tab: GovernanceTab) => void;
   onOpenLedgerModal: () => void;
+  onOpenRedevelopmentModal?: () => void;
   onHeaderBottomChange?: (bottomPx: number) => void;
 }
 
@@ -17,6 +18,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   gameState,
   onOpenGovernanceModal,
   onOpenLedgerModal,
+  onOpenRedevelopmentModal,
   onHeaderBottomChange,
 }) => {
   const [showCurvePopover, setShowCurvePopover] = useState(false);
@@ -76,6 +78,24 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 ? 'SANDBOX'
                 : `$${gameState.treasury.toFixed(2)}M`}
             </button>
+            {gameState.activeRedevelopment && (
+              <button
+                type="button"
+                onClick={onOpenRedevelopmentModal}
+                className={`px-2 py-0.5 rounded-md border text-[10.5px] font-bold tabular-nums transition whitespace-nowrap ${
+                  gameState.activeRedevelopment.status === 'phase2'
+                    ? 'bg-emerald-950/80 hover:bg-emerald-900/70 border-emerald-500/45 text-emerald-300'
+                    : 'bg-amber-950/80 hover:bg-amber-900/70 border-amber-500/50 text-amber-300'
+                }`}
+                title="View Neighbourhood Redevelopment Plan"
+              >
+                {gameState.activeRedevelopment.status === 'notice'
+                  ? `Notice · ${Math.max(0, gameState.activeRedevelopment.phase1StartDay - gameState.day)}d`
+                  : gameState.activeRedevelopment.status === 'phase1'
+                  ? `Const. Ph1 · ${Math.max(0, gameState.activeRedevelopment.phase1EndDay - gameState.day)}d`
+                  : `Move-In Ph2 · ${Math.max(0, gameState.activeRedevelopment.phase2EndDay - gameState.day)}d`}
+              </button>
+            )}
           </div>
 
           {/* Byline beneath Agency Name */}
@@ -89,7 +109,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             </span>
             <span className="text-slate-500">•</span>
             <span>
-              Rep <strong className="text-amber-300">{Math.round(gameState.reputation)}%</strong>
+              Rep <strong className="text-amber-300">{gameState.reputation.toFixed(1)}%</strong>
             </span>
             <span className="text-slate-500">•</span>
             <span>

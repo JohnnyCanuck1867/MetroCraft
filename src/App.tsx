@@ -26,6 +26,7 @@ import {
   recordLedgerEntry,
   stepSimulationTick,
 } from './engine/simulation';
+import { clearRemainingMixedTracksDuringNotice } from './engine/redevelopment';
 import { ensureRouteSchedule } from './engine/schedule';
 import { renderMapCanvas } from './engine/renderer';
 import { TitleScreen } from './components/TitleScreen';
@@ -45,6 +46,7 @@ import {
   TrackTechOverlays,
 } from './components/TerminalOverlays';
 import { LedgerModal } from './components/Modals';
+import { RedevelopmentModal } from './components/RedevelopmentModal';
 import { GovernanceModal, GovernanceTab } from './components/GovernanceModal';
 import { useCanvasInteraction } from './hooks/useCanvasInteraction';
 import { useFacilityAndProjectHandlers } from './hooks/useFacilityAndProjectHandlers';
@@ -79,12 +81,14 @@ export default function App() {
   const [dragBuildEnabled, setDragBuildEnabled] = useState<boolean>(false);
 
   const [showLedgerModal, setShowLedgerModal] = useState<boolean>(false);
+  const [showRedevelopmentModal, setShowRedevelopmentModal] = useState<boolean>(false);
   const [governanceTab, setGovernanceTab] = useState<GovernanceTab | null>(null);
   const [trackPopover, setTrackPopover] = useState<TrackTechOverlayData | null>(null);
   const [stationPopover, setStationPopover] = useState<StationOverlayData | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [topHeaderBottom, setTopHeaderBottom] = useState<number>(76);
   const toastTimeoutRef = useRef<number | null>(null);
+  const lastAnnouncedRedevIdRef = useRef<string | null>(null);
 
   // Keep refs synced
   useEffect(() => {
@@ -185,9 +189,17 @@ export default function App() {
   });
 
   const handleStartNewCity = useCallback(
-    (opts: { cityName: string; agencyName: string; mode: GameMode; seed: number }) => {
+    (opts: {
+      cityName: string;
+      agencyName: string;
+      mode: GameMode;
+      seed: number;
+      enableRedevelopments: boolean;
+    }) => {
       setTutorialSession(null);
-      const state = generateNewCity(opts.cityName, opts.agencyName, opts.mode, opts.seed);
+      const state = generateNewCity(opts.cityName, opts.agencyName, opts.mode, opts.seed, {
+        enableRedevelopments: opts.enableRedevelopments,
+      });
       initCitySession(state);
     },
     [initCitySession, setTutorialSession]
@@ -219,6 +231,14 @@ export default function App() {
           // 1x = 1 game hour every ~20 real seconds
           const dtHours = (dtSec * spd) / 20;
           const completedMsgs = stepSimulationTick(st, dtHours);
+          if (
+            st.activeRedevelopment &&
+            st.activeRedevelopment.status === 'notice' &&
+            lastAnnouncedRedevIdRef.current !== st.activeRedevelopment.id
+          ) {
+            lastAnnouncedRedevIdRef.current = st.activeRedevelopment.id;
+            setShowRedevelopmentModal(true);
+          }
           if (completedMsgs.length > 0) {
             showToast(completedMsgs[completedMsgs.length - 1]);
             syncHud();
@@ -360,6 +380,7 @@ export default function App() {
     handleDispatchFleet,
     handleReturnFleet,
     handleDeleteRoute,
+    handleReopenMandatedRoute,
   } = useRouteBuilder({
     gameStateRef,
     activeToolRef,
@@ -464,6 +485,7 @@ export default function App() {
         gameState={gameState}
         onOpenGovernanceModal={(tab) => setGovernanceTab(tab)}
         onOpenLedgerModal={() => setShowLedgerModal(true)}
+        onOpenRedevelopmentModal={() => setShowRedevelopmentModal(true)}
         onHeaderBottomChange={setTopHeaderBottom}
       />
 
@@ -525,6 +547,7 @@ export default function App() {
         onSellVehicle={handleSellVehicle}
         onSetSysMapFilter={setSysMapFilter}
         onOpenScheduleOverview={() => setGovernanceTab('schedule')}
+        onReopenMandatedRoute={handleReopenMandatedRoute}
         activeDraftPhaseIdx={activeDraftPhaseIdx}
         onStartDraftProject={handleStartDraftProject}
         onExitDraftMode={handleExitDraftMode}
@@ -682,6 +705,35 @@ export default function App() {
       {/* Modals */}
       {showLedgerModal && (
         <LedgerModal gameState={gameState} onClose={() => setShowLedgerModal(false)} />
+      )}
+
+      {showRedevelopmentModal && gameState.activeRedevelopment && (
+        <RedevelopmentModal
+          gameState={gameState}
+          onLocateZone={() => {
+            const z = gameState.activeRedevelopment;
+            if (z) {
+              handleLocateTile(Math.floor(z.x + z.w / 2), Math.floor(z.y + z.h / 2));
+            }
+          }}
+          onClearMixedTracks={() => {
+            const res = clearRemainingMixedTracksDuringNotice(gameState);
+            if (res.removedCount > 0) {
+              recomputeAccessibilityAndDemand(gameState);
+              syncHud();
+              const repStr =
+                res.repDelta !== null
+                  ? ` · Rep modifier ${res.repDelta >= 0 ? '+' : ''}${res.repDelta.toFixed(1)}%`
+                  : '';
+              showToast(
+                `Cleared ${res.removedCount} mixed track tile(s) (+$${res.refundTotal.toFixed(2)}M${
+                  res.discountPct > 0 ? ` · ${res.discountPct}% zone rebuild discount` : ''
+                }${repStr}).`
+              );
+            }
+          }}
+          onClose={() => setShowRedevelopmentModal(false)}
+        />
       )}
 
       {governanceTab && (

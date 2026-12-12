@@ -4,6 +4,8 @@ import {
   TileCoord,
   TransitMode,
   isInfraOperational,
+  isStreetcarForbiddenRoadTier,
+  isSurfaceRoadTier,
 } from '../../types/game';
 import { idxOf, inBounds } from '../cityGenerator';
 import {
@@ -34,6 +36,7 @@ interface PathNode {
 }
 
 export interface RailCellEntry {
+  id?: string;
   tier: number;
   speed: number;
   isPortal?: boolean;
@@ -69,6 +72,7 @@ export function buildRailTrackMap(
     const k = `${tr.x},${tr.y}`;
     if (!trackMap.has(k)) trackMap.set(k, []);
     trackMap.get(k)!.push({
+      id: tr.id,
       tier: tr.tier,
       speed: tr.speed,
       hasCrossover: Boolean(tr.hasCrossover || tr.isTailTrack),
@@ -508,8 +512,7 @@ function runCorridorAStar(
             curr.y === currTerm.exit.y &&
             dx === EDGE_DELTAS[currTerm.exit.edgeDir].dx &&
             dy === EDGE_DELTAS[currTerm.exit.edgeDir].dy &&
-            nextRoadTier >= 1 &&
-            nextRoadTier <= 4
+            isSurfaceRoadTier(nextRoadTier)
           ) {
             const stateKey = `${nx},${ny},${dx},${dy},0,exit`;
             const ng = curr.g + 1.0;
@@ -539,7 +542,7 @@ function runCorridorAStar(
             nextTerm &&
             nextTerm.entrance &&
             currRoadTier >= 1 &&
-            currRoadTier <= 4 &&
+            isSurfaceRoadTier(currRoadTier) &&
             nx === nextTerm.entrance.x &&
             ny === nextTerm.entrance.y &&
             dx === -EDGE_DELTAS[nextTerm.entrance.edgeDir].dx &&
@@ -607,7 +610,7 @@ function runCorridorAStar(
               if (dx !== 0 && nextLane.allowedDy === 0 && nextLane.allowedDx !== dx) continue;
               if (dy !== 0 && nextLane.allowedDx === 0 && nextLane.allowedDy !== dy) continue;
               nextOnHighway = true;
-            } else if ((canCrossHereH || canCrossHereV) && currRoadTier >= 1 && currRoadTier <= 4) {
+            } else if ((canCrossHereH || canCrossHereV) && isSurfaceRoadTier(currRoadTier)) {
               nextOnHighway = false;
             } else if (currRoadTier === 5 && currGrade > 0 && nextGrade === currGrade) {
               if (curr.prevDx !== dx || curr.prevDy !== dy) continue;
@@ -803,7 +806,27 @@ function runCorridorAStar(
             if (!tr.isPlatEnd || !alignedWithNextPlat) continue;
           }
 
-          // RHT for double-track streetcars/LRT ALONG 2-tile divided arterials (tiers 3 & 4),
+          // Streetcar mixed-traffic tracks cannot run longitudinally along roads with speed >= 70 km/h
+          // (Provincial Highways, Concession Highways 7/8). Perpendicular signalized crossings & Dedicated LRT ROW remain legal.
+          if (mode === 'streetcar' && curr.tier === 0 && tr.tier === 0) {
+            const currRT = gameState.roadTierArr[idxOf(curr.x, curr.y)];
+            const nextRT = gameState.roadTierArr[ni];
+            const currHasMixed = currEntries.some((e) => e.tier === 0 && e.id === 'track_sc_mixed');
+            const nextIsMixed = tr.id === 'track_sc_mixed';
+            if ((currHasMixed || nextIsMixed) && (isStreetcarForbiddenRoadTier(currRT) && isStreetcarForbiddenRoadTier(nextRT))) {
+              const cAxis = gameState.roadAxisArr[idxOf(curr.x, curr.y)];
+              const nAxis = gameState.roadAxisArr[ni];
+              const isPerpStep =
+                (cAxis === 'H' || nAxis === 'H') ? dx === 0 && dy !== 0 :
+                (cAxis === 'V' || nAxis === 'V') ? dy === 0 && dx !== 0 :
+                false;
+              if (!isPerpStep || currRT === 5 || nextRT === 5 || currRT === 6 || nextRT === 6) {
+                continue;
+              }
+            }
+          }
+
+          // RHT for double-track streetcars/LRT ALONG 2-tile divided roads (tiers 3, 4, 8),
           // while permitting continuous perpendicular crossings into loops, terminals, stations, crossovers, or side streets
           // and blocking opposite-carriageway magic lane hops mid-block.
           let nextCrossedMedianDir: { dx: number; dy: number } | undefined;

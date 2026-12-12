@@ -18,6 +18,7 @@ import { getRouteDirectionAt } from './stopPlacement';
 import { getBusTerminalAtTile } from './terminals';
 import { computeCivilCurveSpeed } from './trackCurves';
 import { computeTrafficSpeedMultiplier, getTransitModeShiftRelief } from './traffic';
+import { isTileInPhase1Rsz } from './redevelopment';
 
 export interface RouteMetrics {
   oneWayKm: number;
@@ -45,6 +46,7 @@ interface TileEvalEntry {
   x: number;
   y: number;
   ti: number;
+  ptTier: number;
   rTier: number;
   track?: TrackSegment;
   isCurve: boolean;
@@ -118,6 +120,7 @@ function buildRouteEvalEntries(gameState: GameState, route: TransitRoute): {
       x: pt.x,
       y: pt.y,
       ti,
+      ptTier,
       rTier,
       track,
       isCurve,
@@ -196,7 +199,12 @@ function evaluateTripAtTime(
       }
     }
 
-    if (e.isStop) {
+    const inPhase1Rsz = e.ptTier <= -2 && isTileInPhase1Rsz(gameState, e.x, e.y);
+    if (inPhase1Rsz) {
+      segSpeed = Math.min(segSpeed, 28);
+    }
+
+    if (e.isStop && !inPhase1Rsz) {
       const dwellSec =
         (fleet.avgDoorTime + e.avgPax * fleet.avgPaxTime) * e.islandMult * e.paymentDwellMult;
       const accelDecelSec = segSpeed / 3.6 / fleet.avgAccel;

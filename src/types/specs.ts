@@ -26,6 +26,7 @@ export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
   autoGenerateStops: true,
   autoCloseDrawerOnTool: true,
   showStreetLabels: true,
+  enableRedevelopments: true,
 };
 
 // Zone Codes:
@@ -109,6 +110,8 @@ export const ROUTE_PALETTE = [
 // 4 = 6-Lane Arterial (2-tile, 60 km/h)
 // 5 = Canadian Highway / Expressway (3-tile, 100 km/h)
 // 6 = 2x2 Highway Interchange Ramp Block (65 km/h)
+// 7 = Concession Highway (1-tile, 70 km/h, rural/outer non-urban corridor)
+// 8 = Major Concession Highway (2-tile, 80 km/h, divided outer corridor)
 export interface RoadTierSpec {
   id: number;
   name: string;
@@ -119,6 +122,7 @@ export interface RoadTierSpec {
   safetyIslands?: boolean;
   highway?: boolean;
   ramp?: boolean;
+  concession?: boolean;
 }
 
 export const ROAD_TIERS: Record<number, RoadTierSpec> = {
@@ -127,9 +131,30 @@ export const ROAD_TIERS: Record<number, RoadTierSpec> = {
   2: { id: 2, name: 'Collector Road (1-Tile)', speed: 40, widthTiles: 1 },
   3: { id: 3, name: '4-Lane Arterial (2-Tile)', speed: 50, widthTiles: 2 },
   4: { id: 4, name: '6-Lane Major Arterial (2-Tile)', speed: 60, widthTiles: 2, safetyIslands: true },
-  5: { id: 5, name: 'Canadian Highway (3-Tile)', speed: 100, widthTiles: 3, highway: true },
-  6: { id: 6, name: 'Highway Interchange Ramp (2×2)', speed: 65, widthTiles: 2, ramp: true },
+  5: { id: 5, name: 'Canadian Highway (3-Tile)', speed: 100, widthTiles: 3, highway: true, noStreetcar: true },
+  6: { id: 6, name: 'Highway Interchange Ramp (2×2)', speed: 65, widthTiles: 2, ramp: true, noStreetcar: true },
+  7: { id: 7, name: 'Concession Highway (1-Tile)', speed: 70, widthTiles: 1, noStreetcar: true, concession: true },
+  8: { id: 8, name: 'Major Concession Highway (2-Tile)', speed: 80, widthTiles: 2, noStreetcar: true, safetyIslands: true, concession: true },
 };
+
+export function isSurfaceRoadTier(tier: number): boolean {
+  return (tier >= 1 && tier <= 4) || tier === 7 || tier === 8;
+}
+
+export function isDividedTwoTileRoadTier(tier: number): boolean {
+  return tier === 3 || tier === 4 || tier === 8;
+}
+
+export function isConcessionRoadTier(tier: number): boolean {
+  return tier === 7 || tier === 8;
+}
+
+export function isStreetcarForbiddenRoadTier(tier: number): boolean {
+  if (tier <= 0) return false;
+  if (tier === 5 || tier === 6 || tier === 7 || tier === 8) return true;
+  const spec = ROAD_TIERS[tier];
+  return Boolean(spec && (spec.speed >= 70 || (tier !== 1 && spec.noStreetcar)));
+}
 
 export interface VehicleSpec {
   id: string;

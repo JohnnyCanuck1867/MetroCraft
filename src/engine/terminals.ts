@@ -6,6 +6,8 @@ import {
   TileCoord,
   TransitRoute,
   isInfraOperational,
+  isStreetcarForbiddenRoadTier,
+  isSurfaceRoadTier,
 } from '../types/game';
 import { idxOf, inBounds } from './cityGenerator';
 import { getEffectiveRouteFleetProfile } from './fleetMix';
@@ -249,7 +251,7 @@ export function isValidBusTerminalTile(
   if (role === 'kiss_ride' && getRoadAbuttingEdges(gameState, x, y).length === 0) {
     return {
       valid: false,
-      reason: 'Kiss-and-Ride squares must touch a surface road (tiers 1–4).',
+      reason: 'Kiss-and-Ride squares must touch a surface road (tiers 1–4, 7–8).',
     };
   }
 
@@ -267,7 +269,7 @@ export function getRoadAbuttingEdges(
     const ny = y + EDGE_DELTAS[edge].dy;
     if (!inBounds(nx, ny)) continue;
     const rt = gameState.roadTierArr[idxOf(nx, ny)];
-    if (rt >= 1 && rt <= 4) edges.push(edge);
+    if (isSurfaceRoadTier(rt)) edges.push(edge);
   }
   return edges;
 }
@@ -284,7 +286,10 @@ export function getTerminalAbuttingEdges(
     const ny = y + EDGE_DELTAS[edge].dy;
     if (!inBounds(nx, ny)) continue;
     const rt = gameState.roadTierArr[idxOf(nx, ny)];
-    if (rt >= 1 && rt <= 4) {
+    if (
+      isSurfaceRoadTier(rt) &&
+      (terminalMode !== 'streetcar' || !isStreetcarForbiddenRoadTier(rt))
+    ) {
       edges.push(edge);
       continue;
     }

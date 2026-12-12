@@ -4,6 +4,8 @@ import {
   ROAD_TIERS,
   TrackSegment,
   TransitMode,
+  isConcessionRoadTier,
+  isSurfaceRoadTier,
 } from '../types/game';
 import { idxOf, inBounds } from './cityGenerator';
 
@@ -83,7 +85,7 @@ export function isSurfaceCrossIntersection(
   stepDy: number
 ): boolean {
   const selfTier = getRoadTierSafe(gameState, x, y);
-  if (selfTier < 2 || selfTier > 4) return false;
+  if (selfTier < 2 || !isSurfaceRoadTier(selfTier)) return false;
 
   const n1 = getRoadTierSafe(gameState, x, y - 1);
   const n2 = getRoadTierSafe(gameState, x, y - 2);
@@ -143,8 +145,14 @@ export function computeTrafficSpeedMultiplier(
       const peakLoad = todFactor * (0.20 + cong * 0.62) * relief;
       return Math.max(0.46, Math.min(0.98, 1 - peakLoad));
     }
-    // Collectors (2), Arterials (3-4), and Ramps (6)
-    const tierWeight = rTier === 2 ? 0.72 : rTier === 6 ? 0.85 : 1.0;
+    // Collectors (2), Arterials (3-4), Ramps (6), and Concessions (7-8)
+    const tierWeight = isConcessionRoadTier(rTier)
+      ? 0.52
+      : rTier === 2
+      ? 0.72
+      : rTier === 6
+      ? 0.85
+      : 1.0;
     const roadLoad = (0.04 + cong * 0.86 * todFactor * tierWeight) * relief;
     return Math.max(0.38, Math.min(0.98, 1 - roadLoad));
   }

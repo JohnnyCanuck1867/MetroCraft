@@ -5,6 +5,7 @@ import {
   RegionalCrossingType,
   TileCoord,
   TOTAL_TILES,
+  isSurfaceRoadTier,
 } from '../../types/game';
 
 export function idxOf(x: number, y: number): number {
@@ -191,21 +192,21 @@ export function hasRoadAdjacentEdge(
   for (let dx = 0; dx < pw; dx++) {
     if (inBounds(px + dx, py - 1)) {
       const t = roadTierArr[idxOf(px + dx, py - 1)];
-      if (t >= 1 && t <= 4) nRoads++;
+      if (isSurfaceRoadTier(t)) nRoads++;
     }
     if (inBounds(px + dx, py + ph)) {
       const t = roadTierArr[idxOf(px + dx, py + ph)];
-      if (t >= 1 && t <= 4) sRoads++;
+      if (isSurfaceRoadTier(t)) sRoads++;
     }
   }
   for (let dy = 0; dy < ph; dy++) {
     if (inBounds(px - 1, py + dy)) {
       const t = roadTierArr[idxOf(px - 1, py + dy)];
-      if (t >= 1 && t <= 4) wRoads++;
+      if (isSurfaceRoadTier(t)) wRoads++;
     }
     if (inBounds(px + pw, py + dy)) {
       const t = roadTierArr[idxOf(px + pw, py + dy)];
-      if (t >= 1 && t <= 4) eRoads++;
+      if (isSurfaceRoadTier(t)) eRoads++;
     }
   }
   return nRoads === pw || sRoads === pw || wRoads === ph || eRoads === ph;
@@ -223,8 +224,7 @@ export function hasParallelSurfaceRoadNeighbor(
       if (!inBounds(tx, ny)) continue;
       const ni = idxOf(tx, ny);
       if (
-        roadTierArr[ni] >= 1 &&
-        roadTierArr[ni] <= 4 &&
+        isSurfaceRoadTier(roadTierArr[ni]) &&
         (roadAxisArr[ni] === 'H' || roadAxisArr[ni] === 'X')
       ) {
         return true;
@@ -235,8 +235,7 @@ export function hasParallelSurfaceRoadNeighbor(
       if (!inBounds(nx, ty)) continue;
       const ni = idxOf(nx, ty);
       if (
-        roadTierArr[ni] >= 1 &&
-        roadTierArr[ni] <= 4 &&
+        isSurfaceRoadTier(roadTierArr[ni]) &&
         (roadAxisArr[ni] === 'V' || roadAxisArr[ni] === 'X')
       ) {
         return true;
@@ -265,7 +264,7 @@ export function pruneDeadEndStreets(buf: CityGridBuffers): void {
           const nt = roadTierArr[ni];
           const ng = roadGradeArr[ni];
           if (
-            (nt >= 1 && nt <= 4) ||
+            isSurfaceRoadTier(nt) ||
             (nt === 5 && ((ng === 1 && dy === 0) || (ng === 2 && dx === 0)))
           ) {
             surfNbrs++;
@@ -300,7 +299,7 @@ export function recomputeSurfaceRoadAxes(buf: CityGridBuffers): void {
       const nti = idxOf(nx, ny);
       const nt = roadTierArr[nti];
       if (nt === 5 && roadGradeArr[nti] === overpassGrade) return true;
-      if (nt < 1 || nt > 4) return false;
+      if (!isSurfaceRoadTier(nt)) return false;
       const na = prevAxes[nti];
       if (na === targetAxis) return true;
       if (na !== 'X') return false;
@@ -312,7 +311,7 @@ export function recomputeSurfaceRoadAxes(buf: CityGridBuffers): void {
     for (let x = 0; x < GRID_W; x++) {
       const i = idxOf(x, y);
       const rt = roadTierArr[i];
-      if (rt < 1 || rt > 4) continue;
+      if (!isSurfaceRoadTier(rt)) continue;
       const hasH =
         hasRealDir(x, y, -1, 0, 'H', 1) || hasRealDir(x, y, 1, 0, 'H', 1);
       const hasV =
@@ -357,7 +356,7 @@ export function findNonRoadParcel(
           for (const [rx, ry] of BFS_DIRS) {
             if (!inBounds(cx + rx, cy + ry)) continue;
             const rt = roadTierArr[idxOf(cx + rx, cy + ry)];
-            if (rt >= 1 && rt <= 4) {
+            if (isSurfaceRoadTier(rt)) {
               touchesSurface = true;
               break;
             }
@@ -467,11 +466,11 @@ export function classifyRegionalCrossings(input: {
       const hash = ((anchor.x * 73856093) ^ (anchor.y * 19349663)) >>> 0;
 
       let crossingType: RegionalCrossingType = 'at_grade';
-      if (maxRoadTier >= 5) {
+      if (maxRoadTier === 5 || maxRoadTier === 6) {
         // Highways stay cleanly grade-separated on highway overpass
         crossingType = 'road_overpass';
-      } else if (maxRoadTier >= 4) {
-        // 6-lane arterials are always grade-separated (road overpass / RR underpass)
+      } else if (maxRoadTier === 4 || maxRoadTier === 8) {
+        // 6-lane arterials & 2-tile 80 km/h major concessions are always grade-separated
         crossingType = 'road_overpass';
       } else if (
         minDistDt <= 30 ||
@@ -482,9 +481,9 @@ export function classifyRegionalCrossings(input: {
         // Densely packed / downtown / commercial corridors forbid at-grade level crossings
         crossingType = maxRoadTier <= 2 && hash % 10 < 5 ? 'rail_overpass' : 'road_overpass';
       } else {
-        // Low to low-medium outer areas allow at-grade level crossings (with occasional natural overpass on tier 3)
+        // Low to low-medium outer areas allow at-grade level crossings (or overpass on busy tier 3/7)
         crossingType =
-          maxRoadTier === 3 && avgAdjDens >= 1.35 && hash % 3 === 0
+          (maxRoadTier === 3 || maxRoadTier === 7) && avgAdjDens >= 1.35 && hash % 3 === 0
             ? 'road_overpass'
             : 'at_grade';
       }
@@ -517,7 +516,7 @@ export function getRegionalCrossingTypeAt(
 
   // Fallback classification for legacy saves without stored regionalCrossings map
   const rt = gameState.roadTierArr[ti];
-  if (rt >= 4) return 'road_overpass';
+  if (rt === 4 || rt === 5 || rt === 6 || rt === 8) return 'road_overpass';
   const dtX = Math.floor(GRID_W * 0.48);
   const dtY = Math.floor(GRID_H * 0.62);
   if (Math.hypot(tx - dtX, ty - dtY) <= 30) return 'road_overpass';

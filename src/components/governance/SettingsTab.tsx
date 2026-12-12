@@ -216,6 +216,17 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             className="accent-sky-500 w-4 h-4"
           />
         </label>
+
+        <div className="flex items-center justify-between gap-2 text-xs text-slate-400 pt-1 border-t border-slate-800/80">
+          <span>Urban Evolution (Set at Launch)</span>
+          <span
+            className={`text-[11px] font-bold ${
+              settings?.enableRedevelopments === false ? 'text-amber-300' : 'text-emerald-300'
+            }`}
+          >
+            {settings?.enableRedevelopments === false ? 'Dormant' : 'Active'}
+          </span>
+        </div>
       </div>
     </>
   );

@@ -76,6 +76,7 @@ interface RouteInspectorProps {
   onDeleteRoute: (routeId: string) => void;
   onLocateTile: (x: number, y: number) => void;
   onOpenScheduleOverview?: () => void;
+  onReopenMandatedRoute?: (routeId: string) => void;
 }
 
 export const RouteInspector: React.FC<RouteInspectorProps> = ({
@@ -119,6 +120,7 @@ export const RouteInspector: React.FC<RouteInspectorProps> = ({
   onDeleteRoute,
   onLocateTile,
   onOpenScheduleOverview,
+  onReopenMandatedRoute,
 }) => {
   const isRailRoute = draftRoute.mode !== 'bus';
   const isNightRoute = draftRoute.serviceType === 'Night';
@@ -216,6 +218,24 @@ export const RouteInspector: React.FC<RouteInspectorProps> = ({
           </button>
         )}
       </div>
+
+      {(selectedRoute.paused || selectedRoute.cityMandatePaused) && (
+        <div className="p-2.5 rounded-lg bg-amber-950/75 border border-amber-500/50 space-y-2">
+          <div className="text-[11px] font-bold text-amber-200 leading-snug">
+            {selectedRoute.cityMandateReason ||
+              `Service suspended by City of ${gameState.cityName} mandate during construction.`}
+          </div>
+          {onReopenMandatedRoute && (
+            <button
+              type="button"
+              onClick={() => onReopenMandatedRoute(selectedRoute.id)}
+              className="w-full min-h-[32px] px-2.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-[11px] font-extrabold text-white transition"
+            >
+              Verify Routing &amp; Reopen Service
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Metrics Strip */}
       <div className="grid grid-cols-5 gap-1.5 text-center tabular-nums">

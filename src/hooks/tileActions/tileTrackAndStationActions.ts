@@ -6,6 +6,9 @@ import {
   TileCoord,
   UndergroundTier,
   VEHICLE_SPECS,
+  isConcessionRoadTier,
+  isDividedTwoTileRoadTier,
+  isStreetcarForbiddenRoadTier,
 } from '../../types/game';
 import { idxOf, inBounds } from '../../engine/cityGenerator';
 import {
@@ -19,6 +22,10 @@ import {
   getArterialTwinTile,
   getStreetIntersectionName,
 } from '../../engine/pathfinding';
+import {
+  getRedevelopmentTrackCost,
+  handleMixedTrackDemolishInRedevelopment,
+} from '../../engine/redevelopment';
 import {
   rebuildLiveVehicles,
   recomputeAccessibilityAndDemand,
@@ -248,10 +255,11 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
       );
       if (existsHere) return false;
       if (!isDraft) {
-        if (!chargeCapital(st, spec.costPerTile!, 'infra', `${spec.name}${labelSuffix}`)) {
+        const tileCost = getRedevelopmentTrackCost(st, ax, ay, spec.costPerTile!);
+        if (!chargeCapital(st, tileCost, 'infra', `${spec.name}${labelSuffix}`)) {
           return false;
         }
-        costAcc.total = +(costAcc.total + spec.costPerTile!).toFixed(2);
+        costAcc.total = +(costAcc.total + tileCost).toFixed(2);
       }
       st.tracks.push({
         x: ax,
@@ -277,7 +285,7 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
         if (!inBounds(tx, ty)) return false;
         const idx = idxOf(tx, ty);
         const rt = st.roadTierArr[idx];
-        return (rt === 3 || rt === 4) && st.roadAxisArr[idx] === 'X';
+        return isDividedTwoTileRoadTier(rt) && st.roadAxisArr[idx] === 'X';
       };
       if (!isBoxTile(bx, by)) return null;
       for (const ox of [bx - 1, bx]) {
@@ -400,9 +408,12 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
         return true;
       }
       if (tool.specId === 'track_sc_mixed' && !canPlaceMixedStreetcarAt(st, tx, ty)) {
+        const blockTier = st.roadTierArr[ti];
         showToast(
           isAtGradeRegionalCrossingTile(st, tx, ty)
             ? 'Cannot lay rail tracks across an at-grade RR level crossing — use a grade-separated road crossing or build an off-street Overpass/Underpass.'
+            : isStreetcarForbiddenRoadTier(blockTier)
+            ? 'Mixed-traffic streetcars are prohibited on roads with >= 70 km/h speed limits (Highways & Concessions). Use Dedicated LRT ROW or cross perpendicular at a signalized intersection.'
             : 'Mixed-traffic track must stay on surface roads unless connecting to a Loop, Terminal, Surface Station, Carhouse, or Dedicated ROW.'
         );
         return true;
@@ -484,9 +495,12 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
       !canPlaceMixedStreetcarAt(st, tx, ty)
     ) {
       if (!isSweep) {
+        const blockTier = st.roadTierArr[ti];
         showToast(
           isAtGradeRegionalCrossingTile(st, tx, ty)
             ? 'Cannot lay rail tracks across an at-grade RR level crossing — use a grade-separated road crossing or build an off-street Overpass/Underpass.'
+            : isStreetcarForbiddenRoadTier(blockTier)
+            ? 'Mixed-traffic streetcars are prohibited on roads with >= 70 km/h speed limits (Highways & Concessions). Use Dedicated LRT ROW or cross perpendicular at a signalized intersection.'
             : 'Mixed-traffic track must stay on surface roads unless connecting to a Loop, Terminal, Surface Station, Carhouse, or Dedicated ROW.'
         );
       }
@@ -526,13 +540,18 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
           const wasPaid = !remTr.isBlueprint && remTr.constructionState !== 'draft';
           st.tracks.splice(existingTrIdx, 1);
           if (wasPaid) {
-            if (st.gameMode === 'budget') st.treasury += spec.costPerTile;
-            recordLedgerEntry(st, 'infra', `Erase ${spec.name} (100% Refund)`, spec.costPerTile);
+            const refundAmt = getRedevelopmentTrackCost(st, tx, ty, spec.costPerTile!);
+            if (st.gameMode === 'budget') st.treasury += refundAmt;
+            recordLedgerEntry(st, 'infra', `Erase ${spec.name} (100% Refund)`, refundAmt);
             recomputeAccessibilityAndDemand(st);
           }
           syncHud();
           showToast(
-            `Erased track tile${wasPaid ? ` (+$${spec.costPerTile.toFixed(2)}M refund)` : ''}.`
+            `Erased track tile${
+              wasPaid
+                ? ` (+$${getRedevelopmentTrackCost(st, tx, ty, spec.costPerTile!).toFixed(2)}M refund)`
+                : ''
+            }.`
           );
         } else {
           lastTrackTapRef.current = { time: now, key };
@@ -692,7 +711,7 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
         return true;
       }
       const rTier = st.roadTierArr[ti];
-      const validRoadArterial = rTier === 3 || rTier === 4;
+      const validRoadArterial = isDividedTwoTileRoadTier(rTier) && !isConcessionRoadTier(rTier);
       const hasRowTrackHere = st.tracks.some(
         (tr) =>
           tr.tier === 0 &&
@@ -703,12 +722,12 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
       if (islandType === 'centre_island') {
         if (st.zoneArr[ti] === 0 || (!validRoadArterial && !hasRowTrackHere)) {
           showToast(
-            'Centre Island (LRT) stops must sit on a 4/6-lane arterial or Dedicated ROW track.'
+            'Centre Island (LRT) stops must sit on a 4/6-lane urban arterial or Dedicated ROW track.'
           );
           return true;
         }
       } else if (st.zoneArr[ti] === 0 || (rTier > 0 && !validRoadArterial && !hasRowTrackHere)) {
-        showToast('Safety islands must sit on a 4/6-lane arterial, Dedicated ROW, or adjacent land parcel.');
+        showToast('Safety islands must sit on a 4/6-lane urban arterial, Dedicated ROW, or adjacent land parcel.');
         return true;
       }
     }
@@ -1285,6 +1304,7 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
 
     const viewTier = activeElevationView === 'all' ? null : Number(activeElevationView);
     const trBefore = st.tracks.length;
+    let redevSalvageNote: string | undefined;
     st.tracks = st.tracks.filter((tr) => {
       if (tr.x === tx && tr.y === ty && (viewTier === null || tr.tier === viewTier)) {
         if (isPaidInfra(tr)) {
@@ -1303,7 +1323,17 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
           else if (tr.hasCrossover) upgradeValue += 0.95;
           if (tr.trackCount === 3) upgradeValue += 1.8 + (onStn ? 1.4 : 0);
           else if (tr.trackCount === 4) upgradeValue += 3.4 + (onStn ? 2.6 : 0);
-          refundedM += (baseTileCost + upgradeValue) * 0.5;
+
+          const redevSalvage =
+            tr.id === 'track_sc_mixed' && tr.tier === 0
+              ? handleMixedTrackDemolishInRedevelopment(st, tx, ty, baseTileCost)
+              : null;
+          if (redevSalvage) {
+            refundedM += redevSalvage.refundAmount + upgradeValue * 0.5;
+            if (redevSalvage.extraMessage) redevSalvageNote = redevSalvage.extraMessage;
+          } else {
+            refundedM += (baseTileCost + upgradeValue) * 0.5;
+          }
         }
         return false;
       }
@@ -1430,11 +1460,17 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
     if (refundedM > 0 || trBefore !== st.tracks.length || btIdx >= 0) {
       if (st.gameMode === 'budget' && refundedM > 0) {
         st.treasury += refundedM;
-        recordLedgerEntry(st, 'infra', 'Demolish Salvage (50%)', refundedM);
+        recordLedgerEntry(st, 'infra', 'Demolish Salvage', refundedM);
       }
       recomputeAccessibilityAndDemand(st);
       syncHud();
-      showToast(refundedM > 0 ? `Demolished (+$${refundedM.toFixed(2)}M 50% Salvage)` : 'Draft demolished');
+      showToast(
+        redevSalvageNote
+          ? redevSalvageNote
+          : refundedM > 0
+          ? `Demolished (+$${refundedM.toFixed(2)}M Salvage)`
+          : 'Draft demolished'
+      );
     }
     return true;
   }

@@ -21,6 +21,7 @@ import {
   computeRecommendedRowStops,
   getStreetIntersectionName,
 } from '../engine/pathfinding';
+import { getActiveRedevelopmentDiscount } from '../engine/redevelopment';
 import { getDepotModelAvailability } from '../engine/fleetMix';
 import {
   canPlaceDepotAt,
@@ -800,9 +801,20 @@ export function useFacilityAndProjectHandlers({
         ) || null
       : null;
 
+    const corridorTiles = plan.subLegs.flatMap((leg) => leg.tiles || []);
+    let discSum = 0;
+    for (const pt of corridorTiles) {
+      discSum += getActiveRedevelopmentDiscount(st, pt.x, pt.y);
+    }
+    const avgDisc = corridorTiles.length > 0 ? discSum / corridorTiles.length : 0;
+    const finalTotalCost =
+      avgDisc > 0
+        ? +(plan.costBreakdown.total * (1 - avgDisc)).toFixed(2)
+        : plan.costBreakdown.total;
+
     if (!draftProj) {
       const specName = INFRA_SPECS[tool.specId]?.name || 'Curved Corridor';
-      if (!chargeCapital(st, plan.costBreakdown.total, 'infra', `${specName} (${(plan.totalLengthM / 1000).toFixed(2)}km)`)) {
+      if (!chargeCapital(st, finalTotalCost, 'infra', `${specName} (${(plan.totalLengthM / 1000).toFixed(2)}km)`)) {
         return;
       }
     }
@@ -822,7 +834,7 @@ export function useFacilityAndProjectHandlers({
     });
     syncHud();
     showToast(
-      `${draftProj ? 'Drafted' : 'Built'} ${(plan.totalLengthM / 1000).toFixed(2)}km corridor (${addedTiles} new tiles · $${plan.costBreakdown.total.toFixed(
+      `${draftProj ? 'Drafted' : 'Built'} ${(plan.totalLengthM / 1000).toFixed(2)}km corridor (${addedTiles} new tiles · $${finalTotalCost.toFixed(
         2
       )}M${plan.minRadiusM ? ` · min R ${plan.minRadiusM}m` : ''}).`
     );

@@ -9,7 +9,10 @@ import {
   TileCoord,
   TransitMode,
   TransitRoute,
+  isConcessionRoadTier,
+  isDividedTwoTileRoadTier,
   isInfraOperational,
+  isSurfaceRoadTier,
 } from '../types/game';
 import { idxOf, inBounds } from './cityGenerator';
 import {
@@ -60,6 +63,7 @@ export function hasSafetyIslandForTile(
  * Passengers may cross at most 1 lane of auto traffic:
  * - Tiers 1, 2, 3 (<= 4 lanes / 2 each way): streetcar curbside stops allowed
  * - Tier 4 (6-lane arterial / 3 each way): curbside stops FORBIDDEN; requires Safety Island, Station, or Loop
+ * - Tiers 7, 8 (Concession Highways >= 70 km/h): requires Dedicated ROW track plus Safety Island, Station, or Loop
  */
 export function canStreetcarStopAtTile(
   gameState: GameState,
@@ -71,6 +75,18 @@ export function canStreetcarStopAtTile(
   if (!inBounds(x, y)) return false;
   const rTier = gameState.roadTierArr[idxOf(x, y)];
   if (rTier === 5 || rTier === 6) return false;
+  if (isConcessionRoadTier(rTier)) {
+    const hasRow = gameState.tracks.some(
+      (tr) => tr.tier === 0 && tr.x === x && tr.y === y && tr.id === 'track_sc_row' && isInfraOperational(tr)
+    );
+    if (!hasRow) return false;
+    return (
+      hasSafetyIslandForTile(gameState, x, y) ||
+      getStationsCoveringTile(gameState, x, y, 0, true).length > 0 ||
+      gameState.stations.some((s) => isInfraOperational(s) && Math.abs(s.x - x) + Math.abs(s.y - y) <= 1) ||
+      gameState.loops.some((l) => isInfraOperational(l) && (l.tier ?? 0) === 0 && Math.abs(l.x - x) + Math.abs(l.y - y) <= 1)
+    );
+  }
   if (rTier === 4) {
     if (hasSafetyIslandForTile(gameState, x, y)) return true;
     if (getStationsCoveringTile(gameState, x, y, 0, true).length > 0) return true;
@@ -272,7 +288,7 @@ export function collectCurbStopClusters(
         inBounds(stop.x, stop.y)
       ) {
         const rTier = gameState.roadTierArr[idxOf(stop.x, stop.y)];
-        if ((rTier === 3 || rTier === 4) && hasSafetyIslandForTile(gameState, stop.x, stop.y, 0)) {
+        if (isDividedTwoTileRoadTier(rTier) && hasSafetyIslandForTile(gameState, stop.x, stop.y, 0)) {
           isMedianSide = true;
         }
       }
@@ -452,7 +468,7 @@ function getBestCrossStreetTier(
         if (!inBounds(cx, cy)) continue;
         const cti = idxOf(cx, cy);
         const rTier = gameState.roadTierArr[cti];
-        if (rTier < 1 || rTier > 4) continue;
+        if (!isSurfaceRoadTier(rTier)) continue;
         if (gameState.roadAxisArr[cti] === perpAxis) {
           if (rTier > localCrossTier) localCrossTier = rTier;
         }
@@ -460,7 +476,7 @@ function getBestCrossStreetTier(
       if (localCrossTier === 0) {
         const iti = idxOf(ix, iy);
         const rTier = gameState.roadTierArr[iti];
-        if (rTier >= 1 && rTier <= 4) localCrossTier = rTier;
+        if (isSurfaceRoadTier(rTier)) localCrossTier = rTier;
       }
       if (localCrossTier > bestTier) bestTier = localCrossTier;
     }

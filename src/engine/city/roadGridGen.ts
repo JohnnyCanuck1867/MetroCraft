@@ -5,6 +5,8 @@ import {
   GRID_W,
   TOTAL_TILES,
   UniversityComplex,
+  isConcessionRoadTier,
+  isSurfaceRoadTier,
 } from '../../types/game';
 import { AnchorPark, ensureUniversityRoadAccess } from './campusAndPoiGen';
 import {
@@ -168,11 +170,11 @@ export function buildInitialRoadsParksAndHighways(buf: CityGridBuffers): RoadHig
   };
 
   const placedHRows: number[] = [];
-  for (let y = 12; y < GRID_H - 4; y += 6) {
+  for (let y = 12; y < GRID_H - 4; y += 5) {
     if (isNearHMajor(y, 2)) continue;
     if (placedHRows.some((ry) => Math.abs(ry - y) <= 2)) continue;
     placedHRows.push(y);
-    const isCollector = y % 12 === 0;
+    const isCollector = placedHRows.length % 2 === 1;
     for (let x = 12; x < GRID_W - 12; x++) {
       const i = idxOf(x, y);
       if (zoneArr[i] === 0) {
@@ -196,11 +198,11 @@ export function buildInitialRoadsParksAndHighways(buf: CityGridBuffers): RoadHig
   }
 
   const placedVCols: number[] = [];
-  for (let x = 12; x < GRID_W - 12; x += 6) {
+  for (let x = 12; x < GRID_W - 12; x += 5) {
     if (isNearVMajor(x, 2)) continue;
     if (placedVCols.some((rx) => Math.abs(rx - x) <= 2)) continue;
     placedVCols.push(x);
-    const isCollector = x % 12 === 0;
+    const isCollector = placedVCols.length % 2 === 1;
     for (let y = 12; y < GRID_H - 4; y++) {
       const i = idxOf(x, y);
       if (zoneArr[i] === 0) {
@@ -476,18 +478,208 @@ export function finalizeSurfaceRoadConnectivity(
     dtX,
     dtY,
     zoneArr,
+    densityArr,
     roadTierArr,
     roadGradeArr,
     roadAxisArr,
+    regionalRowArr,
     airportTileSet,
     universityTileSet,
     portTileSet,
     airportFrontageSet,
+    portFrontageSet,
+    bridges,
   } = buf;
   const { hHighwayY, vHighwayX, southHighwayTerminusY } = meta;
 
-  const isSurfaceRoadWalkTile = (ti: number) =>
-    roadTierArr[ti] >= 1 && roadTierArr[ti] <= 4;
+  const isReservedUrbanCorridorTile = (tx: number, ty: number): boolean => {
+    if (Math.hypot(tx - dtX, ty - dtY) < 34) return true;
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const nx = tx + dx;
+        const ny = ty + dy;
+        if (!inBounds(nx, ny)) continue;
+        const ni = idxOf(nx, ny);
+        if (
+          airportTileSet.has(ni) ||
+          universityTileSet.has(ni) ||
+          portTileSet.has(ni) ||
+          airportFrontageSet.has(ni) ||
+          portFrontageSet.has(ni) ||
+          roadTierArr[ni] === 5 ||
+          roadTierArr[ni] === 6
+        ) {
+          return true;
+        }
+      }
+    }
+    let urbanScore = 0;
+    for (let dy = -4; dy <= 4; dy++) {
+      for (let dx = -4; dx <= 4; dx++) {
+        const nx = tx + dx;
+        const ny = ty + dy;
+        if (!inBounds(nx, ny)) continue;
+        const ni = idxOf(nx, ny);
+        if (roadTierArr[ni] > 0) continue;
+        const z = zoneArr[ni];
+        const d = densityArr[ni] || 0;
+        if (z === 3 || z === 6) urbanScore += 2;
+        if (d >= 2) urbanScore += 1.5;
+        else if (z === 2 || z === 4) urbanScore += 0.35;
+      }
+    }
+    return urbanScore >= 12;
+  };
+
+  const countRuralSurroundings = (tx: number, ty: number): number => {
+    let developed = 0;
+    for (let dy = -5; dy <= 5; dy++) {
+      for (let dx = -5; dx <= 5; dx++) {
+        const nx = tx + dx;
+        const ny = ty + dy;
+        if (!inBounds(nx, ny)) continue;
+        const ni = idxOf(nx, ny);
+        if (roadTierArr[ni] > 0) continue;
+        const z = zoneArr[ni];
+        if (z === 2 || z === 3 || z === 4 || z === 6) developed++;
+      }
+    }
+    return developed;
+  };
+
+  // Convert outer non-urban stretches of 2-tile arterial corridors into Major Concession (Tier 8, 80 km/h)
+  // and taper outermost stretches into 1-tile Concession Highways (Tier 7, 70 km/h).
+  const applyConcessionHighwayConversionPass = () => {
+    const hArterialYs = [22, 48, 74, 96, dtY, dtY + 19];
+    const vArterialXs = [28, 62, 94, dtX, 156, 196, 228];
+
+    const convertSpans = (isHoriz: boolean, bandCoord: number) => {
+      const length = isHoriz ? GRID_W : GRID_H;
+      const eligible = new Uint8Array(length);
+      for (let p = 0; p < length; p++) {
+        const x0 = isHoriz ? p : bandCoord;
+        const y0 = isHoriz ? bandCoord : p;
+        const x1 = isHoriz ? p : bandCoord + 1;
+        const y1 = isHoriz ? bandCoord + 1 : p;
+        if (!inBounds(x0, y0) || !inBounds(x1, y1)) continue;
+        const i0 = idxOf(x0, y0);
+        const i1 = idxOf(x1, y1);
+        const t0 = roadTierArr[i0];
+        const t1 = roadTierArr[i1];
+        if ((t0 !== 3 && t0 !== 4) || (t1 !== 3 && t1 !== 4)) continue;
+        if (isReservedUrbanCorridorTile(x0, y0) || isReservedUrbanCorridorTile(x1, y1)) continue;
+        eligible[p] = 1;
+      }
+
+      // Extract contiguous eligible spans >= 8 tiles
+      let p = 0;
+      while (p < length) {
+        if (!eligible[p]) {
+          p++;
+          continue;
+        }
+        let end = p;
+        while (end + 1 < length && eligible[end + 1]) end++;
+        if (end - p + 1 >= 8) {
+          for (let q = p; q <= end; q++) {
+            const x0 = isHoriz ? q : bandCoord;
+            const y0 = isHoriz ? bandCoord : q;
+            const x1 = isHoriz ? q : bandCoord + 1;
+            const y1 = isHoriz ? bandCoord + 1 : q;
+            roadTierArr[idxOf(x0, y0)] = 8;
+            roadTierArr[idxOf(x1, y1)] = 8;
+          }
+
+          // Identify far-outer rural sub-runs eligible for smooth 1-tile Tier 7 taper
+          const tier7Eligible = new Uint8Array(end - p + 1);
+          for (let q = p + 2; q <= end - 2; q++) {
+            const x0 = isHoriz ? q : bandCoord;
+            const y0 = isHoriz ? bandCoord : q;
+            const x1 = isHoriz ? q : bandCoord + 1;
+            const y1 = isHoriz ? bandCoord + 1 : q;
+            const i0 = idxOf(x0, y0);
+            const i1 = idxOf(x1, y1);
+            if (zoneArr[i0] === 0 || zoneArr[i1] === 0) continue; // Keep 2-tile bridges consistent
+            if (Math.hypot(x0 - dtX, y0 - dtY) < 52) continue;
+            if (countRuralSurroundings(x0, y0) > 12) continue;
+
+            // Never drop twin lane at a Collector/Arterial cross intersection
+            const hasMajorCross = isHoriz
+              ? (y0 > 0 && roadTierArr[idxOf(x0, y0 - 1)] >= 2) ||
+                (y1 + 1 < GRID_H && roadTierArr[idxOf(x1, y1 + 1)] >= 2)
+              : (x0 > 0 && roadTierArr[idxOf(x0 - 1, y0)] >= 2) ||
+                (x1 + 1 < GRID_W && roadTierArr[idxOf(x1 + 1, y1)] >= 2);
+            if (hasMajorCross) continue;
+            tier7Eligible[q - p] = 1;
+          }
+
+          let sq = 0;
+          while (sq < tier7Eligible.length) {
+            if (!tier7Eligible[sq]) {
+              sq++;
+              continue;
+            }
+            let sEnd = sq;
+            while (sEnd + 1 < tier7Eligible.length && tier7Eligible[sEnd + 1]) sEnd++;
+            if (sEnd - sq + 1 >= 7) {
+              for (let k = sq; k <= sEnd; k++) {
+                const q = p + k;
+                const x0 = isHoriz ? q : bandCoord;
+                const y0 = isHoriz ? bandCoord : q;
+                const x1 = isHoriz ? q : bandCoord + 1;
+                const y1 = isHoriz ? bandCoord + 1 : q;
+                const i0 = idxOf(x0, y0);
+                const i1 = idxOf(x1, y1);
+                roadTierArr[i0] = 7;
+                roadAxisArr[i0] = isHoriz ? 'H' : 'V';
+                roadTierArr[i1] = 0;
+                roadAxisArr[i1] = '';
+                roadGradeArr[i1] = 0;
+              }
+            }
+            sq = sEnd + 1;
+          }
+        }
+        p = end + 1;
+      }
+    };
+
+    for (const ay of hArterialYs) convertSpans(true, ay);
+    for (const ax of vArterialXs) convertSpans(false, ax);
+
+    // Sync bridge metadata tier labels
+    for (const br of bridges) {
+      const bi = idxOf(br.x, br.y);
+      if (isSurfaceRoadTier(roadTierArr[bi])) {
+        br.tier = roadTierArr[bi];
+      }
+    }
+
+    // Keep Concession intersections sparse: disconnect Tier 1 local streets from abutting Concessions
+    // (Collectors 2, Arterials 3-4, and Concessions 7-8 retain intersections).
+    for (let y = 1; y < GRID_H - 1; y++) {
+      for (let x = 1; x < GRID_W - 1; x++) {
+        const i = idxOf(x, y);
+        if (!isConcessionRoadTier(roadTierArr[i])) continue;
+        for (const [dx, dy] of BFS_DIRS) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (!inBounds(nx, ny)) continue;
+          const ni = idxOf(nx, ny);
+          if (roadTierArr[ni] !== 1) continue;
+          // Do not sever if tile is adjacent to a bridge or port/airport frontage
+          if (airportFrontageSet.has(ni) || portFrontageSet.has(ni)) continue;
+          roadTierArr[ni] = 0;
+          roadAxisArr[ni] = '';
+          roadGradeArr[ni] = 0;
+        }
+      }
+    }
+  };
+
+  applyConcessionHighwayConversionPass();
+
+  const isSurfaceRoadWalkTile = (ti: number) => isSurfaceRoadTier(roadTierArr[ti]);
 
   const computeDistToSurfaceRoad = (): Int16Array => {
     const dist = new Int16Array(TOTAL_TILES).fill(999);
@@ -504,7 +696,7 @@ export function finalizeSurfaceRoadConnectivity(
       const cx = ci % GRID_W;
       const cy = Math.floor(ci / GRID_W);
       const nd = dist[ci] + 1;
-      if (nd > 7) continue;
+      if (nd > 6) continue;
       for (const [dx, dy] of BFS_DIRS) {
         const nx = cx + dx;
         const ny = cy + dy;
@@ -534,52 +726,65 @@ export function finalizeSurfaceRoadConnectivity(
     if (
       zoneArr[ti] === 0 ||
       zoneArr[ti] === 5 ||
+      regionalRowArr[ti] > 0 ||
       airportTileSet.has(ti) ||
       universityTileSet.has(ti) ||
       portTileSet.has(ti)
     ) {
       return false;
     }
-    if (roadTierArr[ti] >= 5) return false;
+    const rt = roadTierArr[ti];
+    if (rt === 5 || rt === 6) return false;
     return true;
   };
 
-  for (let y = 14; y < GRID_H - 4; y += 6) {
-    for (let x = 14; x < GRID_W - 14; x += 6) {
+  // Enforce max 4-tile distance to a surface road for all non-exempt developed parcels
+  for (let y = 10; y < GRID_H - 4; y += 2) {
+    for (let x = 10; x < GRID_W - 10; x += 2) {
       const i = idxOf(x, y);
       const z = zoneArr[i];
       if (
         (z === 2 || z === 3 || z === 4 || z === 6) &&
+        regionalRowArr[i] === 0 &&
         !airportTileSet.has(i) &&
         !universityTileSet.has(i) &&
         !portTileSet.has(i) &&
-        distToRoad[i] > 6
+        distToRoad[i] > 4
       ) {
-        let bestChain: { x: number; y: number; axis: 'H' | 'V' }[] | null = null;
+        let bestChain: { x: number; y: number; axis: 'H' | 'V'; hitsConcession: boolean }[] | null = null;
         for (const [dx, dy] of BFS_DIRS) {
           const axis: 'H' | 'V' = dx !== 0 ? 'H' : 'V';
-          const chain: { x: number; y: number; axis: 'H' | 'V' }[] = [];
+          const chain: { x: number; y: number; axis: 'H' | 'V'; hitsConcession: boolean }[] = [];
           let hitRoad = false;
+          let hitsConcession = false;
           for (let step = 0; step <= 18; step++) {
             const cx = x + dx * step;
             const cy = y + dy * step;
             if (!canPlaceLocalTile(cx, cy)) break;
             const ci = idxOf(cx, cy);
-            if (roadTierArr[ci] >= 1 && roadTierArr[ci] <= 4) {
+            if (isSurfaceRoadTier(roadTierArr[ci])) {
               hitRoad = true;
+              hitsConcession = isConcessionRoadTier(roadTierArr[ci]);
               break;
             }
             const perpHasSameAxis =
               axis === 'H'
-                ? (inBounds(cx, cy - 1) && roadTierArr[idxOf(cx, cy - 1)] >= 1 && roadAxisArr[idxOf(cx, cy - 1)] === 'H') ||
-                  (inBounds(cx, cy + 1) && roadTierArr[idxOf(cx, cy + 1)] >= 1 && roadAxisArr[idxOf(cx, cy + 1)] === 'H')
-                : (inBounds(cx - 1, cy) && roadTierArr[idxOf(cx - 1, cy)] >= 1 && roadAxisArr[idxOf(cx - 1, cy)] === 'V') ||
-                  (inBounds(cx + 1, cy) && roadTierArr[idxOf(cx + 1, cy)] >= 1 && roadAxisArr[idxOf(cx + 1, cy)] === 'V');
+                ? (inBounds(cx, cy - 1) && isSurfaceRoadTier(roadTierArr[idxOf(cx, cy - 1)]) && roadAxisArr[idxOf(cx, cy - 1)] === 'H') ||
+                  (inBounds(cx, cy + 1) && isSurfaceRoadTier(roadTierArr[idxOf(cx, cy + 1)]) && roadAxisArr[idxOf(cx, cy + 1)] === 'H')
+                : (inBounds(cx - 1, cy) && isSurfaceRoadTier(roadTierArr[idxOf(cx - 1, cy)]) && roadAxisArr[idxOf(cx - 1, cy)] === 'V') ||
+                  (inBounds(cx + 1, cy) && isSurfaceRoadTier(roadTierArr[idxOf(cx + 1, cy)]) && roadAxisArr[idxOf(cx + 1, cy)] === 'V');
             if (perpHasSameAxis) break;
-            chain.push({ x: cx, y: cy, axis });
+            chain.push({ x: cx, y: cy, axis, hitsConcession: false });
           }
-          if (hitRoad && chain.length > 0 && (!bestChain || chain.length < bestChain.length)) {
-            bestChain = chain;
+          if (hitRoad && chain.length > 0) {
+            for (const c of chain) c.hitsConcession = hitsConcession;
+            if (!bestChain) {
+              bestChain = chain;
+            } else {
+              const bestPenalty = bestChain.length + (bestChain[0].hitsConcession ? 6 : 0);
+              const candPenalty = chain.length + (hitsConcession ? 6 : 0);
+              if (candPenalty < bestPenalty) bestChain = chain;
+            }
           }
         }
 
@@ -644,12 +849,12 @@ export function finalizeSurfaceRoadConnectivity(
   };
 
   const mainComp = runSurfaceBfs(dtX, dtY);
-  const mainSurfaceSet = new Set(mainComp.filter((i) => roadTierArr[i] >= 1 && roadTierArr[i] <= 4));
+  const mainSurfaceSet = new Set(mainComp.filter((i) => isSurfaceRoadTier(roadTierArr[i])));
 
   for (let y = 0; y < GRID_H; y++) {
     for (let x = 0; x < GRID_W; x++) {
       const i = idxOf(x, y);
-      if (roadTierArr[i] >= 1 && roadTierArr[i] <= 4 && !visitedRoad[i]) {
+      if (isSurfaceRoadTier(roadTierArr[i]) && !visitedRoad[i]) {
         const islandComp = runSurfaceBfs(x, y);
         let bridged = false;
 
@@ -657,7 +862,7 @@ export function finalizeSurfaceRoadConnectivity(
           const parent = new Map<number, number>();
           const bq: number[] = [];
           for (const ii of islandComp) {
-            if (roadTierArr[ii] >= 1 && roadTierArr[ii] <= 4) {
+            if (isSurfaceRoadTier(roadTierArr[ii])) {
               parent.set(ii, -1);
               bq.push(ii);
             }
@@ -706,7 +911,7 @@ export function finalizeSurfaceRoadConnectivity(
               cur = prev;
             }
             for (const ii of islandComp) {
-              if (roadTierArr[ii] >= 1 && roadTierArr[ii] <= 4) mainSurfaceSet.add(ii);
+              if (isSurfaceRoadTier(roadTierArr[ii])) mainSurfaceSet.add(ii);
             }
             bridged = true;
           }
@@ -714,7 +919,7 @@ export function finalizeSurfaceRoadConnectivity(
 
         if (!bridged) {
           for (const ti of islandComp) {
-            if (roadTierArr[ti] >= 1 && roadTierArr[ti] <= 4) {
+            if (isSurfaceRoadTier(roadTierArr[ti])) {
               roadTierArr[ti] = 0;
               roadAxisArr[ti] = '';
               roadGradeArr[ti] = 0;
@@ -740,7 +945,7 @@ export function finalizeSurfaceRoadConnectivity(
       if (roadTierArr[centerIdx] === 5 && roadGradeArr[centerIdx] === 2) {
         const nRoad = hHighwayY >= 2 ? roadTierArr[idxOf(x, hHighwayY - 2)] : 0;
         const sRoad = hHighwayY + 2 < GRID_H ? roadTierArr[idxOf(x, hHighwayY + 2)] : 0;
-        const ok = nRoad >= 1 && nRoad <= 4 && sRoad >= 1 && sRoad <= 4;
+        const ok = isSurfaceRoadTier(nRoad) && isSurfaceRoadTier(sRoad);
         if (!ok) {
           for (let dy = -1; dy <= 1; dy++) {
             const hi = idxOf(x, hHighwayY + dy);
@@ -758,7 +963,7 @@ export function finalizeSurfaceRoadConnectivity(
       if (roadTierArr[centerIdx] === 5 && roadGradeArr[centerIdx] === 1) {
         const wRoad = vHighwayX >= 2 ? roadTierArr[idxOf(vHighwayX - 2, y)] : 0;
         const eRoad = vHighwayX + 2 < GRID_W ? roadTierArr[idxOf(vHighwayX + 2, y)] : 0;
-        const ok = wRoad >= 1 && wRoad <= 4 && eRoad >= 1 && eRoad <= 4;
+        const ok = isSurfaceRoadTier(wRoad) && isSurfaceRoadTier(eRoad);
         if (!ok) {
           for (let dx = -1; dx <= 1; dx++) {
             const vi = idxOf(vHighwayX + dx, y);

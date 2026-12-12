@@ -102,6 +102,8 @@ export function mergeAgencySettings(raw?: Partial<AgencySettings>): AgencySettin
       raw?.autoCloseDrawerOnTool ?? DEFAULT_AGENCY_SETTINGS.autoCloseDrawerOnTool,
     showStreetLabels:
       raw?.showStreetLabels ?? DEFAULT_AGENCY_SETTINGS.showStreetLabels,
+    enableRedevelopments:
+      raw?.enableRedevelopments ?? DEFAULT_AGENCY_SETTINGS.enableRedevelopments,
   };
 }
 

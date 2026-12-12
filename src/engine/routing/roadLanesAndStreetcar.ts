@@ -1,4 +1,15 @@
-import { DEPOT_SPECS, GRID_H, GRID_W, GameState, TileCoord, isInfraOperational } from '../../types/game';
+import {
+  DEPOT_SPECS,
+  GRID_H,
+  GRID_W,
+  GameState,
+  TileCoord,
+  isConcessionRoadTier,
+  isDividedTwoTileRoadTier,
+  isInfraOperational,
+  isStreetcarForbiddenRoadTier,
+  isSurfaceRoadTier,
+} from '../../types/game';
 import { idxOf, inBounds } from '../cityGenerator';
 import { isAtGradeRegionalCrossingTile } from '../city/genHelpers';
 import { EDGE_DELTAS } from '../terminals';
@@ -19,6 +30,9 @@ export function getRoadDisplayName(gameState: GameState, tx: number, ty: number)
       'Provincial Highway'
     );
   }
+  if (isConcessionRoadTier(rTier)) {
+    return `${getStreetIntersectionName(gameState, tx, ty)} (Concession Hwy)`;
+  }
   return getStreetIntersectionName(gameState, tx, ty);
 }
 
@@ -35,7 +49,7 @@ export function isTerminalDrivewayRoadTile(
   if (!inBounds(x, y)) return false;
   const ti = idxOf(x, y);
   const tier = gameState.roadTierArr[ti];
-  if (tier < 1 || tier > 4) return false;
+  if (!isSurfaceRoadTier(tier)) return false;
 
   for (const bt of gameState.busTerminals || []) {
     if (!isInfraOperational(bt) || bt.incomplete) continue;
@@ -47,9 +61,9 @@ export function isTerminalDrivewayRoadTile(
       const ry = gate.y + d.dy;
       if (!inBounds(rx, ry)) continue;
       const rTier = gameState.roadTierArr[idxOf(rx, ry)];
-      if (rTier < 1 || rTier > 4) continue;
+      if (!isSurfaceRoadTier(rTier)) continue;
       if (rx === x && ry === y) return true;
-      if (rTier === 3 || rTier === 4) {
+      if (isDividedTwoTileRoadTier(rTier)) {
         const twin = getArterialTwinTile(gameState, rx, ry);
         if (twin && twin.x === x && twin.y === y) return true;
       }
@@ -66,13 +80,13 @@ export function isSurfaceIntersectionTile(
   if (!inBounds(x, y)) return false;
   const ti = idxOf(x, y);
   const tier = gameState.roadTierArr[ti];
-  if (tier < 1 || tier > 4) return false;
+  if (!isSurfaceRoadTier(tier)) return false;
   if (isTerminalDrivewayRoadTile(gameState, x, y)) return true;
   const isSurfV = (nx: number, ny: number) => {
     if (!inBounds(nx, ny)) return false;
     const nti = idxOf(nx, ny);
     const nt = gameState.roadTierArr[nti];
-    if (nt >= 1 && nt <= 4) {
+    if (isSurfaceRoadTier(nt)) {
       const na = gameState.roadAxisArr[nti];
       return na === 'V' || na === 'X' || na === '';
     }
@@ -82,7 +96,7 @@ export function isSurfaceIntersectionTile(
     if (!inBounds(nx, ny)) return false;
     const nti = idxOf(nx, ny);
     const nt = gameState.roadTierArr[nti];
-    if (nt >= 1 && nt <= 4) {
+    if (isSurfaceRoadTier(nt)) {
       const na = gameState.roadAxisArr[nti];
       return na === 'H' || na === 'X' || na === '';
     }
@@ -157,10 +171,10 @@ export function getHighwayCarriagewayDirs(
 }
 
 /**
- * Determine one-way North American right-hand carriageway directions for 2-tile arterials (tiers 3 & 4):
- * - Horizontal arterial: Top row = Westbound (dx = -1), Bottom row = Eastbound (dx = +1)
- * - Vertical arterial: Left col = Southbound (dy = +1), Right col = Northbound (dy = -1)
- * Returns { 0, 0 } on intersections so turns and median crossings remain legal there.
+ * Determine one-way North American right-hand carriageway directions for 2-tile divided roads (tiers 3, 4, 8):
+ * - Horizontal: Top row = Westbound (dx = -1), Bottom row = Eastbound (dx = +1)
+ * - Vertical: Left col = Southbound (dy = +1), Right col = Northbound (dy = -1)
+ * Returns { 0, 0 } on intersections and 1<->2-tile Concession taper junctions so merges/turns stay legal.
  */
 export function getArterialCarriagewayDirs(
   gameState: GameState,
@@ -170,30 +184,35 @@ export function getArterialCarriagewayDirs(
   if (!inBounds(x, y)) return { allowedDx: 0, allowedDy: 0 };
   const ti = idxOf(x, y);
   const rTier = gameState.roadTierArr[ti];
-  if (rTier !== 3 && rTier !== 4) return { allowedDx: 0, allowedDy: 0 };
+  if (!isDividedTwoTileRoadTier(rTier)) return { allowedDx: 0, allowedDy: 0 };
   if (isSurfaceIntersectionTile(gameState, x, y)) return { allowedDx: 0, allowedDy: 0 };
 
   const axis = gameState.roadAxisArr[ti];
+  const isTier7At = (tx: number, ty: number) =>
+    inBounds(tx, ty) && gameState.roadTierArr[idxOf(tx, ty)] === 7;
+
   if (axis === 'H') {
-    const nIsArt =
-      y > 0 &&
-      (gameState.roadTierArr[idxOf(x, y - 1)] === 3 ||
-        gameState.roadTierArr[idxOf(x, y - 1)] === 4);
-    const sIsArt =
-      y + 1 < GRID_H &&
-      (gameState.roadTierArr[idxOf(x, y + 1)] === 3 ||
-        gameState.roadTierArr[idxOf(x, y + 1)] === 4);
+    const nIsArt = y > 0 && isDividedTwoTileRoadTier(gameState.roadTierArr[idxOf(x, y - 1)]);
+    const sIsArt = y + 1 < GRID_H && isDividedTwoTileRoadTier(gameState.roadTierArr[idxOf(x, y + 1)]);
+    const twinY = sIsArt && !nIsArt ? y + 1 : nIsArt && !sIsArt ? y - 1 : -1;
+    if (
+      twinY >= 0 &&
+      (isTier7At(x - 1, y) || isTier7At(x + 1, y) || isTier7At(x - 1, twinY) || isTier7At(x + 1, twinY))
+    ) {
+      return { allowedDx: 0, allowedDy: 0 };
+    }
     if (sIsArt && !nIsArt) return { allowedDx: -1, allowedDy: 0 };
     if (nIsArt && !sIsArt) return { allowedDx: 1, allowedDy: 0 };
   } else if (axis === 'V') {
-    const wIsArt =
-      x > 0 &&
-      (gameState.roadTierArr[idxOf(x - 1, y)] === 3 ||
-        gameState.roadTierArr[idxOf(x - 1, y)] === 4);
-    const eIsArt =
-      x + 1 < GRID_W &&
-      (gameState.roadTierArr[idxOf(x + 1, y)] === 3 ||
-        gameState.roadTierArr[idxOf(x + 1, y)] === 4);
+    const wIsArt = x > 0 && isDividedTwoTileRoadTier(gameState.roadTierArr[idxOf(x - 1, y)]);
+    const eIsArt = x + 1 < GRID_W && isDividedTwoTileRoadTier(gameState.roadTierArr[idxOf(x + 1, y)]);
+    const twinX = eIsArt && !wIsArt ? x + 1 : wIsArt && !eIsArt ? x - 1 : -1;
+    if (
+      twinX >= 0 &&
+      (isTier7At(x, y - 1) || isTier7At(x, y + 1) || isTier7At(twinX, y - 1) || isTier7At(twinX, y + 1))
+    ) {
+      return { allowedDx: 0, allowedDy: 0 };
+    }
     if (eIsArt && !wIsArt) return { allowedDx: 0, allowedDy: 1 };
     if (wIsArt && !eIsArt) return { allowedDx: 0, allowedDy: -1 };
   }
@@ -202,7 +221,7 @@ export function getArterialCarriagewayDirs(
 }
 
 /**
- * Find the paired twin carriageway tile across the yellow median on a 2-tile arterial (tiers 3 & 4).
+ * Find the paired twin carriageway tile across the yellow median on a 2-tile divided road (tiers 3, 4, 8).
  * Optional travelDx/travelDy disambiguates 2x2 arterial-meets-arterial intersections using RHT lane geometry.
  */
 export function getArterialTwinTile(
@@ -215,12 +234,11 @@ export function getArterialTwinTile(
   if (!inBounds(x, y)) return null;
   const ti = idxOf(x, y);
   const rTier = gameState.roadTierArr[ti];
-  if (rTier !== 3 && rTier !== 4) return null;
+  if (!isDividedTwoTileRoadTier(rTier)) return null;
 
   const isArtTile = (tx: number, ty: number) => {
     if (!inBounds(tx, ty)) return false;
-    const rt = gameState.roadTierArr[idxOf(tx, ty)];
-    return rt === 3 || rt === 4;
+    return isDividedTwoTileRoadTier(gameState.roadTierArr[idxOf(tx, ty)]);
   };
 
   let axis = gameState.roadAxisArr[ti];
@@ -265,9 +283,40 @@ export function getArterialTwinTile(
   return null;
 }
 
+export function isMixedStreetcarCrossingAllowedAtConcession(
+  gameState: GameState,
+  tx: number,
+  ty: number
+): boolean {
+  if (!inBounds(tx, ty)) return false;
+  const ti = idxOf(tx, ty);
+  const rt = gameState.roadTierArr[ti];
+  if (!isConcessionRoadTier(rt)) return false;
+  const axis = gameState.roadAxisArr[ti];
+  if (isSurfaceIntersectionTile(gameState, tx, ty)) return true;
+  // Also allow crossing 2-tile Concession perpendicularly when its twin or cross-street is adjacent
+  if (axis === 'H') {
+    const hasVertStreet =
+      (ty > 0 && isSurfaceRoadTier(gameState.roadTierArr[idxOf(tx, ty - 1)]) && !isConcessionRoadTier(gameState.roadTierArr[idxOf(tx, ty - 1)])) ||
+      (ty + 1 < GRID_H && isSurfaceRoadTier(gameState.roadTierArr[idxOf(tx, ty + 1)]) && !isConcessionRoadTier(gameState.roadTierArr[idxOf(tx, ty + 1)])) ||
+      (ty > 1 && isConcessionRoadTier(gameState.roadTierArr[idxOf(tx, ty - 1)]) && isSurfaceRoadTier(gameState.roadTierArr[idxOf(tx, ty - 2)])) ||
+      (ty + 2 < GRID_H && isConcessionRoadTier(gameState.roadTierArr[idxOf(tx, ty + 1)]) && isSurfaceRoadTier(gameState.roadTierArr[idxOf(tx, ty + 2)]));
+    if (hasVertStreet) return true;
+  } else if (axis === 'V') {
+    const hasHorizStreet =
+      (tx > 0 && isSurfaceRoadTier(gameState.roadTierArr[idxOf(tx - 1, ty)]) && !isConcessionRoadTier(gameState.roadTierArr[idxOf(tx - 1, ty)])) ||
+      (tx + 1 < GRID_W && isSurfaceRoadTier(gameState.roadTierArr[idxOf(tx + 1, ty)]) && !isConcessionRoadTier(gameState.roadTierArr[idxOf(tx + 1, ty)])) ||
+      (tx > 1 && isConcessionRoadTier(gameState.roadTierArr[idxOf(tx - 1, ty)]) && isSurfaceRoadTier(gameState.roadTierArr[idxOf(tx - 2, ty)])) ||
+      (tx + 2 < GRID_W && isConcessionRoadTier(gameState.roadTierArr[idxOf(tx + 1, ty)]) && isSurfaceRoadTier(gameState.roadTierArr[idxOf(tx + 2, ty)]));
+    if (hasHorizStreet) return true;
+  }
+  return false;
+}
+
 /**
- * Mixed-traffic streetcar tracks (track_sc_mixed) must stay on surface roads (tiers 1..4/6)
- * unless directly adjacent to or connecting a Streetcar Loop, Streetcar Terminal, Surface Station (0),
+ * Mixed-traffic streetcar tracks (track_sc_mixed) must stay on surface roads < 70 km/h (tiers 1..4),
+ * or cross Concession Highways (tiers 7..8) perpendicularly at signalized intersections,
+ * or sit directly adjacent to / connecting a Loop, Streetcar Terminal, Surface Station (0),
  * Streetcar Carhouse perimeter, or Dedicated ROW streetcar track (track_sc_row).
  */
 export function canPlaceMixedStreetcarAt(
@@ -279,7 +328,19 @@ export function canPlaceMixedStreetcarAt(
   const ti = idxOf(tx, ty);
   if (gameState.zoneArr[ti] === 0) return false;
   if (isAtGradeRegionalCrossingTile(gameState, tx, ty)) return false;
-  if (gameState.roadTierArr[ti] > 0) return true;
+  const rt = gameState.roadTierArr[ti];
+  if (rt > 0) {
+    if (!isStreetcarForbiddenRoadTier(rt)) return true;
+    if (rt === 5 || rt === 6) return false;
+    if (isMixedStreetcarCrossingAllowedAtConcession(gameState, tx, ty)) return true;
+    // Allow abutting off-street loops, terminals, carhouses, or dedicated ROW links
+    for (const tr of gameState.tracks) {
+      if (tr.tier === 0 && tr.id === 'track_sc_row' && Math.abs(tr.x - tx) + Math.abs(tr.y - ty) <= 1) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   // Adjacent or on a tier-0 Turnaround Loop
   for (const l of gameState.loops) {
@@ -418,6 +479,20 @@ export function computeStreetcarStretchPath(
       const nx = curr.x + dx;
       const ny = curr.y + dy;
       if (!isLegal(nx, ny)) continue;
+      if (specId === 'track_sc_mixed') {
+        const currTi = idxOf(curr.x, curr.y);
+        const nextTi = idxOf(nx, ny);
+        const currRT = gameState.roadTierArr[currTi];
+        const nextRT = gameState.roadTierArr[nextTi];
+        if (isStreetcarForbiddenRoadTier(currRT) && isStreetcarForbiddenRoadTier(nextRT)) {
+          const currAxis = gameState.roadAxisArr[currTi];
+          const movingLongitudinal =
+            (currAxis === 'H' && dx !== 0) ||
+            (currAxis === 'V' && dy !== 0) ||
+            currAxis === 'X';
+          if (movingLongitudinal) continue;
+        }
+      }
       const isTurn = (curr.dx !== 0 || curr.dy !== 0) && (dx !== curr.dx || dy !== curr.dy);
       const roadBoost = gameState.roadTierArr[idxOf(nx, ny)] > 0 ? 0 : 0.35;
       const ng = curr.g + 1 + (isTurn ? 0.12 : 0) + roadBoost;

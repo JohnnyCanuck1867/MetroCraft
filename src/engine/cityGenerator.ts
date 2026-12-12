@@ -37,9 +37,11 @@ export function generateNewCity(
   cityName: string,
   agencyName: string,
   gameMode: GameMode,
-  seed: number
+  seed: number,
+  options?: { enableRedevelopments?: boolean }
 ): GameState {
   const rng = mulberry32(Number(seed) || 195403);
+  const enableRedevelopments = options?.enableRedevelopments ?? true;
 
   const zoneArr = new Array<number>(TOTAL_TILES).fill(1);
   const densityArr = new Array<number>(TOTAL_TILES).fill(0);
@@ -488,7 +490,7 @@ export function generateNewCity(
   const cityPopulation = computeCityPopulation(zoneArr, densityArr);
 
   return {
-    version: '1.13.6',
+    version: '1.13.7',
     gridW: GRID_W,
     gridH: GRID_H,
     cityName,
@@ -542,6 +544,7 @@ export function generateNewCity(
     totalPotentialTrips: Math.round(cityPopulation * 0.45),
     settings: {
       ...DEFAULT_AGENCY_SETTINGS,
+      enableRedevelopments,
       defaultRouteColors: { ...DEFAULT_ROUTE_COLORS },
     },
     hStreetNames,
@@ -601,5 +604,12 @@ export function generateNewCity(
       { day: 1, category: 'bonus', label: 'Initial Provincial Transit Capital Grant', amount: 400.0 },
     ],
     nextRouteNum: 10,
+    reputationModifiers: [],
+    activeRedevelopment: null,
+    nextRedevelopmentDay: enableRedevelopments ? 90 + Math.floor(rng() * 91) : undefined,
+    redevelopmentHistory: [],
+    redevelopmentCount: 0,
+    redevelopmentDemandRamps: [],
+    recentTrackDiscount: null,
   };
 }

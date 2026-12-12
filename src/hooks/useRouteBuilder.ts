@@ -29,6 +29,7 @@ import {
   getRouteAllocations,
   routeServesCentreIsland,
 } from '../engine/fleetMix';
+import { isRouteTouchingZoneAboveDeep } from '../engine/redevelopment';
 import {
   rebuildLiveVehicles,
   recomputeAccessibilityAndDemand,
@@ -816,6 +817,11 @@ export function useRouteBuilder({
 
       const requested = Math.max(0, Math.floor(Number.isFinite(nextQty) ? nextQty : 0));
 
+      if (requested > 0 && rt.paused) {
+        showToast(rt.cityMandateReason || 'Service is currently suspended — verify & reopen route first.');
+        return;
+      }
+
       if (requested > 0) {
         const loopCheck = isRouteClosedLoop(st, rt.path, rt.mode);
         if (!loopCheck.closed) {
@@ -913,6 +919,11 @@ export function useRouteBuilder({
       if (!st) return;
       const rt = st.routes.find((r) => r.id === routeId);
       if (!rt) return;
+
+      if (rt.paused) {
+        showToast(rt.cityMandateReason || 'Service is currently suspended — verify & reopen route first.');
+        return;
+      }
 
       const loopCheck = isRouteClosedLoop(st, rt.path, rt.mode);
       if (!loopCheck.closed) {
@@ -1074,6 +1085,43 @@ export function useRouteBuilder({
     [gameStateRef, highlightRouteStopsId, selectedRouteId, setHighlightRouteStopsId, setSelectedRouteId, showToast, syncHud]
   );
 
+  const handleReopenMandatedRoute = useCallback(
+    (routeId: string) => {
+      const st = gameStateRef.current;
+      if (!st) return;
+      const rt = st.routes.find((r) => r.id === routeId);
+      if (!rt) return;
+
+      const z = st.activeRedevelopment;
+      if (z && z.status === 'phase1' && isRouteTouchingZoneAboveDeep(rt, z)) {
+        showToast(
+          `Roads inside ${z.neighborhoodName} remain closed until Phase 1 finishes (${Math.max(
+            0,
+            z.phase1EndDay - st.day
+          )}d left).`
+        );
+        return;
+      }
+
+      const loopCheck = isRouteClosedLoop(st, rt.path, rt.mode);
+      if (!loopCheck.closed) {
+        showToast(`Cannot reopen Route #${rt.num}${rt.branchLetter}: ${loopCheck.reason}`);
+        return;
+      }
+
+      rt.paused = false;
+      rt.cityMandatePaused = false;
+      rt.cityMandateReason = undefined;
+      rebuildLiveVehicles(st);
+      recomputeAccessibilityAndDemand(st);
+      syncHud();
+      showToast(
+        `Service authorization restored for Route #${rt.num}${rt.branchLetter} — assign vehicles to resume.`
+      );
+    },
+    [gameStateRef, showToast, syncHud]
+  );
+
   return {
     handleStartDrawRoute,
     handleChangeDrawServiceType,
@@ -1093,5 +1141,6 @@ export function useRouteBuilder({
     handleDispatchFleet,
     handleReturnFleet,
     handleDeleteRoute,
+    handleReopenMandatedRoute,
   };
 }

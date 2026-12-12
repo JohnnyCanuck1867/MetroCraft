@@ -17,8 +17,16 @@ import {
   WASHROOM_DAILY_CLEANING_M,
   getRetailThreshold,
   isInfraOperational,
+  isSurfaceRoadTier,
 } from '../types/game';
+import { BFS_DIRS } from './city/genHelpers';
 import { computeCityPopulation, idxOf, inBounds } from './cityGenerator';
+import {
+  getNetTimedReputationDelta,
+  getRedevelopmentDemandMultiplier,
+  isTileInPhase1Rsz,
+  tickDailyRedevelopments,
+} from './redevelopment';
 import {
   buildSyncedDepotsForSimTime,
   getActiveFleetPeriodForRoute,
@@ -458,6 +466,7 @@ export function recomputeAccessibilityAndDemand(gameState: GameState): void {
       if (z === 1) baseDemand = 4;
       if (z === 3) baseDemand += 18;
       if (z === 6) baseDemand += 38;
+      baseDemand *= getRedevelopmentDemandMultiplier(gameState, x, y);
       gameState.demandArr[i] = Math.min(100, Math.round(baseDemand));
 
       const accFactor = Math.min(0.65, gameState.accArr[i] / 120);
@@ -485,9 +494,77 @@ export function recomputeAccessibilityAndDemand(gameState: GameState): void {
 }
 
 function processDailyTODGrowth(gameState: GameState): void {
+  // Enforce max 4-tile distance to a surface road for non-exempt parcels
+  const distToRoad = new Uint8Array(TOTAL_TILES).fill(99);
+  const roadQ: number[] = [];
+  for (let i = 0; i < TOTAL_TILES; i++) {
+    if (isSurfaceRoadTier(gameState.roadTierArr[i])) {
+      distToRoad[i] = 0;
+      roadQ.push(i);
+    }
+  }
+  let head = 0;
+  while (head < roadQ.length) {
+    const ci = roadQ[head++];
+    const nd = distToRoad[ci] + 1;
+    if (nd > 4) continue;
+    const cx = ci % GRID_W;
+    const cy = Math.floor(ci / GRID_W);
+    for (const [dx, dy] of BFS_DIRS) {
+      const nx = cx + dx;
+      const ny = cy + dy;
+      if (!inBounds(nx, ny)) continue;
+      const ni = idxOf(nx, ny);
+      if (nd >= distToRoad[ni]) continue;
+      if (gameState.zoneArr[ni] === 0 || gameState.roadTierArr[ni] === 6) continue;
+      if (gameState.roadTierArr[ni] === 5) {
+        const g = gameState.roadGradeArr[ni];
+        if (!((g === 1 && dy === 0) || (g === 2 && dx === 0))) continue;
+      }
+      distToRoad[ni] = nd;
+      roadQ.push(ni);
+    }
+  }
+
+  const exemptTiles = new Uint8Array(TOTAL_TILES);
+  for (const t of gameState.airportComplex?.tiles || []) {
+    if (inBounds(t.x, t.y)) exemptTiles[idxOf(t.x, t.y)] = 1;
+  }
+  for (const t of gameState.universityComplex?.tiles || []) {
+    if (inBounds(t.x, t.y)) exemptTiles[idxOf(t.x, t.y)] = 1;
+  }
+  for (const t of gameState.portComplex?.tiles || []) {
+    if (inBounds(t.x, t.y)) exemptTiles[idxOf(t.x, t.y)] = 1;
+  }
+  for (const sch of gameState.schools || []) {
+    for (let dy = 0; dy < sch.rect.h; dy++) {
+      for (let dx = 0; dx < sch.rect.w; dx++) {
+        if (inBounds(sch.rect.x + dx, sch.rect.y + dy)) {
+          exemptTiles[idxOf(sch.rect.x + dx, sch.rect.y + dy)] = 1;
+        }
+      }
+    }
+  }
+  for (const poi of gameState.pois || []) {
+    if (poi.rect) {
+      for (let dy = 0; dy < poi.rect.h; dy++) {
+        for (let dx = 0; dx < poi.rect.w; dx++) {
+          if (inBounds(poi.rect.x + dx, poi.rect.y + dy)) {
+            exemptTiles[idxOf(poi.rect.x + dx, poi.rect.y + dy)] = 1;
+          }
+        }
+      }
+    } else if (inBounds(poi.x, poi.y)) {
+      exemptTiles[idxOf(poi.x, poi.y)] = 1;
+    }
+  }
+
   for (let i = 0; i < TOTAL_TILES; i++) {
     const z = gameState.zoneArr[i];
     if (z === 0 || z === 5 || gameState.roadTierArr[i] > 0) continue;
+    if (distToRoad[i] > 4 && !exemptTiles[i] && (gameState.regionalRowArr?.[i] ?? 0) === 0) {
+      continue;
+    }
     if (gameState.accArr[i] >= 26) {
       gameState.todArr[i] = (gameState.todArr[i] || 0) + 0.2;
       if (gameState.todArr[i] >= 1.0) {
@@ -896,8 +973,11 @@ function updateDailyReputation(gameState: GameState): void {
     }
   }
 
+  // 9. Timed Political / Construction Reputation Modifiers (+/- 5.0% decaying over 9-12 mos)
+  target += getNetTimedReputationDelta(gameState);
+
   const clampedTarget = Math.max(8, Math.min(99, target));
-  const delta = Math.max(-3.5, Math.min(2.5, clampedTarget - gameState.reputation));
+  const delta = Math.max(-1.0, Math.min(1.0, clampedTarget - gameState.reputation));
   gameState.reputation = Math.max(5, Math.min(99, +(gameState.reputation + delta).toFixed(1)));
 }
 
@@ -1028,6 +1108,10 @@ export function stepSimulationTick(gameState: GameState, dtHours: number): strin
       }
     }
 
+    if (ptTier <= -2 && isTileInPhase1Rsz(gameState, pt.x, pt.y)) {
+      kmh = Math.min(kmh, 28);
+    }
+
     const targetProg = veh.progress + veh.dir * 2.5;
     const wrappedTarget = isClosedCircuit
       ? ((targetProg % maxProg) + maxProg) % maxProg
@@ -1131,7 +1215,8 @@ export function stepSimulationTick(gameState: GameState, dtHours: number): strin
       const rawNextTerm =
         route.mode === 'bus' ? getBusTerminalAtTile(gameState, nextPt.x, nextPt.y) : null;
       const nextTermHit = rawNextTerm && isInfraOperational(rawNextTerm) ? rawNextTerm : null;
-      if (atRouteStop || nextTermHit) {
+      const skipRszStop = nextPtTier <= -2 && isTileInPhase1Rsz(gameState, nextPt.x, nextPt.y);
+      if ((atRouteStop || nextTermHit) && !skipRszStop) {
         let baseDwell = (spec.doorTime + 6 * spec.paxTime) * dwellPaymentMult;
         if (nextTermHit) {
           const tStats = computeBusTerminalStats(gameState, nextTermHit);
@@ -1221,6 +1306,10 @@ export function stepSimulationTick(gameState: GameState, dtHours: number): strin
       rt.hourlyPaxToday = new Array(24).fill(0);
     }
 
+    const redevMessages = tickDailyRedevelopments(gameState);
+    if (redevMessages.length > 0) {
+      completedNotifications.push(...redevMessages);
+    }
     processDailyTODGrowth(gameState);
     processDailyAmenitiesAndTenancy(gameState);
     updateDailyReputation(gameState);

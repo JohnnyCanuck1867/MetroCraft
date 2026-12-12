@@ -3,6 +3,7 @@ import {
   ProjectConstructionState,
   TILE_SIZE,
   TrackSegment,
+  isDividedTwoTileRoadTier,
 } from '../../types/game';
 import { idxOf, inBounds } from '../cityGenerator';
 import { getArterialTwinTile } from '../routing/roadLanesAndStreetcar';
@@ -379,7 +380,7 @@ export function renderRailTrackAndLoopLayers(
 
     if (!inBounds(tx, ty)) return null;
     const rTier = gameState.roadTierArr[idxOf(tx, ty)];
-    if (rTier !== 3 && rTier !== 4) return null;
+    if (!isDividedTwoTileRoadTier(rTier)) return null;
 
     // Inside 2x2 intersection box: infer axis if tracks stay aligned along one arterial axis
     const hasWTr = hasRailTrackAnyModeAt(tx - 1, ty, tier);
@@ -423,10 +424,10 @@ export function renderRailTrackAndLoopLayers(
   const getMedianTrackOffset = (tx: number, ty: number, mode: string, tier: number) => {
     if (tier !== 0 || (mode !== 'streetcar' && mode !== 'lrt')) return { ox: 0, oy: 0 };
     const rTier = gameState.roadTierArr[idxOf(tx, ty)];
-    if (rTier !== 3 && rTier !== 4) return { ox: 0, oy: 0 };
+    if (!isDividedTwoTileRoadTier(rTier)) return { ox: 0, oy: 0 };
     const twin = getEffectiveTwin(tx, ty, mode, tier);
     if (!twin) return { ox: 0, oy: 0 };
-    const shift = T * (rTier === 4 ? 0.34 : 0.25);
+    const shift = T * (rTier === 4 || rTier === 8 ? 0.34 : 0.25);
     if (twin.axis === 'H') {
       return { ox: 0, oy: twin.isPositiveSide ? -shift : shift };
     }
@@ -539,13 +540,13 @@ export function renderRailTrackAndLoopLayers(
     if (tr.mode !== 'streetcar' || tr.tier !== 0 || tr.corridorId) continue;
     const ti = idxOf(tr.x, tr.y);
     const rTier = gameState.roadTierArr[ti];
-    if ((rTier !== 3 && rTier !== 4) || gameState.roadAxisArr[ti] !== 'X') continue;
+    if (!isDividedTwoTileRoadTier(rTier) || gameState.roadAxisArr[ti] !== 'X') continue;
 
     const isBoxTile = (qx: number, qy: number) => {
       if (!inBounds(qx, qy)) return false;
       const qti = idxOf(qx, qy);
       const qt = gameState.roadTierArr[qti];
-      return (qt === 3 || qt === 4) && gameState.roadAxisArr[qti] === 'X';
+      return isDividedTwoTileRoadTier(qt) && gameState.roadAxisArr[qti] === 'X';
     };
     let ix = -1;
     let iy = -1;
@@ -594,20 +595,20 @@ export function renderRailTrackAndLoopLayers(
     }
 
     const rTierH =
-      (inBounds(ix - 1, iy) && (gameState.roadTierArr[idxOf(ix - 1, iy)] === 3 || gameState.roadTierArr[idxOf(ix - 1, iy)] === 4)
+      (inBounds(ix - 1, iy) && isDividedTwoTileRoadTier(gameState.roadTierArr[idxOf(ix - 1, iy)])
         ? gameState.roadTierArr[idxOf(ix - 1, iy)]
-        : inBounds(ix + 2, iy) && (gameState.roadTierArr[idxOf(ix + 2, iy)] === 3 || gameState.roadTierArr[idxOf(ix + 2, iy)] === 4)
+        : inBounds(ix + 2, iy) && isDividedTwoTileRoadTier(gameState.roadTierArr[idxOf(ix + 2, iy)])
         ? gameState.roadTierArr[idxOf(ix + 2, iy)]
         : rTier);
     const rTierV =
-      (inBounds(ix, iy - 1) && (gameState.roadTierArr[idxOf(ix, iy - 1)] === 3 || gameState.roadTierArr[idxOf(ix, iy - 1)] === 4)
+      (inBounds(ix, iy - 1) && isDividedTwoTileRoadTier(gameState.roadTierArr[idxOf(ix, iy - 1)])
         ? gameState.roadTierArr[idxOf(ix, iy - 1)]
-        : inBounds(ix, iy + 2) && (gameState.roadTierArr[idxOf(ix, iy + 2)] === 3 || gameState.roadTierArr[idxOf(ix, iy + 2)] === 4)
+        : inBounds(ix, iy + 2) && isDividedTwoTileRoadTier(gameState.roadTierArr[idxOf(ix, iy + 2)])
         ? gameState.roadTierArr[idxOf(ix, iy + 2)]
         : rTier);
 
-    const shiftH = T * (rTierH === 4 ? 0.34 : 0.25);
-    const shiftV = T * (rTierV === 4 ? 0.34 : 0.25);
+    const shiftH = T * (rTierH === 4 || rTierH === 8 ? 0.34 : 0.25);
+    const shiftV = T * (rTierV === 4 || rTierV === 8 ? 0.34 : 0.25);
 
     const xW = ix * T;
     const xE = (ix + 2) * T;
@@ -726,7 +727,7 @@ export function renderRailTrackAndLoopLayers(
     if (arterialJunctionHandled.has(tk)) continue;
 
     const rTier = gameState.roadTierArr[idxOf(tr.x, tr.y)];
-    if (rTier !== 3 && rTier !== 4) continue;
+    if (!isDividedTwoTileRoadTier(rTier)) continue;
     const twin = getArterialTwinTile(gameState, tr.x, tr.y);
     if (!twin) continue;
 
@@ -741,8 +742,8 @@ export function renderRailTrackAndLoopLayers(
       const botTr = tr.y === botY ? tr : nbr;
 
       // Only invoke unified arterial junction if perpendicular cross-street is single-tile (not 2x2 arterial)
-      const nIsArt = inBounds(tr.x, topY - 1) && (gameState.roadTierArr[idxOf(tr.x, topY - 1)] === 3 || gameState.roadTierArr[idxOf(tr.x, topY - 1)] === 4);
-      const sIsArt = inBounds(tr.x, botY + 1) && (gameState.roadTierArr[idxOf(tr.x, botY + 1)] === 3 || gameState.roadTierArr[idxOf(tr.x, botY + 1)] === 4);
+      const nIsArt = inBounds(tr.x, topY - 1) && isDividedTwoTileRoadTier(gameState.roadTierArr[idxOf(tr.x, topY - 1)]);
+      const sIsArt = inBounds(tr.x, botY + 1) && isDividedTwoTileRoadTier(gameState.roadTierArr[idxOf(tr.x, botY + 1)]);
       if (nIsArt || sIsArt) continue;
 
       const hasN = hasTrackAt(tr.x, topY - 1, 'streetcar', 0);
@@ -775,8 +776,8 @@ export function renderRailTrackAndLoopLayers(
       const leftTr = tr.x === leftX ? tr : nbr;
       const rightTr = tr.x === rightX ? tr : nbr;
 
-      const wIsArt = inBounds(leftX - 1, tr.y) && (gameState.roadTierArr[idxOf(leftX - 1, tr.y)] === 3 || gameState.roadTierArr[idxOf(leftX - 1, tr.y)] === 4);
-      const eIsArt = inBounds(rightX + 1, tr.y) && (gameState.roadTierArr[idxOf(rightX + 1, tr.y)] === 3 || gameState.roadTierArr[idxOf(rightX + 1, tr.y)] === 4);
+      const wIsArt = inBounds(leftX - 1, tr.y) && isDividedTwoTileRoadTier(gameState.roadTierArr[idxOf(leftX - 1, tr.y)]);
+      const eIsArt = inBounds(rightX + 1, tr.y) && isDividedTwoTileRoadTier(gameState.roadTierArr[idxOf(rightX + 1, tr.y)]);
       if (wIsArt || eIsArt) continue;
 
       const hasW = hasTrackAt(leftX - 1, tr.y, 'streetcar', 0);
@@ -812,7 +813,7 @@ export function renderRailTrackAndLoopLayers(
     const isDraft = stA === 'draft' && stB === 'draft';
     const isUnderConst = stA === 'under_construction' || stB === 'under_construction';
     const isMixed = junc.trA.id === 'track_sc_mixed' && junc.trB.id === 'track_sc_mixed';
-    const shift = T * (junc.rTier === 4 ? 0.34 : 0.25);
+    const shift = T * (junc.rTier === 4 || junc.rTier === 8 ? 0.34 : 0.25);
 
     const routeQuads = new Set<QuadKey>();
     for (const q of routeTurnQuadsByTile.get(`${junc.x},${junc.y}:0`) || []) routeQuads.add(q);

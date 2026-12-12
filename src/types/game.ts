@@ -29,6 +29,7 @@ export interface AgencySettings {
   autoGenerateStops: boolean;
   autoCloseDrawerOnTool: boolean;
   showStreetLabels?: boolean;
+  enableRedevelopments?: boolean;
 }
 
 export interface TileCoord {
@@ -448,6 +449,9 @@ export interface TransitRoute {
   minStopSpacingM?: number;
   maxStopSpacingM?: number;
   isBlueprint?: boolean;
+  paused?: boolean;
+  cityMandatePaused?: boolean;
+  cityMandateReason?: string;
   lastHourlyRiders?: number;
   lastLoadFactor?: number;
   lastHourlyRev?: number;
@@ -493,6 +497,52 @@ export interface FerryRoute {
   isSightseeingLoop: boolean;
   terminals: { x: number; y: number; name: string }[];
   waterPath: TileCoord[];
+}
+
+export interface ReputationModifier {
+  id: string;
+  label: string;
+  initialDelta: number; // +/- up to 5.0
+  startDay: number;
+  durationDays: number; // 270..365 (9..12 months)
+}
+
+export interface RedevelopmentRoadPatch {
+  x: number;
+  y: number;
+  prevTier: number;
+  prevAxis: string;
+  prevGrade: number;
+  nextTier: number;
+  nextAxis: string;
+  nextGrade: number;
+}
+
+export type RedevelopmentStatus = 'notice' | 'phase1' | 'phase2';
+
+export interface RedevelopmentZone {
+  id: string;
+  neighborhoodName: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  status: RedevelopmentStatus;
+  announcedDay: number;
+  phase1StartDay: number;
+  phase1EndDay: number;
+  phase2EndDay: number;
+  moveInRampEndDay: number;
+  phase1ExtendedDays?: number;
+  urbanizedConcession?: boolean;
+  hadMixedTrackAtNotice?: boolean;
+  mixedTrackTilesAtNotice?: number;
+  mixedTrackSalvagedEarly?: boolean;
+  discountPct?: number; // 10..15
+  discountExpiresDay?: number;
+  reputationRollApplied?: boolean;
+  summaryBullets: string[];
+  roadPatches: RedevelopmentRoadPatch[];
 }
 
 export interface GameState {
@@ -622,6 +672,13 @@ export interface GameState {
   activeVehicles: ActiveVehicle[];
   ledgerEntries: LedgerEntry[];
   nextRouteNum: number;
+  reputationModifiers?: ReputationModifier[];
+  activeRedevelopment?: RedevelopmentZone | null;
+  nextRedevelopmentDay?: number;
+  redevelopmentHistory?: { id: string; neighborhoodName: string; completedDay: number }[];
+  redevelopmentCount?: number;
+  redevelopmentDemandRamps?: { x: number; y: number; w: number; h: number; startDay: number; endDay: number }[];
+  recentTrackDiscount?: { x: number; y: number; w: number; h: number; pct: number; expiresDay: number } | null;
 }
 
 export type ActiveTool =

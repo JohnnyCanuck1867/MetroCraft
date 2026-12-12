@@ -183,7 +183,7 @@ export function normalizeLoadedState(raw: Partial<GameState>): GameState {
     raw.accArr.length === TOTAL_TILES;
 
   const normalized: GameState = {
-    version: '1.13.6',
+    version: '1.13.7',
     gridW: raw.gridW || GRID_W,
     gridH: raw.gridH || GRID_H,
     cityName: raw.cityName || 'Port Elgin',
@@ -453,6 +453,16 @@ export function normalizeLoadedState(raw: Partial<GameState>): GameState {
     archivedProjects: Array.isArray(raw.archivedProjects) ? raw.archivedProjects : [],
     ledgerEntries: raw.ledgerEntries || [],
     nextRouteNum: raw.nextRouteNum || 10,
+    reputationModifiers: Array.isArray(raw.reputationModifiers) ? raw.reputationModifiers : [],
+    activeRedevelopment: raw.activeRedevelopment ?? null,
+    nextRedevelopmentDay:
+      typeof raw.nextRedevelopmentDay === 'number' ? raw.nextRedevelopmentDay : undefined,
+    redevelopmentHistory: Array.isArray(raw.redevelopmentHistory) ? raw.redevelopmentHistory : [],
+    redevelopmentCount: typeof raw.redevelopmentCount === 'number' ? raw.redevelopmentCount : 0,
+    redevelopmentDemandRamps: Array.isArray(raw.redevelopmentDemandRamps)
+      ? raw.redevelopmentDemandRamps
+      : [],
+    recentTrackDiscount: raw.recentTrackDiscount ?? null,
   };
 
   // Upgrade saved surface routes still on legacy spacing defaults (300-600m Local / 850-1700m Express)

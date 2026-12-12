@@ -1,4 +1,5 @@
 import { GRID_H, GRID_W, GameState, TILE_SIZE } from '../types/game';
+import { renderRedevelopmentOverlay } from './redevelopment';
 import { renderRoutesAndFleet } from './render/renderRoutesAndFleet';
 import { renderSystemMapCanvas } from './render/renderSystemMap';
 import { renderTransitInfra } from './render/renderTransitInfra';
@@ -51,6 +52,7 @@ export function renderMapCanvas(
 
   renderWorldBase(ctx, gameState, cam, opts, bounds);
   renderTransitInfra(ctx, gameState, cam, opts, bounds);
+  renderRedevelopmentOverlay(ctx, gameState, cam.zoom);
   renderRoutesAndFleet(ctx, gameState, cam, opts, bounds);
 
   ctx.restore();

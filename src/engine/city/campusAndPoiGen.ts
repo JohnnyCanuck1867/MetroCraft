@@ -8,6 +8,7 @@ import {
   TileCoord,
   UNION_HUB_NAMES,
   UniversityComplex,
+  isSurfaceRoadTier,
 } from '../../types/game';
 import {
   BFS_DIRS,
@@ -581,7 +582,7 @@ export function ensureUniversityRoadAccess(
       for (let fx = lib.x; fx < lib.x + lib.w; fx++) {
         if (!inBounds(fx, fy)) continue;
         const fi = idxOf(fx, fy);
-        if (roadTierArr[fi] >= 1 && roadTierArr[fi] <= 4) {
+        if (isSurfaceRoadTier(roadTierArr[fi])) {
           parent.set(fi, -1);
           q.push(fi);
         }
@@ -592,7 +593,7 @@ export function ensureUniversityRoadAccess(
         const ci = q[head++];
         const cx = ci % GRID_W;
         const cy = Math.floor(ci / GRID_W);
-        if (roadTierArr[ci] >= 1 && roadTierArr[ci] <= 4 && !(cy === fy && cx >= lib.x && cx < lib.x + lib.w)) {
+        if (isSurfaceRoadTier(roadTierArr[ci]) && !(cy === fy && cx >= lib.x && cx < lib.x + lib.w)) {
           hitRoad = ci;
           break;
         }
@@ -1157,17 +1158,19 @@ export function placeCivicPoisAndSchools(
     sh: number,
     minTier = 1
   ): boolean => {
+    const okTier = (rt: number) =>
+      isSurfaceRoadTier(rt) && (minTier <= 1 || rt >= minTier);
     for (let dx = 0; dx < sw; dx++) {
       const nIdx = inBounds(sx + dx, sy - 1) ? idxOf(sx + dx, sy - 1) : -1;
       const sIdx = inBounds(sx + dx, sy + sh) ? idxOf(sx + dx, sy + sh) : -1;
-      if (nIdx >= 0 && roadTierArr[nIdx] >= minTier && roadTierArr[nIdx] <= 4) return true;
-      if (sIdx >= 0 && roadTierArr[sIdx] >= minTier && roadTierArr[sIdx] <= 4) return true;
+      if (nIdx >= 0 && okTier(roadTierArr[nIdx])) return true;
+      if (sIdx >= 0 && okTier(roadTierArr[sIdx])) return true;
     }
     for (let dy = 0; dy < sh; dy++) {
       const wIdx = inBounds(sx - 1, sy + dy) ? idxOf(sx - 1, sy + dy) : -1;
       const eIdx = inBounds(sx + sw, sy + dy) ? idxOf(sx + sw, sy + dy) : -1;
-      if (wIdx >= 0 && roadTierArr[wIdx] >= minTier && roadTierArr[wIdx] <= 4) return true;
-      if (eIdx >= 0 && roadTierArr[eIdx] >= minTier && roadTierArr[eIdx] <= 4) return true;
+      if (wIdx >= 0 && okTier(roadTierArr[wIdx])) return true;
+      if (eIdx >= 0 && okTier(roadTierArr[eIdx])) return true;
     }
     return false;
   };

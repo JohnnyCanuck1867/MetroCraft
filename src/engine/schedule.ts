@@ -153,7 +153,7 @@ export function isRouteActiveAtSimTime(
   route: TransitRoute,
   gameState: GameState
 ): boolean {
-  if (route.isBlueprint) return false;
+  if (route.isBlueprint || route.paused) return false;
   const dayType = getDayType(gameState.day);
   const sched = ensureRouteSchedule(route, gameState)[dayType];
   const hour = gameState.hour;

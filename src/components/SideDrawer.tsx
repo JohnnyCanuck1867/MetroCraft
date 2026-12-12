@@ -58,6 +58,7 @@ interface SideDrawerProps {
   onSellVehicle: (depotId: string, specId: string) => void;
   onSetSysMapFilter: (f: SysMapFilter) => void;
   onOpenScheduleOverview: () => void;
+  onReopenMandatedRoute: (routeId: string) => void;
   activeDraftPhaseIdx: number;
   onStartDraftProject: (mode: TransitMode) => void;
   onExitDraftMode: () => void;
@@ -177,6 +178,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
             onDeleteRoute={props.onDeleteRoute}
             onLocateTile={props.onLocateTile}
             onOpenScheduleOverview={props.onOpenScheduleOverview}
+            onReopenMandatedRoute={props.onReopenMandatedRoute}
             onDirtyChange={setHasUnsavedRouteEdits}
             closePromptToken={closePromptToken}
             onExitDrawer={() => {

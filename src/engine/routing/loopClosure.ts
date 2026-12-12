@@ -1,4 +1,12 @@
-import { BusTerminal, GameState, TileCoord, TransitMode, isInfraOperational } from '../../types/game';
+import {
+  BusTerminal,
+  GameState,
+  TileCoord,
+  TransitMode,
+  isDividedTwoTileRoadTier,
+  isInfraOperational,
+  isSurfaceRoadTier,
+} from '../../types/game';
 import { idxOf, inBounds } from '../cityGenerator';
 import { isTrackCompatibleWithMode } from '../railConnectivity';
 import { getStationsCoveringTile } from '../stations';
@@ -344,7 +352,7 @@ function projectMirroredCorridorTile(
   }
 
   if (mode !== 'bus') {
-    if ((mode === 'streetcar' || mode === 'lrt') && (pt.tier ?? 0) === 0 && (rTier === 3 || rTier === 4)) {
+    if ((mode === 'streetcar' || mode === 'lrt') && (pt.tier ?? 0) === 0 && isDividedTwoTileRoadTier(rTier)) {
       const artDir = getArterialCarriagewayDirs(gameState, pt.x, pt.y);
       if (
         (artDir.allowedDx !== 0 && outDy !== 0 && outDx === 0) ||
@@ -391,7 +399,7 @@ function projectMirroredCorridorTile(
     return null;
   }
 
-  if (rTier === 3 || rTier === 4) {
+  if (isDividedTwoTileRoadTier(rTier)) {
     // Skip intersection tiles on divided arterials so bridging routes cleanly across corners/junctions
     if (isSurfaceIntersectionTile(gameState, pt.x, pt.y)) return null;
     const twin = getArterialTwinTile(gameState, pt.x, pt.y, outDx, outDy);
@@ -416,7 +424,7 @@ function canDirectStepBus(
   const ti = idxOf(to.x, to.y);
   const fr = gameState.roadTierArr[fi];
   const tr = gameState.roadTierArr[ti];
-  if (tr < 1 || tr > 5 || tr === 6 || fr === 6) return false;
+  if ((!isSurfaceRoadTier(tr) && tr !== 5) || fr === 6) return false;
 
   const fGrade = gameState.roadGradeArr[fi];
   const tGrade = gameState.roadGradeArr[ti];
@@ -757,7 +765,7 @@ export function mirrorReturnRouteLoop(
     if (hasLoopAtEnd || canRailReverseAtEnd) {
       currHeading = undefined;
       allowDirectReverseAtEnd = true;
-    } else if (mode === 'bus' && (endRoadTier === 3 || endRoadTier === 4)) {
+    } else if (mode === 'bus' && isDividedTwoTileRoadTier(endRoadTier)) {
       const endTwin = getArterialTwinTile(gameState, end.x, end.y, endHeading.dx, endHeading.dy);
       if (endTwin) avoidImmediateEndFlip.add(`${endTwin.x},${endTwin.y}`);
       const prevTwin = getArterialTwinTile(
@@ -796,7 +804,7 @@ export function mirrorReturnRouteLoop(
       if (!turned) {
         currHeading = endHeading;
       }
-    } else if (mode === 'bus' && endRoadTier >= 1 && endRoadTier <= 2) {
+    } else if (mode === 'bus' && (endRoadTier === 1 || endRoadTier === 2 || endRoadTier === 7)) {
       const dirs: [number, number][] = [
         [1, 0],
         [-1, 0],
@@ -962,7 +970,7 @@ export function mirrorReturnRouteLoop(
 
   const startRoadTier = gameState.roadTierArr[idxOf(start.x, start.y)];
   const startOnDividedRoad =
-    (startRoadTier === 3 || startRoadTier === 4 || startRoadTier === 5) && (start.tier ?? 0) === 0;
+    (isDividedTwoTileRoadTier(startRoadTier) || startRoadTier === 5) && (start.tier ?? 0) === 0;
 
   if (mode === 'bus' && !startOnDividedRoad && canDirectStepBus(gameState, currPt, start, currHeading)) {
     closingPath.push(start);

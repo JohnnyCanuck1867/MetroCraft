@@ -60,6 +60,7 @@ interface RoutesPanelProps {
   onDeleteRoute: (routeId: string) => void;
   onLocateTile: (x: number, y: number) => void;
   onOpenScheduleOverview?: () => void;
+  onReopenMandatedRoute?: (routeId: string) => void;
   onDirtyChange?: (dirty: boolean) => void;
   closePromptToken?: number;
   onExitDrawer?: () => void;
@@ -82,6 +83,7 @@ export const RoutesPanel: React.FC<RoutesPanelProps> = ({
   onDeleteRoute,
   onLocateTile,
   onOpenScheduleOverview,
+  onReopenMandatedRoute,
   onDirtyChange,
   closePromptToken = 0,
   onExitDrawer,
@@ -307,7 +309,7 @@ export const RoutesPanel: React.FC<RoutesPanelProps> = ({
   ) => {
     if (!draft || !draftRoute) return;
     const requested = Math.max(0, Math.floor(Number.isFinite(nextQty) ? nextQty : 0));
-    if (requested > 0 && !loopCheck?.closed) return;
+    if (requested > 0 && (draftRoute.paused || !loopCheck?.closed)) return;
 
     const currentAllocs = draft.fleetAllocations.map((a) => ({ ...a }));
     let entry = currentAllocs.find((a) => a.depotId === depotId && a.specId === specId);
@@ -524,6 +526,7 @@ export const RoutesPanel: React.FC<RoutesPanelProps> = ({
           onDeleteRoute={onDeleteRoute}
           onLocateTile={onLocateTile}
           onOpenScheduleOverview={onOpenScheduleOverview}
+          onReopenMandatedRoute={onReopenMandatedRoute}
         />
       )}
     </div>

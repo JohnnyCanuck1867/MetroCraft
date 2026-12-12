@@ -6,6 +6,7 @@ import {
   GameState,
   OverlayMode,
   TILE_SIZE,
+  isSurfaceRoadTier,
 } from '../../types/game';
 import { idxOf, inBounds } from '../cityGenerator';
 import { isTerminalDrivewayRoadTile } from '../routing/roadLanesAndStreetcar';
@@ -260,7 +261,7 @@ export function isSurfaceIntersectionBox(gameState: GameState, x: number, y: num
   if (!inBounds(x, y)) return false;
   const ti = idxOf(x, y);
   const tier = gameState.roadTierArr[ti];
-  if (tier < 1 || tier > 4) return false;
+  if (!isSurfaceRoadTier(tier)) return false;
   if (isTerminalDrivewayRoadTile(gameState, x, y)) return true;
 
   const hasRoadAlongDir = (
@@ -276,7 +277,7 @@ export function isSurfaceIntersectionBox(gameState: GameState, x: number, y: num
       const nti = idxOf(nx, ny);
       const nt = gameState.roadTierArr[nti];
       if (nt === 5 && gameState.roadGradeArr[nti] === overpassGrade) return true;
-      if (nt < 1 || nt > 4) return false;
+      if (!isSurfaceRoadTier(nt)) return false;
       const na = gameState.roadAxisArr[nti];
       if (na === targetAxis) return true;
       if (na !== 'X') return false;

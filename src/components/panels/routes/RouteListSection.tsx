@@ -122,10 +122,23 @@ export const RouteListSection: React.FC<RouteListSectionProps> = ({
                             {route.branchLetter}
                           </span>
                           <div className="min-w-0">
-                            <div className="text-xs font-bold truncate">
-                              {displayRoute.name}
-                              {!routeLoop.closed ? ' · Open' : ''}
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="text-xs font-bold truncate">
+                                {displayRoute.name}
+                                {!routeLoop.closed ? ' · Open' : ''}
+                              </span>
+                              {(route.paused || route.cityMandatePaused) && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-500/50 text-[9px] font-black uppercase text-amber-300 shrink-0">
+                                  Suspended
+                                </span>
+                              )}
                             </div>
+                            {(route.paused || route.cityMandatePaused) && (
+                              <div className="text-[9.5px] font-medium text-amber-300/90 truncate">
+                                {route.cityMandateReason ||
+                                  `Service suspended by City of ${gameState.cityName} mandate during construction.`}
+                              </div>
+                            )}
                             <div className="text-[10px] text-slate-400 uppercase font-semibold truncate">
                               {route.mode}
                               {displayRoute.serviceType === 'Express'

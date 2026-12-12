@@ -1,5 +1,5 @@
 {
-  "name": "MetroCraft: Transit Authority (Beta 1.13.6)",
+  "name": "MetroCraft: Transit Authority (Beta 1.13.7)",
   "description": "A responsive transit agency simulation on a 256x192 multi-tier metropolitan grid with Canadian road hierarchy, grade-separated highways, multi-level rail, rolling stock economics, and interactive route planning.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
