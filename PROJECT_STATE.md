@@ -16,7 +16,7 @@
 ### Root & Config
 - `AGENTS.md`, `PROJECT_STATE.md`, `HANDOFF.md`, `CHANGELOG.md` — Permanent editing/handoff rules, file map & active queue, session handoff log, and archived changelog.
 - `index.html`, `package.json`, `tsconfig.json`, `vite.config.ts`, `metadata.json`, `.env.example` — App shell, Vite/TS build config, dependencies, and applet metadata (`Beta 1.13.7`).
-- `src/main.tsx`, `src/index.css`, `src/App.tsx` — Entry point, Tailwind styles, and top-level game state/HUD orchestration (delegating map tile actions and facility/project handlers to dedicated hooks).
+- `src/main.tsx`, `src/version.ts`, `src/index.css`, `src/App.tsx` — Entry point, single-source app version (`APP_VERSION`), Tailwind styles, and top-level game state/HUD orchestration (delegating map tile actions and facility/project handlers to dedicated hooks).
 - `src/types/game.ts`, `src/types/specs.ts` — Core TypeScript interfaces and type barrel (`game.ts` re-exports `specs.ts`), grid constants (`256×192`), road/rail/zone enums, route/vehicle/depot/infra/station-tier specs, retail threshold helpers (`getRetailThreshold`), and rail curve turning-radius/door-side specs.
 
 ### Engine (`src/engine/`)
@@ -65,6 +65,8 @@
 
 ### UI Components (`src/components/` & `src/components/panels/`)
 - `TitleScreen.tsx`, `TopHeader.tsx`, `BottomNav.tsx`, `SideDrawer.tsx`, `UtilityDrawer.tsx`, `LegendBox.tsx` — Launch screen (with named slot badges), HUD bars, drawers, and map legend.
+- `console/consoleTokens.ts`, `console/ConsolePrimitives.tsx`, `console/LcdTickerInput.tsx`, `console/OperatingModeSwitches.tsx`, `console/UrbanEvolutionDial.tsx`, `console/PushLever.tsx` — Shared console material tokens and complete Title Screen dispatch-console widgets (`Brief #2 T1–T7` / `Brief #3 G1`).
+- `transitions/tunnelRenderer.ts`, `transitions/LaunchTunnel.tsx`, `transitions/TunnelPreviewOverlay.tsx` — Pure deterministic 1990s low-res pseudo-3D subway tunnel renderer (`Brief #4 V1`), lever-wired transition controller (`V2`–`V3`), and dev-only preview overlay.
 - `NumericInput.tsx`, `CompactStepper.tsx` — Reusable clearable numeric input (with optional `fixedDecimals` formatting) and compact `− / input / +` stepper controls across the route table and depot rosters.
 - `RidershipChart.tsx` — Interactive 24-hour operational SVG ridership/revenue chart comparing Today's live curve against Yesterday's completed curve with pointer/tap scrubbing (`TopHeader.tsx`, `RoutesPanel.tsx`).
 - `ProjectCornerHud.tsx`, `PlacementControls.tsx`, `StationBoxEditor.tsx`, `TerminalOverlays.tsx`, `CurbStopOverlays.tsx` — Contextual build/placement HUDs (including curved corridor & widening confirmations, bus terminal bay speed controls, and clickable Track Tech Specs popovers).
@@ -92,7 +94,7 @@
 ## 3. Current Active Tasks & Future Plans
 
 ### Active Queue (Fixes & Tweaks — No Cap)
-- None currently queued.
+- **[Roads / Rendering — Queued Plan B]** **Concession Highway 2-Tile Unification & 4-Lane Cap** — Make all Concession Highways `2` tiles wide (`¼`-tile outer dirt/gravel shoulders + `1.5`-tile asphalt with `1+1` or `2+2` lanes as needed), fix the 6-lane wide-divider rendering bug in `src/engine/render/renderWorldBase.ts` (`lines 368, 524–525` drawing `[TILE_SIZE * 0.34, TILE_SIZE * 0.68]` instead of max 4 lanes `[TILE_SIZE * 0.5]`), and align bus curb/lane offsets in `src/engine/render/routeRenderGeometry.ts` (ready to auto-implement at the start of the next Road System pass / brief).
 
 ### Up Next (Feature Modules / Next Batch)
 - [ ] **[Stations / Geometry — ON HOLD]** **8-Point Diagonal Stations** — Extend orthogonal `3×1` / `1×1` station platform stamping and bellmouth tangent exits to support 45-degree diagonal alignments *(Target files: `src/engine/stations.ts`, `src/engine/trackCurves.ts`, `src/engine/render/renderTransitInfra.ts`)*
@@ -108,6 +110,7 @@
 - **[Governance / Right-of-Way]** **Council Air Rights** — Municipal air-rights application/permitting workflow to cross above municipal infrastructure/POIs on elevated guideways.
 - **[Scenarios / Progression]** **Historic Eras & Chronological Fleet Unlocks** — Time-period scenarios restricting fleet compatibility catalogs to rolling stock introduced up to the active era date.
 - **[Feedback / Service]** **Customer Service Department** — Rider feedback feed reporting service frequency gaps, vehicle crowding, cleanliness, and wheel-squeal noise complaints on tight curves (plus Licensed Busking Zone permit quality/variety complaints).
+- **[Transitions / Visual]** **Curved Tunnel-Rush Launch Bore** — Optional depth-based horizontal sweep (`bendX`) on `tunnelRenderer.ts` so the launch tunnel curves gently around a corner toward daylight once the head-on tunnel is finalized.
 - **[World / Simulation]** **Weather.**
 
 ### In Progress / Waiting on "Go"

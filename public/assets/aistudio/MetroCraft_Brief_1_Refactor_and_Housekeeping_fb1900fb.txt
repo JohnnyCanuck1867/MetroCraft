@@ -1,0 +1,245 @@
+METROCRAFT - AI STUDIO BRIEF #1: REFACTOR, HOUSEKEEPING & CODE-SIZE PLAN
+Prepared by Claude (architecture-audit side of the relay).
+Repo: github.com/JohnnyCanuck1867/MetroCraft (branch main)
+Audit baseline: commit c889db9 (Beta 1.13.7). Line numbers below are from that commit and WILL drift. Always re-locate code by the named functions / section-comment markers, and tell the user if something does not match.
+
+=====================================================================
+0. HOW TO USE THIS BRIEF (READ FIRST)
+=====================================================================
+- This file is a CATALOGUE of batches (A through E). Do ONLY the batch the user names in their message. Never start a later batch on your own.
+- Before anything else, read AGENTS.md, PROJECT_STATE.md and HANDOFF.md. Where this brief conflicts with AGENTS.md, AGENTS.md wins; tell the user about the conflict.
+- Follow AGENTS.md rule 1: PLAN FIRST. For the named batch, reply with:
+    (a) the exact files you will read,
+    (b) the exact files you will create / modify / delete,
+    (c) a short description of every planned move,
+    (d) any place where this brief disagrees with the real code.
+  Then STOP and wait for the user to say "Go".
+- All refactor batches are behaviour-neutral. The game must play and render identically afterwards.
+- Each batch = one session = one commit. Do not combine batches.
+
+=====================================================================
+1. STANDING RULES (apply to every batch below)
+=====================================================================
+R1  VERBATIM MOVES ONLY. When code moves to a new file, copy it unchanged: no renames, no reformatting, no "while I'm here" cleanups, no logic changes, no new ctx.save()/ctx.restore() wrappers, no changed constants. Put a one-line header comment on each new file, for example:
+      // Extracted verbatim from <original file>, <function/section> (lines a-b at commit c889db9).
+
+R2  NO BUG FIXES OR FEATURES INSIDE A MOVE. If you spot a bug or an improvement, do not fix it. Add it to an "Observations" list in HANDOFF.md and tell the user. (Earlier, a road-overpass fix was folded into the R3 render split; that makes visual comparison meaningless. Do not repeat that.)
+
+R3  KEEP PUBLIC SURFACES STABLE. The original file stays at its path and keeps exporting everything it exported before (re-export moved symbols), so existing importers do not change - unless a batch explicitly says to repoint imports.
+
+R4  DISPOSITION TAG every affected file, in your plan and in HANDOFF, using exactly one of:
+      "Keep as barrel"  (same path, thin orchestrator / re-exports)
+      "Delete (imports repointed)"
+      "Delete (unused)"
+      "Keep (trimmed in place)"
+
+R5  SIZE POLICY (user-approved intent):
+      - Post-split target is about 800 lines or fewer, ideally 500-700, so files have headroom and do not creep back over the limit.
+      - Flag any file passing about 1,000 lines in HANDOFF.
+      - A split is mandatory at 1,250 (existing AGENTS.md rule).
+      - Do not create micro-files under about 150 lines.
+      - Follow existing folder conventions (engine/<topic>/, render/, hooks/, components/<area>/).
+
+R6  ORDER-SENSITIVE CODE. Canvas draw order and simulation call order must be identical before and after. The orchestrator must call extracted functions in exactly the original sequence.
+
+R7  VERIFY every batch: run `npm run lint` (tsc --noEmit) and `npm run build`. tsconfig does not appear to flag unused imports, so prune unused imports by hand after each move. Report the final line count of every file touched.
+
+R8  UPDATE HANDOFF.md at the end: moved line ranges, new files and exports, resulting line counts, any Observations, and the next recommended batch. Keep the top "current state" block of HANDOFF accurate (version, last session, what is next).
+
+R9  DO NOT TOUCH assets, save-file formats or version numbers unless the batch says so. Follow AGENTS.md versioning rules; ask the user if unsure how a pure refactor should be versioned.
+
+R10 If a shared local variable, closure or module-level state makes a move non-verbatim, STOP and ask the user rather than improvising. Pass shared values through a small typed context object, never through new globals.
+
+SUGGESTED ORDER: A -> B1 -> B2 -> B3 -> C (S0..S6) interleaved with D (one file at a time) -> E.
+
+=====================================================================
+BATCH A - HOUSEKEEPING (small; do first)
+=====================================================================
+A1. DEPENDENCIES
+  Problem: a clean `npm install` currently fails with ERESOLVE (vite 8.x conflicts with the pinned devDependency esbuild ^0.25). AI Studio's own environment hides this, but anyone cloning the repo (the user locally, Claude Code, etc.) hits it. No lockfile is committed.
+  Steps:
+  - For each of these, search src/, vite.config.ts, index.html and the package.json scripts for any use, and REPORT what you find before removing anything:
+      esbuild, autoprefixer, tsx, @google/genai, express, dotenv, motion, @types/express
+  - Remove only packages with zero real use. Keep anything actually referenced. If AI Studio's runtime needs something (for example a server template), say so and keep it.
+  - The "clean" script references server.js, which does not exist. Tell the user; do not silently change it.
+  - Goal: plain `npm install` (no flags) succeeds, then `npm run lint` and `npm run build` pass.
+  - Ask the user whether to commit package-lock.json. Do not decide for them.
+
+A2. SCREENSHOT FOLDER
+  public/assets/aistudio/ keeps refilling with uploaded screenshots (about 7 files, 3.7 MB at last check). Everything in public/ is copied into every production build.
+  - Propose a .gitignore rule for that folder.
+  - Only after the user agrees, delete the files currently in it. Do not delete anything without confirmation.
+
+A3. UNUSED EXPORTS
+  At audit time these exported symbols had no references anywhere else in the repo. Re-verify each (code has changed since), then remove the ones that are still unreferenced:
+  - engine/fleetMix.ts      : getAssignedMixBreakdown, getRouteAllocationQty (check PROJECT_STATE "Future Plans" first; keep if planned)
+  - engine/projects.ts      : isInfraDraft, isInfraVisibleForDrafting
+  - engine/railConnectivity.ts : isTrackCompatibleWithVehicle
+  - engine/schedule.ts      : getDayShortName
+  - engine/simulation.ts    : isRouteActiveInWindow
+  - engine/terminals.ts     : getTerminalMaxBusSlots
+  - engine/traffic.ts       : getEffectiveSurfaceRoadSpeed
+  - types/game.ts or types/specs.ts : DEFAULT_STOP_SPACING
+  - utils/format.ts         : formatSpeedKmh
+  Also list any OTHER exports that are now unreferenced (report only; do not remove without approval).
+  Disposition for every file touched: Keep (trimmed in place).
+
+A4. DOCS (propose wording first; wait for approval before editing AGENTS.md)
+  - Refresh the top block of HANDOFF.md. It still says Beta 1.13.6 / "Docs Only" while the real version is 1.13.7. Make it a short, accurate "Current State" block. Consider rolling older session entries into CHANGELOG.md so HANDOFF stays short.
+  - Verify metadata.json's version matches 1.13.7.
+  - Propose exact AGENTS.md wording for:
+      (1) the size thresholds in R5 (target 800 / flag 1,000 / mandatory 1,250);
+      (2) "one batch per commit; no bug fixes or features mixed into pure code moves";
+      (3) "pure-move batches must be visually or numerically verified by the user before the next batch starts".
+
+=====================================================================
+BATCH B - R4: SPLIT engine/render/renderTrackLayer.ts (2,007 lines -> about 560)
+=====================================================================
+Do as three sub-batches (B1, B2, B3), one commit each, in this order.
+The function is renderRailTrackAndLoopLayers, lines 78-2007 at audit time. Re-locate by these comment markers:
+  "// 4c."  curved corridors
+  "// 5."   user-built tracks
+  "// 6."   tunnel portals & elevated ramps
+  "// 7."   turnaround loops
+The setup at the top of the function (lines ~78-129) builds T, half, SC_HALF_GAP, routeTurnQuadsByTile and routeEdgeLinks. Keep it in the main file.
+
+New folder: engine/render/track/  (existing render/ files stay where they are)
+
+B1  renderCurvedCorridors.ts   (~215 lines)
+    From section 4c, lines ~130-343.
+    Inputs: ctx, gameState, cam, opts, bounds, plus whichever setup values the compiler says it needs (expected: T and the bounds fields).
+    Returns the `renderedCorridorTiles` Set<string>, which the later track-stroke loop reads.
+
+B2  renderPortalsAndLoops.ts   (~620 lines)
+    From sections 6 and 7, lines ~1390-2007.
+    Needs a small typed shared object: { T, half, SC_HALF_GAP, getEffectiveTwin, getMedianTrackOffset, loopTransitions } (confirm with the compiler). Export that interface from a shared spot in render/track/.
+
+B3  trackLayerIndex.ts         (~185 lines)
+    From the start of section 5, lines ~344-526. Builds visibleTracks, trackByKey, hasTrackAt, the getEffectiveTwin and getMedianTrackOffset closures, and the loop-transition detection.
+    RETURNS one object:
+      { visibleTracks, trackByKey, hasTrackAt, getEffectiveTwin, getMedianTrackOffset, loopTransitions, skipTrackKeysForLoop, skipDirOnTrack }
+
+B3  renderArterialJunctions.ts (~495 lines)
+    Lines ~527-1021: arterial 2x2 junction detection, the 2x2 box drawing and the junction-rail drawing.
+    Needs { T, half, SC_HALF_GAP, routeTurnQuadsByTile } plus the index object above.
+    RETURNS the `arterialJunctionHandled` Set<string>.
+
+The main per-track stroke loop (lines ~1022-1389, about 370 lines: streetcar base strokes, tail tracks, crossovers, multi-track details) STAYS in renderTrackLayer.ts. It consumes the index object, renderedCorridorTiles and arterialJunctionHandled. The main file ends up about 560 lines.
+
+Helper functions at the top of the file (intersectRays, normDir, offsetPoint, dirToQuad, QuadKey, etc.): if more than one resulting file uses a helper, export it from ONE place (a small render/track/trackLayerGeometry.ts is fine). Never duplicate a helper.
+
+DRAW ORDER MUST STAY:
+  curved corridors -> (junction boxes, junction rails) -> per-track strokes -> tunnel portals/ramps -> turnaround loops.
+Do not add ctx.save()/restore(); canvas state (alpha, line dash, fill style) intentionally flows between sections.
+
+Disposition: renderTrackLayer.ts = Keep as barrel (it keeps exporting renderRailTrackAndLoopLayers and every type it exported before).
+
+Verification: lint + build, then ask the user to compare screenshots against their pre-change baseline in these five views:
+  (1) surface view, zoomed out
+  (2) underground view with stations
+  (3) regional rail with P+R lots
+  (4) streetcar/LRT turnaround loops with portals
+  (5) a 4/6-lane arterial streetcar junction
+AI Studio cannot take the baseline itself; the user does.
+
+=====================================================================
+BATCH C - SIMULATION BREAKDOWN (engine/simulation.ts, 1,559 lines -> about 150)
+=====================================================================
+GOAL: make simulation.ts a thin coordinator and move each system into its own module under a new folder engine/sim/, the same way redevelopment.ts is a self-contained feature module reached through a few narrow hook calls. Future features (Weather, Customer Service department, Transit Signal Priority, etc.) should later plug in as "one new module + one line in the daily rollover".
+
+CURRENT MAP of engine/simulation.ts at audit time (re-locate by function name):
+  ~58-151     clock & ledger: getTimePeriodInfo, isRouteActiveInWindow (unused), recordLedgerEntry, getDivisionStats
+  ~152-221    fleet: active-route signature, rebuildLiveVehicles (uses Math.random at ~216)
+  ~222-495    accessibility & demand: addRadialAccessibility, getStationWalkCatchmentTiles, getRouteStopWalkCatchmentTiles, recomputeAccessibilityAndDemand (contains the redevelopment demand-multiplier hook)
+  ~496-582    processDailyTODGrowth (contains the redevelopment no-build-zone check)
+  ~583-780    processDailyAmenitiesAndTenancy (uses Math.random at ~635)
+  ~781-810    module-level mutable state (pendingDistanceOpCostDollars, routeOpCostAccumulator) + computeWeightedSystemCrowdingIndex
+  ~811-983    updateDailyReputation (contains the redevelopment timed-reputation hook)
+  ~984-1327   stepSimulationTick: vehicle-movement loop (~1032-1245), then the day-rollover block (~1246-1327), which calls the daily systems and the redevelopment daily tick
+  ~1328-1531  settleHourlyOperations
+  ~1532-1559  canPlaceDepotAt
+
+PROPOSED MODULES (engine/sim/):
+  simClock.ts (~100)
+  accessibilityDemand.ts (~280)
+  cityGrowth.ts (~100)
+  amenities.ts (~200)
+  reputation.ts (~200)
+  vehicleMovement.ts (~300; includes the route signature and rebuildLiveVehicles)
+  opCostLedger.ts (small)
+  hourlySettlement.ts (~230)
+  dailyRollover.ts (~100)
+simulation.ts keeps stepSimulationTick as a short coordinator plus canPlaceDepotAt, and RE-EXPORTS every public symbol so the 11 files that import from it do not change.
+
+PHASES - one commit each, in this order; wait for user approval of each:
+  S0  SAFETY NET. Propose (do not build until approved) a small dev-only "sim fingerprint": load a fixed save, run 3 in-game days with a fixed dt, and record cash, reputation, total boardings and a hash of the demand arrays. It must not ship in the production bundle.
+      Problem: simulation.ts calls Math.random() in at least two places (vehicle loadPct ~216, retail space pick ~635). Propose either a seedable RNG used only by the fingerprint run, or excluding those outputs. Do NOT change gameplay randomness.
+      Run the fingerprint BEFORE and AFTER every later phase; the results must match.
+  S1  PURE DAILY SYSTEMS: accessibilityDemand.ts, cityGrowth.ts, amenities.ts, reputation.ts (includes computeWeightedSystemCrowdingIndex). Each takes gameState.
+  S2  simClock.ts (clock, period info, ledger, getDivisionStats).
+  S3  opCostLedger.ts: give the two module-level accumulators (pendingDistanceOpCostDollars, routeOpCostAccumulator) a home with explicit add/drain accessors, as a VERBATIM move.
+      LATENT BUG TO LOG, NOT FIX: these accumulators live outside GameState, so they are not saved/loaded and are not reset on New City / Load City; up to an hour of operating cost can carry over into a different game. Record it in HANDOFF Observations and ask the user whether to fix it in a SEPARATE later commit (for example, reset on load/new game).
+  S4  hourlySettlement.ts (settleHourlyOperations). Depends on S3.
+  S5  vehicleMovement.ts and dailyRollover.ts.
+      Expected hand-offs inside stepSimulationTick (confirm with the compiler): the movement loop needs period, dwellPaymentMult, simDayType and transitRelief; the rollover block needs prevHour, prevActiveSig, projectTick, completedNotifications and period. Pass them as a small typed context object.
+  S6  OPTIONAL, ONLY IF THE USER ASKS: turn the nine reputation factors into a list of small functions (like getNetTimedReputationDelta already is). This is a restructure, not a move - keep it a separate commit.
+
+INVARIANTS:
+  (1) Preserve the exact order of the daily systems in the rollover block as it exists in the code. At audit time it was: redevelopment daily tick, TOD growth, amenities/tenancy, reputation, accessibility recompute, fleet rebuild. Verify this and keep whatever the real order is.
+  (2) The redevelopment hooks (demand multiplier, no-build-zone check, timed reputation delta, daily tick) stay called at the same points.
+  (3) No GameState shape changes.
+Disposition: simulation.ts = Keep as barrel.
+
+=====================================================================
+BATCH D - OTHER SPLITS (one file per session, safest first)
+=====================================================================
+Target: every resulting file about 800 lines or fewer. For each file, your plan must give exact boundaries found in the live code (the ranges below are from audit time and may have drifted), list the shared locals/closures that cross each boundary, and wait for "Go".
+
+D1  engine/city/campusAndPoiGen.ts (1,548) - already separate functions, so the easiest.
+    -> city/airportAndUniversityGen.ts (~600: AnchorPark, placeAirportComplex, countUniversityRoadContact, placeUniversityComplex, ensureUniversityRoadAccess)
+    -> city/portGen.ts (~395: placePortComplex)
+    -> city/civicPoiGen.ts (~520: placeUnionHub, placeCivicPoisAndSchools)
+    Original = Keep as barrel. City-gen determinism: the same seed must give an identical city (for example, compare a hash of the road-tier array before and after).
+
+D2  hooks/useFacilityAndProjectHandlers.ts (1,376)
+    -> hooks/facility/useStationHandlers.ts (~400)
+    -> hooks/facility/useTerminalAndDepotHandlers.ts (~420)
+    -> hooks/facility/useCorridorAndProjectHandlers.ts (~330)
+    The original keeps the ROW-stop-suggest handlers, composes the sub-hooks and returns the same object. Keep as barrel.
+
+D3  hooks/tileActions/tileTrackAndStationActions.ts (1,479)
+    -> tileTrackBuildAction.ts (~410), tileStopAndIslandActions.ts (~280), tileTrackUpgradeAction.ts (~395), tileDemolishAction.ts (~205)
+    The original stays the dispatcher (~150) with the station-box tap branch. Keep as barrel.
+
+D4  components/PlacementControls.tsx (1,310)
+    -> components/placement/BusTerminalControls.tsx (~230)
+    -> components/placement/CorridorAndWideningControls.tsx (~250)
+    -> ALSO extract the large generic / route-drawing branch (~520 lines) into its own component so the shell lands near 300. Confirm the internal boundaries first. Keep as barrel.
+
+D5  components/panels/routes/RouteInspector.tsx (about 950 lines)
+    Split into two components of roughly 450-500 lines each. Inspect its inner sections first and propose the boundary.
+
+D6  engine/city/regionalRailGen.ts (1,450) - riskiest; do LAST.
+    One giant function; extraction needs a RailGenContext object (buf, rng, distance helpers).
+    -> city/railGeometryHelpers.ts (~190)
+    -> city/railBypassPlanner.ts (~410: analyzeSegment, the find*Bypass functions, sanitizeLeg)
+    -> city/railPathBuilder.ts (~360: buildCleanRailPath)
+    Main keeps orchestration, stampRegionalRow and seedRegionalStationVillage (~500). The same seed must give an identical generated city.
+
+=====================================================================
+BATCH E - WATCH LIST (no action now, except where noted)
+=====================================================================
+Record these in a HANDOFF "Watch List" so nobody is surprised when they cross 1,250:
+  hooks/useRouteBuilder.ts (~1,146)
+  engine/redevelopment.ts (~1,111)
+  engine/stopPlacement.ts (~1,077)
+  components/panels/BuildNetworkPanel.tsx (~1,049)
+  engine/routing/loopClosure.ts (~1,016)
+  engine/tracks/trackCorridorPlanning.ts (~1,014)
+  engine/routing/corridorAStar.ts (~1,009)
+
+Optional small batch E1 (only if the user asks):
+  engine/redevelopment.ts contains a canvas drawing function (renderRedevelopmentOverlay, near the end of the file, ~77 lines) that belongs in engine/render/. Move it verbatim to render/renderRedevelopmentOverlay.ts and keep a re-export.
+  When the user later asks to split redevelopment.ts itself, the natural seam is the zone-planning code (~lines 313-865) versus the daily tick / discount rules.
+
+END OF BRIEF #1

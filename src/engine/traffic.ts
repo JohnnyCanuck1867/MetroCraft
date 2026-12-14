@@ -1,7 +1,6 @@
 import {
   DayType,
   GameState,
-  ROAD_TIERS,
   TrackSegment,
   TransitMode,
   isConcessionRoadTier,
@@ -182,32 +181,3 @@ export function computeTrafficSpeedMultiplier(
   return 1.0;
 }
 
-export function getEffectiveSurfaceRoadSpeed(
-  gameState: GameState,
-  x: number,
-  y: number,
-  mode: TransitMode,
-  track: TrackSegment | undefined,
-  hour: number,
-  dayType: DayType,
-  stepDx = 0,
-  stepDy = 0,
-  reliefOverride?: number
-): number {
-  const ti = idxOf(x, y);
-  const rTier = gameState.roadTierArr[ti] || 0;
-  const baseRoad = ROAD_TIERS[rTier]?.speed || 45;
-  const mult = computeTrafficSpeedMultiplier(
-    gameState,
-    x,
-    y,
-    mode,
-    track,
-    hour,
-    dayType,
-    stepDx,
-    stepDy,
-    reliefOverride
-  );
-  return baseRoad * mult;
-}

@@ -59,12 +59,6 @@ export function formatSpacingM(meters: number, units: 'metric' | 'imperial' = 'm
   return `${Math.round(meters)} m`;
 }
 
-export function formatSpeedKmh(kmh: number, units: 'metric' | 'imperial' = 'metric'): string {
-  if (units === 'imperial') {
-    return `${Math.round(kmh * 0.621371)} mph`;
-  }
-  return `${Math.round(kmh)} km/h`;
-}
 
 export function formatSimClock(
   day: number,

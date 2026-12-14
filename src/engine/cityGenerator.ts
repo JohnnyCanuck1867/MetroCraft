@@ -9,6 +9,7 @@ import {
   POI,
   TOTAL_TILES,
 } from '../types/game';
+import { APP_VERSION } from '../version';
 import {
   placeAirportComplex,
   placeCivicPoisAndSchools,
@@ -490,7 +491,7 @@ export function generateNewCity(
   const cityPopulation = computeCityPopulation(zoneArr, densityArr);
 
   return {
-    version: '1.13.7',
+    version: APP_VERSION,
     gridW: GRID_W,
     gridH: GRID_H,
     cityName,

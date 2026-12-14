@@ -556,12 +556,6 @@ export const RETAIL_CLOSE_STREAK_DAYS = 7;
 export const RETAIL_DAILY_RENT_M = 0.00045; // ~$450/day modest non-fare lease income per active bay
 export const WASHROOM_DAILY_CLEANING_M = 0.00045; // ~$450/day baseline upkeep per public washroom
 
-export const DEFAULT_STOP_SPACING = {
-  localMinM: 400,
-  localMaxM: 765,
-  expressMinM: 700,
-  expressMaxM: 1600,
-} as const;
 
 export const WALK_CATCHMENT_TILES = {
   dayLocalBus: 4, // ~340 m

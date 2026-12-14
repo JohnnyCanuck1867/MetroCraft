@@ -6,7 +6,6 @@ import {
   TransitRoute,
 } from '../types/game';
 
-const DAY_NAMES_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 const WEEKEND_HEADWAY_MULTIPLIERS = {
   saturday: 1.2,
   sunday: 1.5,
@@ -16,9 +15,6 @@ export function getDayOfWeekIndex(day: number): number {
   return ((Math.max(1, Math.floor(day)) - 1) % 7 + 7) % 7;
 }
 
-export function getDayShortName(day: number): string {
-  return DAY_NAMES_SHORT[getDayOfWeekIndex(day)];
-}
 
 export function getDayType(day: number): DayType {
   const dow = getDayOfWeekIndex(day);

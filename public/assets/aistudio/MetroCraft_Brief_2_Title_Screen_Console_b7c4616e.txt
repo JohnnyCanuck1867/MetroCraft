@@ -1,0 +1,150 @@
+METROCRAFT - AI STUDIO BRIEF #2: TITLE SCREEN CONSOLE REDESIGN (WITH PUSH LEVER)
+Prepared by Claude (design / architecture side of the relay).
+Repo: github.com/JohnnyCanuck1867/MetroCraft (branch main), Beta 1.13.7 at time of writing.
+
+=====================================================================
+0. HOW TO USE THIS BRIEF (READ FIRST)
+=====================================================================
+- This is a UI brief for the TITLE SCREEN ONLY. It has phases T1 through T7. Do ONLY the phase the user names in their message; never start a later phase on your own.
+- Before anything else, read AGENTS.md, PROJECT_STATE.md and HANDOFF.md. Where this brief conflicts with AGENTS.md, AGENTS.md wins; tell the user about the conflict.
+- Follow AGENTS.md rule 1: PLAN FIRST. For the named phase, reply with the files you will read and modify and a plain-language description (not code) of the proposed look: token values and what each element will look like. Then STOP and wait for the user to say "Go". The user must be able to veto visual choices before any code is written.
+- One phase per session, one commit per phase. Each phase must leave the title screen fully working (New City, Load City, Training Manuals, launching a game).
+- NO gameplay, engine, save-format or city-generation changes. Restyle and re-layout only. Every value the title screen passes into a new game (city name, terrain seed, agency name, operating mode, urban evolution setting) must reach the game exactly as it does today. Compare before/after to prove it.
+- Follow AGENTS.md versioning rules; ask the user if unsure how to version a UI change. Update HANDOFF.md at the end of every phase (what changed, components touched, deviations, next phase).
+- Brief #3 (in-game screen restyle) shares the same style tokens. Whichever brief is implemented first defines the shared tokens (see T1); the other reuses them. Do not create a second set.
+
+=====================================================================
+1. GOAL AND MATERIAL RULES
+=====================================================================
+The title screen is a physical dispatch-console panel: a light brushed-metal frame, dark gunmetal plates held by screws, recessed green LCD data fields, soft rubber keys, hard-plastic pressed switches, a rotary dial and a push lever. Each MATERIAL tells the player what kind of control it is:
+  - SOFT RUBBER KEYS (muted teal): utility actions - New City, Load City, Training Manuals, the dice (Random) caps, the (i) info keys.
+  - HARD-PLASTIC SWITCHES: commitments - the two Operating Mode switches.
+  - LCD WELLS (dark background, green monospace text): typed values - city name, terrain seed, agency name.
+  - GUNMETAL PLATES with screws: the tab plate at the top and the control plate at the bottom (same material and screw style - they bookend the console).
+  - METALLIC GREY SCREW-ON PILL LABELS with black text: every label that lights up (the dial's ACTIVE / DORMANT, the lever's HOLD / READY / RUN).
+  - BRUSHED METAL: the dial knob.
+  - LIT = a lit pill, lit tab legend, or lit switch. A lit state must also look physically different (pressed in / glowing halo), never colour alone.
+
+STARTING VALUES (treat as starting points; PROPOSE final values in your plan and wait for approval; reuse existing tokens if brief #3 already defined them):
+  muted teal rubber key body ~#2F7C82, pressed ~#26666B, rim ~#1C4F54, legend near-white ~#E8F6F6 (muted teal, NOT grey)
+  gunmetal plate ~#2A313B to #161B22 gradient with a lighter top/left bevel and a faint brushed sheen
+  metallic grey pill / channel guard ~#A9B1BA to #8B949E
+  LCD well ~#0B1410 with text ~#7DFF9B (monospace font already used by the title screen)
+  warm creamy white (lit legend) ~#FFF1D0, desaturated, with a modest warm halo
+  icy frost blue (Charter lit) ~#BFE3FF, golden yellow (Sandbox lit) ~#FFC933
+  lever signal colours: red ~#FF3B30, bright yellow ~#FFD60A, green ~#2FD05B
+  monogram fill: cobalt navy ~#1F3FA8 as its OWN token (a bit brighter than the title navy; the big title text keeps its current navy)
+
+CONSTRAINTS:
+  - Phones first. Opaque surfaces; no backdrop-filter blur; textures only from CSS gradients, box-shadows and small inline SVG (screws, monogram). No image files, no new dependencies.
+  - Tap targets at least 44 px. Text contrast at least 4.5:1 (including dimmed/inactive legends on tappable controls). Respect safe-area insets.
+  - Must work at 320, 360 and 412 px widths, and at 360x640. The panel may scroll vertically on very short screens, but try to keep the lever fully reachable without scrolling by tightening spacing first, then shrinking the dial, and only then the lever (never below a 44 px wide handle).
+  - Respect prefers-reduced-motion everywhere (see each phase).
+  - Keep the existing title text ("MetroCraft: Transit Authority"), tagline and version tag.
+
+=====================================================================
+2. TARGET LAYOUT (top to bottom)
+=====================================================================
+  [Title block]            title, tagline, version tag
+  [Tab plate - gunmetal]   New City | Load City tabs (rubber keys) + slim Training Manuals key beneath
+  [Setup section - silver] 
+     row 1: CITY NAME field (wide)  +  TERRAIN SEED field (narrow, 5 digits)   - each a pill with a die cap
+     row 2: AGENCY NAME field (full width)
+     row 3: OPERATING MODE label + (i) key, then the two hard-plastic switches (Charter Mandate | Sandbox Playground)
+  [Control plate - gunmetal, full width, 4 screws]
+     left:  URBAN EVOLUTION engraved heading + (i) key, rotary dial, ACTIVE / DORMANT pills
+     right: the push lever (channel, handle, HOLD / READY / RUN pills)
+The old big red "GO FOR LAUNCH" button is REMOVED; the lever replaces it. The old glossy blue "Random" buttons are REMOVED; the die caps replace them. Make sure nothing else references either.
+
+=====================================================================
+3. PHASES
+=====================================================================
+
+T1  TOKENS AND SHARED TITLE COMPONENTS
+    Define the shared tokens (colours, bevels, shadows, key / switch / pill / LCD styles) in ONE place following the project's styling approach. Build the small reusable pieces: ScrewPill (metallic grey pill label with two tiny screws, black text, optional lit colour + intensity), Screw (CSS/SVG slotted screw, each rotated to a different angle), GunmetalPlate (with corner screws), RubberKey, LcdPill (LCD well + right-hand cap, see T3). If brief #3 already created equivalents, reuse them and say so. Nothing user-visible should change beyond a test element.
+
+T2  TAB PLATE AND KEYS
+    - A darker gunmetal plate with a metallic sheen sits behind the New City / Load City tabs and the Training Manuals key, with corner screws matching the control plate. It must clearly differ from the silver frame.
+    - Tabs are muted-teal soft rubber keys (matte, no gloss, subtle top-to-bottom shading, faint darker rim, soft shadow). SELECTED tab: pressed in (darker, inner shadow) with its legend glowing warm creamy white. INACTIVE tab: raised, legend dimmed (still at least 4.5:1 on the key body) - it reads as "backlit but off".
+    - Training Manuals: a slimmer rubber key of the same family beneath the tab pair, full width. It opens the manuals (momentary press, no selected state), so it must not look like a third tab.
+    - Do not redesign the content shown under each tab; restyle the Load City content with the same vocabulary and report anything that does not fit.
+
+T3  SETUP FIELDS (city name, seed, agency name)
+    Layout: row 1 = city name (takes the remaining width) + seed (just wide enough for 5 monospace digits plus the die cap). Row 2 = agency name, full width.
+    LcdPill: ONE smooth rounded pill whose left part is the recessed LCD well and whose right part is a raised muted-teal rubber die cap, separated by a hard vertical divider line (a thin groove). The pill reads as a single unit.
+    Die cap: at least 44 x 44 px hit area, a die icon (start with a single die; use a pair only if it stays crisp). aria-label "Randomize city name" / "Randomize terrain seed". Replaces the old Random buttons and calls the same randomize logic.
+    Seed field:
+      - 5 digits only: numeric input, digits only, maximum 5 characters.
+      - Display zero-padded to 5 digits (e.g. 00123); parse it to a number, so 00123 and 123 give the same terrain.
+      - The Random button produces an integer 0-99999. Do NOT change how the seed is used by terrain generation.
+      - Older saves whose seeds are longer than 5 digits must still load and play; only the INPUT is limited.
+    City name field:
+      - Cap at about 24 characters (confirm the number with the user in your plan).
+      - When the text overflows and the field is NOT focused, it scrolls like an LCD ticker: slow (about 30-40 px/s), pausing about 1.2 s at each end. While the user is editing, use normal native scrolling that follows the caret. With prefers-reduced-motion, show a trailing ellipsis instead of scrolling. Detect overflow with ResizeObserver or equivalent; no layout shift.
+    Agency name:
+      - Full width, same LCD style, same ticker behaviour.
+      - The DEFAULT changes from "[City] Transit Commission" to "[City] Transit". Keep the existing auto-fill behaviour (the agency name follows the city name until the user edits the agency name by hand). Do not touch existing saves.
+    Layout check: on a 360 px screen the city pill should still show about 15 characters before scrolling. Report the real numbers in your plan.
+
+T4  OPERATING MODE SWITCHES
+    - Label "OPERATING MODE" with an (i) key (small muted-teal rubber key, still a 44 px hit area).
+    - Two HARD-PLASTIC pressed switches, side by side: firmer cap, slightly glossy lens look, a visible base ledge when raised. They are INTERLOCKED like radio-preset buttons: pressing one pops the other up. Keep the existing default selection and the existing handlers.
+    - Charter Mandate: when selected it is lit ICY FROST BLUE. Sandbox Playground: when selected it is lit WARM GOLDEN YELLOW (yellow plastic). Legend text on a lit cap is dark for contrast. The UNSELECTED switch shows a dimmed version of its own colour (smoked translucent plastic) with a legible dim legend, at least 4.5:1. The selected switch sits lower (pressed) and the unselected sits higher.
+
+T5  CONTROL PLATE AND URBAN EVOLUTION DIAL
+    - One gunmetal plate spans the full panel width and holds BOTH the dial (left) and the lever (right). Four slotted corner screws at slightly different angles, a lighter bevel on the top and left edges, a soft shadow underneath so it looks bolted on and slightly raised.
+    - Engraved heading "URBAN EVOLUTION" on the plate, with its (i) key (muted teal rubber, 44 px hit area).
+    - Dial knob: light brushed metal with a knurled edge so it stands out on the dark plate. Behaviour unchanged: it is the existing two-state Dormant / Active setting.
+    - Two ScrewPill labels, DORMANT and ACTIVE, placed at the ends of the dial's travel arc. The selected state's pill is lit WARM CREAMY WHITE (pill face lights, soft warm halo, text stays black); the other pill stays plain metallic grey. Keep the cream clearly desaturated and its halo modest so it is never confused with the lever's yellow.
+    - The whole dial AND both pills are tap targets that set/toggle the state. Keep any existing drag/rotate behaviour.
+    - Check the dial pills do not crowd the lever's pills in the middle of the plate.
+
+T6  THE PUSH LEVER (replaces the Launch button)
+    GEOMETRY (starting ranges; propose exact numbers in your plan and test at 360 x 640):
+      - Vertical channel on the right side of the control plate. Handle about 48-56 px wide by 96-112 px long (2:1, long axis along the travel), travel about 110-130 px between HOLD (bottom) and RUN (top), so the channel is about 210-240 px tall and the plate about 250-290 px tall.
+      - The three label pills sit on the LEFT of the channel so a right thumb does not cover them. Notch positions: HOLD = bottom rest, READY = middle (about 50%), RUN = top.
+    LOOK:
+      - Channel: dark slate (NOT pure black), a step darker than the plate with a faint steel tint and a soft inner shadow, framed by a metallic grey guard rim (bevelled) matching the label pills.
+      - Handle: modelled loosely on a Toronto subway cab control handle - an elongated, slightly tapered cylinder on a short post, a TRUNCATED version, not a ball or knob. Matte charcoal body (not pure black) with a soft highlight along the top edge and a thin lighter edge so it stays visible against the channel. Its base slides in the channel. Do not copy any TTC logos, marks or colours.
+      - Monogram: a small "MC" on the grip face, pad-printed look, NO plate or border: heavy simple letterform about 26 x 20 px, filled COBALT NAVY (its own token) with a SILVER (same metallic grey as the pills/guard) stroke placed OUTSIDE the letter edges about 1.25-1.5 px (use an SVG outline / paint-order so the stroke does not eat into the fill), a faint highlight on the stroke's top edge and a tiny shadow beneath. No blurry glow. Not a separate tap target. The big title text at the top does NOT get this stroke.
+    LABEL PILLS (HOLD / READY / RUN): ScrewPills with black text. They light with a colour wash on the pill face plus a soft halo on the plate; the text stays black in every state. Colours follow lever position p (0 = bottom rest, 1 = top), using smooth easing:
+        HOLD  : solid red at p <= 0.05, fading to unlit by p = 0.30
+        pause : all unlit from 0.30 to 0.38
+        READY : rises from unlit at 0.38 to BRIGHT yellow at 0.50 (the READY latch), then falls to unlit by 0.62
+        pause : all unlit from 0.62 to 0.70
+        RUN   : rises from unlit at 0.70 to solid green at 1.0
+      Expected look: the fade reads as the pill washing toward its grey unlit face, not going black - that is intended. Update these colours from a single throttled pointer handler by writing CSS custom properties / styles directly; do NOT re-render React state on every pointer move.
+    BEHAVIOUR (state machine; three latch points: HOLD = 0, READY = 0.5, and RUN = top):
+      - SNAP RULE: when the handle is released, it snaps (quick spring-back, about 150-250 ms, tiny settle) to the HIGHEST latch at or below the release position, with a small tolerance (about 0.03) below READY counting as READY. So releasing between HOLD and READY returns to HOLD; releasing between READY and RUN returns to READY. Safety first.
+      - Dragging past the RUN threshold (about p >= 0.97) fires RUN: the handle locks at the top, the RUN pill is solid green, the lever ignores further input, and the launch sequence starts (see "Launch sequence" below).
+      - SIMPLE TAP on the handle (press and release with under about 8 px movement and under about 300 ms): a NUDGE only. The handle jumps about halfway to the next latch (HOLD to READY, or READY toward RUN), pauses about 100 ms, and springs back to its latched position. The label pills follow the position while it moves. A tap NEVER latches and NEVER launches. The player must actually push the lever, either by dragging it or by press-and-hold (next item).
+      - PRESS-AND-HOLD (no dragging; this is the single-pointer alternative to dragging): pressing and holding on the handle for about 350 ms or longer, without moving more than about 8 px, makes the lever drive itself upward as if pushed, at a steady pace (about 1.5 s for the full travel). When it reaches READY it pauses about 400 ms at the latch (haptic tick, READY pill lit) and then continues upward while the press is still held, reaching RUN if the player keeps holding. Releasing at any point applies the same SNAP RULE as a drag (so releasing during the READY pause latches READY, and releasing earlier or later falls back to the highest latch at or below). If the lever is already latched at READY, holding drives it from READY to RUN with no pause. Releases of 300 ms or less count as a TAP (nudge). Presses between 300 and 350 ms that are released before the hold threshold also count as a tap.
+      - TAP AND HOLD acts in lieu of a push (user-approved). Press the handle and keep the finger/button down without moving beyond about 8 px: after about 400 ms the handle starts rising on its own at a steady speed, as if pushed - about 2 s from HOLD to RUN, with a brief dwell of about 300 ms as it passes READY. It follows exactly the same rules as a drag: pills fade by position, haptic tick at READY, and reaching RUN fires the launch. RELEASING at any point applies the normal SNAP RULE (releasing before READY returns to HOLD; releasing at or past READY settles on READY). Thresholds: a press released in under about 300 ms is a TAP (nudge); a press held past about 400 ms with no movement is a HOLD; moving beyond the slop distance before 400 ms switches to normal manual dragging. The finger will no longer be over the handle as it rises - that is expected; pointer capture keeps the hold alive, and the lever stays active as long as contact continues anywhere (no need to follow the handle).
+      - No guiding arrow on the plate (decided).
+      - IDLE PEEK HINT (approved): the extra hint starts ONLY AFTER the lever has been tapped (nudged) at least once. If, after that, there is no interaction with the lever for about 20 seconds, the handle makes a small peek (rises about 10-15% and settles back); it may repeat after another 20 seconds of no interaction, at most 3 peeks in total. Any touch, drag, hold or key press on the lever resets the 20-second timer; once the player successfully pushes the lever to READY or RUN, the hint never runs again for that visit. A player who never touches the lever gets no peek. Pause the timer while the tab/page is hidden. Never run it under reduced motion.
+      - Haptics: a short tick at each latch and a firmer one at RUN where navigator.vibrate exists.
+    POINTER HANDLING: pointer events with setPointerCapture; touch-action: none on the handle and channel ONLY; no text selection; handle pointercancel by springing back per the snap rule. Must work with touch and mouse. Because press-and-hold is a gesture here, suppress the browser's long-press behaviours on the handle: preventDefault on contextmenu, -webkit-touch-callout: none, user-select: none, and no image-drag.
+    ACCESSIBILITY (required; dragging needs a non-drag alternative):
+      - The handle is a focusable element with role="slider", aria-valuemin 0, aria-valuemax 2, aria-valuenow 0/1/2 and aria-valuetext "Hold" / "Ready" / "Run", with a visible focus ring.
+      - Keyboard: ArrowUp / ArrowRight / Enter / Space step up one latch; ArrowDown / ArrowLeft step down; going up from READY fires RUN.
+      - Pointer alternative without dragging: PRESS-AND-HOLD on the handle (described above). The label pills are plain labels and are NOT tap targets.
+      - Reduced motion: no nudge, spring or peek animations; state changes instantly with a short (about 80 ms) cross-fade of the pill colours. Press-and-hold still works but the handle STEPS instead of gliding: to READY after about 350 ms of holding, then to RUN about 800 ms later if still held, with the same release rules.
+    LAUNCH SEQUENCE (contract for brief #4):
+      - The lever's RUN calls ONE existing start-game path with exactly the arguments the old Launch button used (same validation, e.g. empty-name handling). Do not reimplement or reorder game start.
+      - Build the sequence as: [A] lever reaches RUN -> [B] transition plays -> [C] when the screen is fully covered, call the existing start-game function -> [D] reveal the game. For this brief, [B] is a PLACEHOLDER: a plain fade to white (about 300 ms), then [C], then a fade from white (about 400 ms). Put [B] behind a small interface (a prop/hook such as `renderTransition` / `LaunchTransition`) so brief #4 can replace it with the tunnel animation without touching the lever. Block input during the sequence. Load City must NOT use this sequence.
+
+T7  POLISH AND CONTRAST FIXES
+    - Title text: a light embossed look (faint highlight below the lettering) so it reads better on silver; tagline and the version tag raised to at least 4.5:1 contrast.
+    - Engraved headings (URBAN EVOLUTION, OPERATING MODE, CITY NAME, TERRAIN SEED, AGENCY NAME): consistent stamped look, at least 4.5:1.
+    - Check all widths (320 / 360 / 412), the 360 x 640 case, safe areas, and that no element overflows horizontally.
+    - Quick button/key press feedback of 120 ms or less; nothing animates continuously except the optional approved idle peek.
+
+=====================================================================
+4. VERIFICATION (every phase)
+=====================================================================
+- Run `npm run lint` and `npm run build`.
+- Prove behaviour is unchanged: start a New City with a known name, seed, agency, mode and dial setting before and after, and confirm the new game's state fields match.
+- Ask the user to test on their phone and send screenshots of: the whole title screen, the tab plate, a focused field with a long city name, both Operating Mode states, the dial in each state, and the lever at HOLD, READY and RUN. Also test with the OS reduced-motion setting on, with a keyboard, and with a mouse.
+- You cannot see the real phone rendering; ask the user rather than assuming.
+
+END OF BRIEF #2

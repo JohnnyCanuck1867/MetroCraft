@@ -6,7 +6,6 @@ import {
   TrackSegment,
   TransitMode,
   TransitRoute,
-  VEHICLE_SPECS,
   isInfraOperational,
 } from '../types/game';
 import { idxOf, inBounds } from './cityGenerator';
@@ -35,22 +34,6 @@ export function isTrackCompatibleWithMode(
   return tr.mode === 'streetcar' || tr.mode === 'lrt';
 }
 
-export function isTrackCompatibleWithVehicle(
-  tr: Pick<TrackSegment, 'id' | 'mode' | 'tier' | 'x' | 'y'>,
-  mode: TransitMode,
-  vehSpecId?: string,
-  gameState?: Pick<GameState, 'roadTierArr'>
-): boolean {
-  if (!isTrackCompatibleWithMode(tr, mode)) return false;
-  const vSpec = vehSpecId ? VEHICLE_SPECS[vehSpecId] : undefined;
-  if (vSpec?.gradeSeparatedOnly) {
-    if (tr.id === 'track_sc_mixed') return false;
-    if (tr.tier === 0 && gameState && inBounds(tr.x, tr.y)) {
-      if (gameState.roadTierArr[idxOf(tr.x, tr.y)] > 0) return false;
-    }
-  }
-  return true;
-}
 
 export function isRailSystemCompatibleWithMode(
   railSystem: RailSystemType | undefined,

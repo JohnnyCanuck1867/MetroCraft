@@ -9,7 +9,9 @@ Single source of truth for editing rules, workflow guardrails, and multi-assista
 1. **Plan First, Never Edit Without Approval:** List only the exact files to read/modify and summarize planned edits in bullets; wait for explicit `"Go"` (or plan approval) before editing code.
 2. **Minimal File Access:** Never run whole-repo scans, broad cleanup sweeps, or read unrelated files.
 3. **Patch Only Changed Sections:** Use localized, surgical edits on changed sections only; keep responses concise and skip long recaps.
-4. **Maintain Documentation Boundaries & Version:** Keep the app version strictly at **`Beta 1.13.7`** (`1.13.7`) unless instructed otherwise, and keep project documentation updated according to the protocol below.
+4. **Maintain Documentation Boundaries & Version:** Keep the app version strictly at **`Beta 1.13.7`** (`1.13.7`, single source in `src/version.ts` plus synced metadata/docs) unless instructed otherwise, and keep project documentation updated according to the protocol below.
+5. **One Batch Per Session / Commit:** Execute only the single named batch or phase per session/commit; never mix bug fixes or new features into pure code moves (log observations in `HANDOFF.md` instead).
+6. **Pure-Move Verification Gate:** Pure-move refactor batches must be visually or numerically verified by the user before starting the next batch.
 
 ---
 
@@ -22,5 +24,5 @@ Every AI assistant working on this repository must follow this lifecycle:
 - **Updating `HANDOFF.md`:** Check the `From: [Platform]` line at the top of `HANDOFF.md` before writing:
   - If the header matches your current platform (including equivalent aliases like `AI Studio` / `Gemini`), **append** your new session notes to the existing entries so earlier edits from this streak are preserved.
   - If the header is from a different platform, **overwrite** the file completely, set line 1 to `From: [Your Platform]`, and write a fresh brief.
-  - Keep all entries concise, covering modified/split files, changed imports/exports/function names, current build status, and the immediate next step.
-- **File Size Flag (No Auto-Split):** Do not automatically split files during feature or bug-fix tasks. If a file you are already editing exceeds ~1,250 lines, note it in `HANDOFF.md` as a candidate for a future modular split.
+  - Keep all entries concise, covering modified/split files, disposition tags, changed imports/exports/function names, resulting line counts, current build status, observations, and the immediate next step.
+- **File Size Policy & Architectural Exception (No Auto-Split):** Target **≤ 800 lines** (`500–700` ideal) after any split, flag any file passing **~1,000 lines** in `HANDOFF.md`, and treat **1,250 lines** as a mandatory split trigger—**unless an explicit architectural exception** (e.g., static data tables or a tightly coupled single-pass kernel where splitting harms clarity) is documented in `HANDOFF.md` and approved by the user. Never auto-split inside an unrelated feature or bug-fix task.

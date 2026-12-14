@@ -22,25 +22,12 @@ export interface InfraConstructionLike {
   phaseIdx?: number;
 }
 
-export function isInfraDraft(item: InfraConstructionLike | null | undefined): boolean {
-  if (!item) return false;
-  return item.constructionState === 'draft' || Boolean(item.isBlueprint);
-}
 
 export function isInfraUnderConstruction(item: InfraConstructionLike | null | undefined): boolean {
   if (!item) return false;
   return item.constructionState === 'under_construction';
 }
 
-export function isInfraVisibleForDrafting(
-  item: InfraConstructionLike | null | undefined,
-  activeDraftProjectId: string | null
-): boolean {
-  if (!item) return false;
-  if (isInfraOperational(item) || isInfraUnderConstruction(item)) return true;
-  if (activeDraftProjectId && item.projectId === activeDraftProjectId) return true;
-  return false;
-}
 
 export interface ProjectPhaseSummary {
   phaseIdx: number;

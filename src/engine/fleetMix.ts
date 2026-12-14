@@ -131,18 +131,6 @@ export function getRouteAllocations(
   return Array.from(map.values());
 }
 
-export function getRouteAllocationQty(
-  gameState: Pick<GameState, 'depots'>,
-  route: Pick<TransitRoute, 'id' | 'serviceType' | 'fleetAllocations'>,
-  depotId: string,
-  specId: string,
-  period: FleetPeriod
-): number {
-  const allocs = getRouteAllocations(gameState, route);
-  const found = allocs.find((a) => a.depotId === depotId && a.specId === specId);
-  if (!found) return 0;
-  return found[period] || 0;
-}
 
 export function getRoutePeriodFleetCount(
   gameState: Pick<GameState, 'depots' | 'hour' | 'amPeakStartHour' | 'amPeakEndHour' | 'pmPeakStartHour' | 'pmPeakEndHour'>,
@@ -277,49 +265,6 @@ export function getAssignedVehiclesForRoute(
   return result;
 }
 
-export function getAssignedMixBreakdown(
-  gameState: Pick<GameState, 'depots' | 'routes' | 'hour' | 'amPeakStartHour' | 'amPeakEndHour' | 'pmPeakStartHour' | 'pmPeakEndHour'>,
-  routeId: string,
-  fallbackSpecId = 'lfs40',
-  period?: FleetPeriod
-): FleetMixGroup[] {
-  const assigned = getAssignedVehiclesForRoute(gameState, routeId, fallbackSpecId, period);
-  const bySpec = new Map<
-    string,
-    {
-      spec: VehicleSpec;
-      count: number;
-      depotCounts: Map<string, { depotId: string; depotName: string; count: number }>;
-    }
-  >();
-
-  for (const item of assigned) {
-    let grp = bySpec.get(item.spec.id);
-    if (!grp) {
-      grp = { spec: item.spec, count: 0, depotCounts: new Map() };
-      bySpec.set(item.spec.id, grp);
-    }
-    grp.count += 1;
-    const prevDep = grp.depotCounts.get(item.depot.id);
-    if (prevDep) {
-      prevDep.count += 1;
-    } else {
-      grp.depotCounts.set(item.depot.id, {
-        depotId: item.depot.id,
-        depotName: item.depot.name,
-        count: 1,
-      });
-    }
-  }
-
-  return Array.from(bySpec.values())
-    .sort((a, b) => b.count - a.count || a.spec.name.localeCompare(b.spec.name))
-    .map((g) => ({
-      spec: g.spec,
-      count: g.count,
-      depots: Array.from(g.depotCounts.values()),
-    }));
-}
 
 export function getEffectiveRouteFleetProfile(
   gameState: Pick<GameState, 'depots' | 'routes' | 'hour' | 'amPeakStartHour' | 'amPeakEndHour' | 'pmPeakStartHour' | 'pmPeakEndHour'>,

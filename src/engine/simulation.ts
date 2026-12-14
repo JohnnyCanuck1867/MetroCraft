@@ -99,10 +99,6 @@ export function getTimePeriodInfo(
   return { key: 'eve', label: 'EVENING SERVICE', demandMult: +(0.65 * dayFactor).toFixed(3) };
 }
 
-export function isRouteActiveInWindow(route: TransitRoute, isNightWindow: boolean): boolean {
-  const isNightRoute = route.serviceType === 'Night';
-  return isNightWindow ? isNightRoute : !isNightRoute;
-}
 
 export function recordLedgerEntry(
   gameState: GameState,

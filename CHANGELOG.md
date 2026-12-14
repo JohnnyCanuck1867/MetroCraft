@@ -1,6 +1,15 @@
 # CHANGELOG.md — MetroCraft: Transit Authority
 
-Archive of completed builds and refactors prior to the 5 most recent entries kept in `PROJECT_STATE.md`.
+Archive of completed builds and refactors prior to the 5 most recent entries kept in `PROJECT_STATE.md`, plus archived multi-session handoff logs.
+
+---
+
+## Archived Session Handoffs (`Beta 1.13.6`)
+
+- **`#28` Session Update (`Beta 1.13.6`):** Wired `defaultRouteColors.regionalRail` into `renderSystemMap.ts` & `SystemMapPanel.tsx`; added numeric route sorting in `format.ts` & `RouteListSection.tsx`; added `fixedDecimals` 2-decimal fare/pass entry in `NumericInput.tsx`, `FaresTab.tsx`, `OperationsTab.tsx`; synced `metadata.json`; cleared obsolete screenshots in `public/assets/aistudio/`; completed P3 consolidations (`hexToRgba`, `isInfraOperational`, `getRetailThreshold`, `WEEKEND_HEADWAY_MULTIPLIERS`, `constructionOverlay.ts`, deleted `src/engine/corridorRouting.ts`); split `types/game.ts` → `types/specs.ts`, `GovernanceModal.tsx` → `components/governance/*`, and `RoutesPanel.tsx` → `components/panels/routes/*`.
+- **Render Split Wave — `R1` (`Beta 1.13.6`):** Verbatim extraction from `src/engine/render/renderWorldBase.ts` (`~1,386 → ~622` lines) into `src/engine/render/renderRoadLabels.ts` and `src/engine/render/renderWorldComplexes.ts`.
+- **Render Split Wave — `R2` (`Beta 1.13.6`):** Verbatim extraction from `src/engine/render/renderRoutesAndFleet.ts` (`~1,393 → ~505` lines) into `src/engine/render/routeRenderGeometry.ts` and `src/engine/render/renderBuildPreviews.ts`.
+- **Batches 1–3 (`R3 Split`, `Concession Hwys + 4-Tile Rule`, `Neighbourhood Redevelopments`, `Beta 1.13.6`):** Extracted `renderRegionalRail.ts`, `renderLotsAndTerminals.ts`, and `renderStationsAndDepots.ts` from `renderTransitInfra.ts`; added Concession Highways (`7`/`8`), 4-tile road rule, and `redevelopment.ts` + `RedevelopmentModal.tsx`.
 
 ---
 

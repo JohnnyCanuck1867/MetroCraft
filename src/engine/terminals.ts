@@ -318,11 +318,6 @@ export function getTerminalBayTiles(term: Pick<BusTerminal, 'tiles' | 'stationTi
   });
 }
 
-export function getTerminalMaxBusSlots(
-  term: Pick<BusTerminal, 'mode' | 'tiles' | 'stationTiles' | 'kissAndRideTiles'>
-): number {
-  return getTerminalBayTiles(term).length * getSlotsPerBayTile(term.mode);
-}
 
 export function getBusTerminalAtTile(
   gameState: GameState,

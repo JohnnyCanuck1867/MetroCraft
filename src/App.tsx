@@ -30,6 +30,8 @@ import { clearRemainingMixedTracksDuringNotice } from './engine/redevelopment';
 import { ensureRouteSchedule } from './engine/schedule';
 import { renderMapCanvas } from './engine/renderer';
 import { TitleScreen } from './components/TitleScreen';
+import { LaunchTunnel } from './components/transitions/LaunchTunnel';
+import { TunnelPreviewOverlay } from './components/transitions/TunnelPreviewOverlay';
 import { TopHeader } from './components/TopHeader';
 import { UtilityDrawer } from './components/UtilityDrawer';
 import { BottomNav } from './components/BottomNav';
@@ -57,6 +59,16 @@ import { useTutorialController } from './hooks/useTutorialController';
 export default function App() {
   const [gameState, setGameState] = useState<GameState | null>(null);
   const gameStateRef = useRef<GameState | null>(null);
+  const [tunnelPreviewMode, setTunnelPreviewMode] = useState<'none' | 'sequence' | 'scrub'>(() => {
+    if (typeof window === 'undefined') return 'none';
+    const q = new URLSearchParams(window.location.search).get('previewTunnel');
+    if (q === 'scrub') return 'scrub';
+    if (q === '1') return 'sequence';
+    return 'none';
+  });
+  const [previewCovered, setPreviewCovered] = useState(false);
+  const [previewReady, setPreviewReady] = useState(false);
+  const previewHoldTimerRef = useRef<number | null>(null);
 
   // HUD / UI state
   const [hudPulse, setHudPulse] = useState(0);
@@ -87,6 +99,15 @@ export default function App() {
   const [stationPopover, setStationPopover] = useState<StationOverlayData | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [topHeaderBottom, setTopHeaderBottom] = useState<number>(76);
+  const [launchTunnelActive, setLaunchTunnelActive] = useState<boolean>(false);
+  const [launchGameReady, setLaunchGameReady] = useState<boolean>(false);
+  const pendingNewCityOptsRef = useRef<{
+    cityName: string;
+    agencyName: string;
+    mode: GameMode;
+    seed: number;
+    enableRedevelopments: boolean;
+  } | null>(null);
   const toastTimeoutRef = useRef<number | null>(null);
   const lastAnnouncedRedevIdRef = useRef<string | null>(null);
 
@@ -203,6 +224,54 @@ export default function App() {
       initCitySession(state);
     },
     [initCitySession, setTutorialSession]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (previewHoldTimerRef.current !== null) window.clearTimeout(previewHoldTimerRef.current);
+    };
+  }, []);
+
+  // Signal Phase D reveal only after React & canvas paint the first frame of the newly started city
+  useEffect(() => {
+    if (!launchTunnelActive || !gameState || launchGameReady) return;
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        setLaunchGameReady(true);
+      });
+    });
+    return () => {
+      if (raf1) cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+    };
+  }, [launchTunnelActive, gameState, launchGameReady]);
+
+  const startIsolatedTunnelPreview = useCallback(() => {
+    if (previewHoldTimerRef.current !== null) {
+      window.clearTimeout(previewHoldTimerRef.current);
+      previewHoldTimerRef.current = null;
+    }
+    setPreviewCovered(false);
+    setPreviewReady(false);
+    setTunnelPreviewMode('sequence');
+  }, []);
+
+  const handleLaunchNewCityWithTransition = useCallback(
+    (opts: {
+      cityName: string;
+      agencyName: string;
+      mode: GameMode;
+      seed: number;
+      enableRedevelopments: boolean;
+    }) => {
+      if (launchTunnelActive || tunnelPreviewMode !== 'none') return;
+      pendingNewCityOptsRef.current = opts;
+      setLaunchGameReady(false);
+      setLaunchTunnelActive(true);
+    },
+    [launchTunnelActive, tunnelPreviewMode]
   );
 
   const handleLoadCityState = useCallback(
@@ -451,21 +520,23 @@ export default function App() {
     syncHud,
   });
 
-  // Title Screen
-  if (!gameState) {
-    return (
-      <TitleScreen
-        onStartNewCity={handleStartNewCity}
-        onLoadCityState={handleLoadCityState}
-        onStartTutorial={handleStartTutorial}
-      />
-    );
-  }
-
-  const hasBottomBanner = Boolean(activeTool);
-
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-slate-950 select-none">
+    <>
+      {!gameState ? (
+        <>
+          <TitleScreen
+            onStartNewCity={handleLaunchNewCityWithTransition}
+            onLoadCityState={handleLoadCityState}
+            onStartTutorial={handleStartTutorial}
+            onTriggerTunnelPreview={startIsolatedTunnelPreview}
+            isLaunching={launchTunnelActive || (tunnelPreviewMode === 'sequence' && !previewCovered)}
+          />
+          {tunnelPreviewMode === 'scrub' && (
+            <TunnelPreviewOverlay onClose={() => setTunnelPreviewMode('none')} />
+          )}
+        </>
+      ) : (
+        <div className="relative w-screen h-screen overflow-hidden bg-slate-950 select-none">
       {/* Main Interactive City Grid Canvas */}
       <canvas
         ref={canvasRef}
@@ -837,6 +908,53 @@ export default function App() {
           onToast={showToast}
         />
       )}
-    </div>
+        </div>
+      )}
+
+      {launchTunnelActive ? (
+        <LaunchTunnel
+          key="mc-launch-tunnel"
+          active
+          isGameReady={launchGameReady}
+          onCovered={() => {
+            const opts = pendingNewCityOptsRef.current;
+            pendingNewCityOptsRef.current = null;
+            if (opts) {
+              handleStartNewCity(opts);
+            }
+          }}
+          onDone={() => {
+            pendingNewCityOptsRef.current = null;
+            setLaunchTunnelActive(false);
+            setLaunchGameReady(false);
+          }}
+        />
+      ) : (
+        tunnelPreviewMode === 'sequence' &&
+        !gameState && (
+          <LaunchTunnel
+            key="mc-preview-tunnel"
+            active
+            isGameReady={previewReady}
+            onCovered={() => {
+              setPreviewCovered(true);
+              previewHoldTimerRef.current = window.setTimeout(() => {
+                previewHoldTimerRef.current = null;
+                setPreviewReady(true);
+              }, 140);
+            }}
+            onDone={() => {
+              if (previewHoldTimerRef.current !== null) {
+                window.clearTimeout(previewHoldTimerRef.current);
+                previewHoldTimerRef.current = null;
+              }
+              setTunnelPreviewMode('none');
+              setPreviewCovered(false);
+              setPreviewReady(false);
+            }}
+          />
+        )
+      )}
+    </>
   );
 }

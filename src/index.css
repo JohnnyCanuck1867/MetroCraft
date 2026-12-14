@@ -3,6 +3,56 @@
 @layer base {
   :root {
     color-scheme: dark;
+
+    /* Shared MetroCraft Console Material Tokens (Brief #2 T1 & Brief #3) */
+    --mc-title-navy: #112a57;
+    --mc-monogram-navy: #1f3fa8;
+
+    --mc-gunmetal-top: #2c333d;
+    --mc-gunmetal-mid: #1e242c;
+    --mc-gunmetal-bottom: #161b22;
+    --mc-gunmetal-bevel: rgba(255, 255, 255, 0.16);
+    --mc-gunmetal-text: #b0bac5;
+
+    --mc-metal-pill-top: #969fae;
+    --mc-metal-pill-bottom: #737d8c;
+    --mc-metal-pill-text: #09090b;
+
+    --mc-teal-key-top: #286b70;
+    --mc-teal-key-bottom: #1f565b;
+    --mc-teal-key-pressed: #1a4a4f;
+    --mc-teal-key-rim: #12373b;
+    --mc-teal-legend-dim: #cfe8e8;
+
+    --mc-cream-white: #fff1d0;
+    --mc-cream-pill-top: #f6ead0;
+    --mc-cream-pill-bottom: #e8d7b0;
+    --mc-cream-halo: rgba(255, 241, 208, 0.42);
+
+    --mc-lcd-bg: #0b1410;
+    --mc-lcd-bg-focus: #0f2119;
+    --mc-lcd-text: #7dff9b;
+    --mc-lcd-placeholder: rgba(125, 255, 155, 0.42);
+    --mc-lcd-focus-glow: rgba(125, 255, 155, 0.3);
+
+    --mc-frost-lit-top: #bfe3ff;
+    --mc-frost-lit-bottom: #89c9f8;
+    --mc-frost-lit-text: #091b2e;
+    --mc-frost-dim-top: #183042;
+    --mc-frost-dim-bottom: #112331;
+    --mc-frost-dim-text: #9bc9ec;
+
+    --mc-sandbox-lit-top: #ffc933;
+    --mc-sandbox-lit-bottom: #e6a817;
+    --mc-sandbox-lit-text: #1c1202;
+    --mc-sandbox-dim-top: #30240b;
+    --mc-sandbox-dim-bottom: #211807;
+    --mc-sandbox-dim-text: #dfbe6a;
+
+    --mc-amber-warn: #ea580c;
+    --mc-lever-hold: #ff4d42;
+    --mc-lever-ready: #ffd60a;
+    --mc-lever-run: #2fd05b;
   }
 
   html,
@@ -49,3 +99,4 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(148, 163, 184, 0.75);
 }
+

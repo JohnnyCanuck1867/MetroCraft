@@ -14,6 +14,7 @@ import { recomputeAccessibilityAndDemand } from '../engine/simulation';
 import { ensureRouteSchedule } from '../engine/schedule';
 import { buildRouteStopsList } from '../engine/stopPlacement';
 import { mergeAgencySettings } from './format';
+import { APP_VERSION } from '../version';
 
 const SAVE_KEY_1_13 = 'metrocraft_saves_v1_13';
 const SAVE_KEY_1_12 = 'metrocraft_saves_v1_12';
@@ -183,7 +184,7 @@ export function normalizeLoadedState(raw: Partial<GameState>): GameState {
     raw.accArr.length === TOTAL_TILES;
 
   const normalized: GameState = {
-    version: '1.13.7',
+    version: APP_VERSION,
     gridW: raw.gridW || GRID_W,
     gridH: raw.gridH || GRID_H,
     cityName: raw.cityName || 'Port Elgin',
