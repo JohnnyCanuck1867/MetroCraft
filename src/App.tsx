@@ -53,6 +53,7 @@ import { RedevelopmentModal } from './components/RedevelopmentModal';
 import { GovernanceModal, GovernanceTab } from './components/GovernanceModal';
 import { useCanvasInteraction } from './hooks/useCanvasInteraction';
 import { useFacilityAndProjectHandlers } from './hooks/useFacilityAndProjectHandlers';
+import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useMapTileActions } from './hooks/useMapTileActions';
 import { useRouteBuilder } from './hooks/useRouteBuilder';
 import { useTutorialController } from './hooks/useTutorialController';
@@ -133,6 +134,12 @@ export default function App() {
     setHudPulse((n) => (n + 1) % 1000000);
   }, []);
 
+  const rotateActiveToolRef = useRef<(ccw: boolean) => boolean>(() => false);
+  const confirmActivePlacementRef = useRef<() => boolean>(() => false);
+  const blockingModalOpen = Boolean(
+    launchTunnelActive || governanceTab || showLedgerModal || showRedevelopmentModal
+  );
+
   const {
     canvasRef,
     camRef,
@@ -153,6 +160,8 @@ export default function App() {
     handleCanvasPointerMove,
     handleCanvasPointerUp,
     handleWheelZoom,
+    handleCanvasDoubleClick,
+    handleCanvasContextMenu,
   } = useCanvasInteraction({
     gameState,
     gameStateRef,
@@ -163,6 +172,11 @@ export default function App() {
     showAllStops,
     rampDirIdx,
     setActiveTool,
+    modalOpen: blockingModalOpen,
+    onRotateActiveTool: (ccw) => rotateActiveToolRef.current(ccw),
+    onConfirmActivePlacement: () => {
+      confirmActivePlacementRef.current();
+    },
   });
 
   // Launch or load city
@@ -524,6 +538,51 @@ export default function App() {
     syncHud,
   });
 
+  const { rotateActiveTool, confirmActivePlacement } = useKeyboardShortcuts({
+    gameState,
+    gameStateRef,
+    activeToolRef,
+    simSpeed,
+    setSimSpeed,
+    activeElevationView,
+    setActiveElevationView,
+    activeDrawer,
+    onSelectDrawer: handleSelectDrawer,
+    onCloseDrawer: handleCloseDrawer,
+    governanceTab,
+    setGovernanceTab,
+    showLedgerModal,
+    setShowLedgerModal,
+    showRedevelopmentModal,
+    setShowRedevelopmentModal,
+    hasOpenPopover: Boolean(stopPopover || terminalPopover || stationPopover || trackPopover),
+    onCloseAllPopovers: () => {
+      setStopPopover(null);
+      setTerminalPopover(null);
+      setStationPopover(null);
+      setTrackPopover(null);
+    },
+    setActiveTool,
+    setRampDirIdx,
+    onRotateDepotGhost: handleRotateDepotGhost,
+    onConfirmDepotGhost: handleConfirmDepotGhost,
+    onConfirmPortalGhost: handleConfirmPortalGhost,
+    onConfirmBusTerminal: handleConfirmBusTerminal,
+    onConfirmStationBox: handleConfirmStationBox,
+    onConfirmSuggestRowStops: handleConfirmSuggestRowStops,
+    onConfirmCorridorTrack: handleConfirmCorridorTrack,
+    onConfirmTrackWidening: handleConfirmTrackWidening,
+    onConfirmClosingLeg: handleConfirmClosingLeg,
+    onUndoRouteWaypoint: handleUndoRouteWaypoint,
+    onUndoCorridorWaypoint: handleUndoCorridorWaypoint,
+    onUndoTrackTile: handleUndoTrackTile,
+    onUndoBusTerminalTile: handleUndoBusTerminalTile,
+    showToast,
+    launchTunnelActive,
+  });
+  rotateActiveToolRef.current = rotateActiveTool;
+  confirmActivePlacementRef.current = confirmActivePlacement;
+
   return (
     <>
       {!gameState ? (
@@ -553,6 +612,8 @@ export default function App() {
           setHoveredTerminal(null);
         }}
         onWheel={handleWheelZoom}
+        onDoubleClick={handleCanvasDoubleClick}
+        onContextMenu={handleCanvasContextMenu}
         className="block w-full h-full touch-none cursor-crosshair"
       />
 

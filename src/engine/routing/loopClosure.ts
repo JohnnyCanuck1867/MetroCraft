@@ -804,7 +804,7 @@ export function mirrorReturnRouteLoop(
       if (!turned) {
         currHeading = endHeading;
       }
-    } else if (mode === 'bus' && (endRoadTier === 1 || endRoadTier === 2 || endRoadTier === 7)) {
+    } else if (mode === 'bus' && (endRoadTier === 1 || endRoadTier === 2)) {
       const dirs: [number, number][] = [
         [1, 0],
         [-1, 0],

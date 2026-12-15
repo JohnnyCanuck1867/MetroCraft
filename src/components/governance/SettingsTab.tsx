@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { RotateCcw } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Keyboard, RotateCcw } from 'lucide-react';
 import {
   AgencySettings,
   DEFAULT_ROUTE_COLORS,
@@ -7,6 +7,14 @@ import {
   GameState,
 } from '../../types/game';
 import { MODALITY_COLOR_FIELDS } from './governanceShared';
+import {
+  formatBindingLabel,
+  KEYBINDING_META,
+  KeybindingAction,
+  keyboardEventToBinding,
+  useHasDesktopOrKeyboardControls,
+  useKeybindings,
+} from '../../utils/keybindings';
 
 interface SettingsTabProps {
   gameState: GameState;
@@ -30,6 +38,35 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   onToast,
 }) => {
   const [nameDraft, setNameDraft] = useState(gameState.agencyName);
+  const showDesktopControls = useHasDesktopOrKeyboardControls();
+  const { bindings, updateBinding, resetAllBindings } = useKeybindings();
+  const [capturingAction, setCapturingAction] = useState<KeybindingAction | null>(null);
+
+  useEffect(() => {
+    if (!capturingAction) {
+      delete document.body.dataset.rebindCapture;
+      return;
+    }
+    document.body.dataset.rebindCapture = '1';
+    const handleCapture = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.code === 'Escape') {
+        setCapturingAction(null);
+        return;
+      }
+      const combo = keyboardEventToBinding(e);
+      if (!combo) return;
+      updateBinding(capturingAction, combo);
+      setCapturingAction(null);
+    };
+    window.addEventListener('keydown', handleCapture, { capture: true });
+    return () => {
+      delete document.body.dataset.rebindCapture;
+      window.removeEventListener('keydown', handleCapture, { capture: true });
+    };
+  }, [capturingAction, updateBinding]);
+
   const settings = gameState.settings;
   const units = settings?.units || 'metric';
   const regColor =
@@ -228,6 +265,89 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           </span>
         </div>
       </div>
+
+      {/* Keyboard & Mouse Controls (shown on Desktop / Trackpad / Bluetooth-Keyboard devices) */}
+      {showDesktopControls && (
+        <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <Keyboard className="w-3.5 h-3.5 text-sky-400" />
+              <span>Keyboard &amp; Mouse Controls</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setCapturingAction(null);
+                resetAllBindings();
+                onToast('Reset keyboard controls to defaults.');
+              }}
+              className="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-300 flex items-center gap-1"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Reset Defaults</span>
+            </button>
+          </div>
+
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            Click any key badge below to rebind (press Esc to cancel). Hold{' '}
+            <span className="text-slate-200 font-semibold">Shift + Move</span> for fast pan and{' '}
+            <span className="text-slate-200 font-semibold">Ctrl + Arrows</span> to nudge an active
+            station box, depot, or portal ghost.
+          </p>
+
+          {(['Navigation', 'Simulation', 'Panels & Save', 'Building'] as const).map((cat) => (
+            <div key={cat} className="space-y-1.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-sky-400/90 pt-1 border-t border-slate-800/80">
+                {cat}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {KEYBINDING_META.filter((m) => m.category === cat).map((meta) => {
+                  const isCapturing = capturingAction === meta.action;
+                  return (
+                    <div
+                      key={meta.action}
+                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-900/90 border border-slate-800"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-semibold text-slate-200 truncate">
+                          {meta.label}
+                        </div>
+                        {meta.builtInNote && (
+                          <div className="text-[10px] text-slate-500 truncate">
+                            {meta.builtInNote}
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCapturingAction((cur) => (cur === meta.action ? null : meta.action))
+                        }
+                        className={`shrink-0 min-w-[74px] px-2 py-1 rounded border text-[10px] font-mono font-bold transition ${
+                          isCapturing
+                            ? 'bg-amber-500/20 border-amber-400 text-amber-200 animate-pulse'
+                            : 'bg-slate-950 border-slate-700 hover:border-sky-500 text-sky-300'
+                        }`}
+                      >
+                        {isCapturing ? 'Press key…' : formatBindingLabel(bindings[meta.action])}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+
+          <div className="text-[10px] text-slate-400 pt-2 border-t border-slate-800/80 leading-relaxed">
+            <span className="font-bold text-slate-300">Mouse Extras:</span> Drag canvas to pan ·
+            Scroll wheel to zoom · Right-click rotates CW (Shift + Right-click CCW) · Double-click
+            confirms active placement. Tablets with a Bluetooth keyboard use touch for map taps plus{' '}
+            <span className="text-slate-200 font-semibold">R</span> /{' '}
+            <span className="text-slate-200 font-semibold">Enter</span> /{' '}
+            <span className="text-slate-200 font-semibold">Ctrl+Arrows</span>.
+          </div>
+        </div>
+      )}
     </>
   );
 };

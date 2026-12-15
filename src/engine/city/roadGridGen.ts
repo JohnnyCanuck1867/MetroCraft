@@ -547,8 +547,8 @@ export function finalizeSurfaceRoadConnectivity(
     return developed;
   };
 
-  // Convert outer non-urban stretches of 2-tile arterial corridors into Major Concession (Tier 8, 80 km/h)
-  // and taper outermost stretches into 1-tile Concession Highways (Tier 7, 70 km/h).
+  // Convert outer non-urban stretches of 2-tile arterial corridors into 2-tile County Highway (Tier 8, 80 km/h)
+  // and outermost rural stretches into 2-tile County Road (Tier 7, 70 km/h, 1+1 lanes with gravel shoulders).
   const applyConcessionHighwayConversionPass = () => {
     const hArterialYs = [22, 48, 74, 96, dtY, dtY + 19];
     const vArterialXs = [28, 62, 94, dtX, 156, 196, 228];
@@ -590,20 +590,17 @@ export function finalizeSurfaceRoadConnectivity(
             roadTierArr[idxOf(x1, y1)] = 8;
           }
 
-          // Identify far-outer rural sub-runs eligible for smooth 1-tile Tier 7 taper
+          // Identify far-outer rural sub-runs eligible for 2-tile Tier 7 County Road (1+1 lanes)
           const tier7Eligible = new Uint8Array(end - p + 1);
           for (let q = p + 2; q <= end - 2; q++) {
             const x0 = isHoriz ? q : bandCoord;
             const y0 = isHoriz ? bandCoord : q;
             const x1 = isHoriz ? q : bandCoord + 1;
             const y1 = isHoriz ? bandCoord + 1 : q;
-            const i0 = idxOf(x0, y0);
-            const i1 = idxOf(x1, y1);
-            if (zoneArr[i0] === 0 || zoneArr[i1] === 0) continue; // Keep 2-tile bridges consistent
             if (Math.hypot(x0 - dtX, y0 - dtY) < 52) continue;
             if (countRuralSurroundings(x0, y0) > 12) continue;
 
-            // Never drop twin lane at a Collector/Arterial cross intersection
+            // Keep 2+2 County Highway through major cross intersections
             const hasMajorCross = isHoriz
               ? (y0 > 0 && roadTierArr[idxOf(x0, y0 - 1)] >= 2) ||
                 (y1 + 1 < GRID_H && roadTierArr[idxOf(x1, y1 + 1)] >= 2)
@@ -632,9 +629,8 @@ export function finalizeSurfaceRoadConnectivity(
                 const i1 = idxOf(x1, y1);
                 roadTierArr[i0] = 7;
                 roadAxisArr[i0] = isHoriz ? 'H' : 'V';
-                roadTierArr[i1] = 0;
-                roadAxisArr[i1] = '';
-                roadGradeArr[i1] = 0;
+                roadTierArr[i1] = 7;
+                roadAxisArr[i1] = isHoriz ? 'H' : 'V';
               }
             }
             sq = sEnd + 1;

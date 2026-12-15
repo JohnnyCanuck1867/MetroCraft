@@ -31,7 +31,7 @@ export const MapKeyGrid: React.FC<{ settings?: AgencySettings }> = ({ settings }
     { label: 'Civic', color: ZONE_PALETTE.civic, opacity: 0.85 },
     { label: 'Water', color: ZONE_PALETTE.water, opacity: 1 },
     { label: 'Hospital', color: '#2563EB', isHospital: true },
-    { label: 'Canadian Hwy', color: '#0f172a', isHighway: true },
+    { label: 'Major Highway', color: '#0f172a', isHighway: true },
     { label: 'Regional Rail', color: regColor, isRail: true },
     { label: 'Bus Terminal', color: '#22c55e', isBusTerminal: true },
     { label: 'Kiss & Ride', color: '#0d9488', isKissRide: true },

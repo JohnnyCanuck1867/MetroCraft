@@ -83,6 +83,12 @@ export const CHERRY_LIT_BG =
 export const CHERRY_DIM_BG =
   'linear-gradient(180deg, var(--mc-cherry-dim-top) 0%, var(--mc-cherry-dim-bottom) 100%)';
 
+export const EMERALD_LIT_BG =
+  'linear-gradient(180deg, var(--mc-emerald-lit-top) 0%, var(--mc-emerald-lit-bottom) 100%)';
+
+export const EMERALD_DIM_BG =
+  'linear-gradient(180deg, var(--mc-emerald-dim-top) 0%, var(--mc-emerald-dim-bottom) 100%)';
+
 export const SANDBOX_LIT_BG =
   'linear-gradient(180deg, var(--mc-sandbox-lit-top) 0%, var(--mc-sandbox-lit-bottom) 100%)';
 

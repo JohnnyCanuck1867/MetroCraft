@@ -104,12 +104,12 @@ export const VisualGuideContent: React.FC = () => {
         </section>
       )}
 
-      {/* 2. Canadian Highways, Overpasses & 2x2 Ramps */}
+      {/* 2. Major Highways, Overpasses & 2x2 Ramps */}
       {show('highways') && (
         <section className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h4 className="font-extrabold text-emerald-400 text-sm">
-              02. Canadian Highways, Overpasses & 2×2 Interchange Ramps
+              02. Major Highways, Overpasses & 2×2 Interchange Ramps
             </h4>
             <span className="text-[11px] font-mono text-slate-400 tabular-nums">
               100 km/h · RHT one-way
@@ -121,7 +121,7 @@ export const VisualGuideContent: React.FC = () => {
               viewBox="0 0 190 124"
               className="w-full h-auto rounded-lg bg-slate-900 border border-slate-800"
               role="img"
-              aria-label="Diagram of 3-tile Canadian highway with median, overpass and 2x2 ramp"
+              aria-label="Diagram of 3-tile Major Highway with median, overpass and 2x2 ramp"
             >
               {/* 3-tile Horizontal Highway */}
               <rect x="0" y="34" width="190" height="54" fill="#0f172a" />
@@ -148,7 +148,7 @@ export const VisualGuideContent: React.FC = () => {
 
             <div className="space-y-2">
               <p>
-                3-tile Canadian Highways enforce strict <strong className="text-white">right-hand one-way carriageways</strong> separated by an impassable center median. Buses cannot turn 180° across the median.
+                3-tile Major Highways enforce strict <strong className="text-white">right-hand one-way carriageways</strong> separated by an impassable center median. Buses cannot turn 180° across the median.
               </p>
               <p>
                 Buses may only enter or exit highways through <strong className="text-emerald-300">2×2 Interchange Ramp Blocks</strong>. Surface streets crossing highways use grade-separated overpass decks with no highway access.

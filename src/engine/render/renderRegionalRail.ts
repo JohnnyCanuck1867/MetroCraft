@@ -6,6 +6,7 @@ import {
   CameraState,
   RenderBounds,
   RenderOptions,
+  drawHighwayTileMarkings,
   isSurfaceIntersectionBox,
 } from './renderUtils';
 
@@ -113,45 +114,7 @@ export function renderRegionalRail(
 
       // Preserve highway/arterial yellow median and lane markings across the overpass deck
       if (ro.rTier === 5) {
-        const isCenterH =
-          ro.axis === 'H' &&
-          ro.y > 0 &&
-          ro.y + 1 < GRID_H &&
-          gameState.roadTierArr[idxOf(ro.x, ro.y - 1)] === 5 &&
-          gameState.roadTierArr[idxOf(ro.x, ro.y + 1)] === 5;
-        const isCenterV =
-          ro.axis === 'V' &&
-          ro.x > 0 &&
-          ro.x + 1 < GRID_W &&
-          gameState.roadTierArr[idxOf(ro.x - 1, ro.y)] === 5 &&
-          gameState.roadTierArr[idxOf(ro.x + 1, ro.y)] === 5;
-        if (isCenterH || isCenterV) {
-          ctx.strokeStyle = '#f59e0b';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          if (isCenterH) {
-            ctx.moveTo(px, py + TILE_SIZE / 2);
-            ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE / 2);
-          } else {
-            ctx.moveTo(px + TILE_SIZE / 2, py);
-            ctx.lineTo(px + TILE_SIZE / 2, py + TILE_SIZE);
-          }
-          ctx.stroke();
-        } else if (cam.zoom >= 0.72) {
-          ctx.strokeStyle = 'rgba(255,255,255,0.52)';
-          ctx.lineWidth = 1;
-          ctx.setLineDash([4, 5]);
-          ctx.beginPath();
-          if (ro.axis === 'H') {
-            ctx.moveTo(px, py + TILE_SIZE / 2);
-            ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE / 2);
-          } else if (ro.axis === 'V') {
-            ctx.moveTo(px + TILE_SIZE / 2, py);
-            ctx.lineTo(px + TILE_SIZE / 2, py + TILE_SIZE);
-          }
-          ctx.stroke();
-          ctx.setLineDash([]);
-        }
+        drawHighwayTileMarkings(ctx, gameState, ro.x, ro.y, px, py, ro.axis, cam.zoom);
       } else if (isDividedTwoTileRoadTier(ro.rTier) && !inIntersection) {
         const southArt =
           ro.y + 1 < GRID_H &&
@@ -173,7 +136,12 @@ export function renderRegionalRail(
         const hasDedicatedRow = scRowSet.has(`${ro.x},${ro.y}`);
 
         if (hasDedicatedRow) {
-          const rowW = ro.rTier === 4 || ro.rTier === 8 ? TILE_SIZE * 0.32 : TILE_SIZE * 0.5;
+          const rowW =
+            ro.rTier === 4
+              ? TILE_SIZE * 0.32
+              : isConcessionRoadTier(ro.rTier)
+              ? TILE_SIZE * 0.34
+              : TILE_SIZE * 0.5;
           ctx.fillStyle = 'rgba(71, 85, 105, 0.92)';
           ctx.strokeStyle = 'rgba(226, 232, 240, 0.85)';
           ctx.lineWidth = 1.1;
@@ -204,8 +172,40 @@ export function renderRegionalRail(
           }
         }
 
-        ctx.strokeStyle = '#eab308';
-        ctx.lineWidth = 1.5;
+        if (isConcessionRoadTier(ro.rTier)) {
+          const shoulderW = TILE_SIZE * 0.25;
+          ctx.fillStyle = '#5c5346';
+          ctx.strokeStyle = 'rgba(226, 232, 240, 0.52)';
+          ctx.lineWidth = 0.9;
+          if (ro.axis === 'H' && isWestboundLane) {
+            ctx.fillRect(px, py, TILE_SIZE + 0.5, shoulderW);
+            ctx.beginPath();
+            ctx.moveTo(px, py + shoulderW);
+            ctx.lineTo(px + TILE_SIZE, py + shoulderW);
+            ctx.stroke();
+          } else if (ro.axis === 'H' && isEastboundLane) {
+            ctx.fillRect(px, py + TILE_SIZE - shoulderW, TILE_SIZE + 0.5, shoulderW);
+            ctx.beginPath();
+            ctx.moveTo(px, py + TILE_SIZE - shoulderW);
+            ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE - shoulderW);
+            ctx.stroke();
+          } else if (ro.axis === 'V' && isSouthboundLane) {
+            ctx.fillRect(px, py, shoulderW, TILE_SIZE + 0.5);
+            ctx.beginPath();
+            ctx.moveTo(px + shoulderW, py);
+            ctx.lineTo(px + shoulderW, py + TILE_SIZE);
+            ctx.stroke();
+          } else if (ro.axis === 'V' && isNorthboundLane) {
+            ctx.fillRect(px + TILE_SIZE - shoulderW, py, shoulderW, TILE_SIZE + 0.5);
+            ctx.beginPath();
+            ctx.moveTo(px + TILE_SIZE - shoulderW, py);
+            ctx.lineTo(px + TILE_SIZE - shoulderW, py + TILE_SIZE);
+            ctx.stroke();
+          }
+        }
+
+        ctx.strokeStyle = isConcessionRoadTier(ro.rTier) ? '#f59e0b' : '#eab308';
+        ctx.lineWidth = ro.rTier === 8 ? 1.8 : 1.5;
         if (ro.axis === 'H' && southArt && !northArt) {
           ctx.beginPath();
           ctx.moveTo(px, py + TILE_SIZE);
@@ -223,16 +223,23 @@ export function renderRegionalRail(
           ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
           ctx.lineWidth = 1;
           ctx.setLineDash([4, 5]);
-          const isWide = ro.rTier === 4 || ro.rTier === 8;
-          const offsets = hasDedicatedRow
-            ? isWide
-              ? isWestboundLane || isSouthboundLane
-                ? [TILE_SIZE * 0.34]
-                : [TILE_SIZE * 0.68]
-              : []
-            : isWide
-            ? [TILE_SIZE * 0.34, TILE_SIZE * 0.68]
-            : [TILE_SIZE * 0.5];
+          const isWide = ro.rTier === 4;
+          const offsets =
+            ro.rTier === 7
+              ? []
+              : ro.rTier === 8
+              ? hasDedicatedRow
+                ? []
+                : [isWestboundLane || isSouthboundLane ? TILE_SIZE * 0.625 : TILE_SIZE * 0.375]
+              : hasDedicatedRow
+              ? isWide
+                ? isWestboundLane || isSouthboundLane
+                  ? [TILE_SIZE * 0.34]
+                  : [TILE_SIZE * 0.68]
+                : []
+              : isWide
+              ? [TILE_SIZE * 0.34, TILE_SIZE * 0.68]
+              : [TILE_SIZE * 0.5];
           for (const off of offsets) {
             ctx.beginPath();
             if (ro.axis === 'H') {
@@ -281,9 +288,9 @@ export function renderRegionalRail(
             }
           }
         }
-      } else if ((ro.rTier === 2 || ro.rTier === 7) && !inIntersection && cam.zoom >= 0.72) {
-        ctx.strokeStyle = ro.rTier === 7 ? '#f59e0b' : 'rgba(234, 179, 8, 0.65)';
-        ctx.lineWidth = ro.rTier === 7 ? 1.5 : 1;
+      } else if (ro.rTier === 2 && !inIntersection && cam.zoom >= 0.72) {
+        ctx.strokeStyle = 'rgba(234, 179, 8, 0.65)';
+        ctx.lineWidth = 1;
         ctx.beginPath();
         if (ro.axis === 'V') {
           ctx.moveTo(px + TILE_SIZE / 2, py);

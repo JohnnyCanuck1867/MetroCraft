@@ -63,7 +63,7 @@ export function hasSafetyIslandForTile(
  * Passengers may cross at most 1 lane of auto traffic:
  * - Tiers 1, 2, 3 (<= 4 lanes / 2 each way): streetcar curbside stops allowed
  * - Tier 4 (6-lane arterial / 3 each way): curbside stops FORBIDDEN; requires Safety Island, Station, or Loop
- * - Tiers 7, 8 (Concession Highways >= 70 km/h): requires Dedicated ROW track plus Safety Island, Station, or Loop
+ * - Tiers 7, 8 (County Roads / Highways >= 70 km/h): requires Dedicated ROW track plus Safety Island, Station, or Loop
  */
 export function canStreetcarStopAtTile(
   gameState: GameState,
@@ -137,6 +137,40 @@ function isStopNearIntersection(
       if (Math.abs(dx) + Math.abs(dy) > distTiles) continue;
       if (dx === 0 && dy === 0) continue;
       if (isSurfaceIntersectionTile(gameState, x + dx, y + dy)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Returns true if path[k] is immediately adjacent (0 buffer tiles) to an intersection
+ * where the route makes a left turn, so auto-placement leaves at least 1 full tile before or after the turn.
+ */
+function isImmediatelyAdjacentToLeftTurn(
+  gameState: GameState,
+  path: TileCoord[],
+  k: number
+): boolean {
+  if (k > 0 && k + 1 < path.length && isSurfaceIntersectionTile(gameState, path[k + 1].x, path[k + 1].y)) {
+    const inDir = getRouteDirectionAt(path, k);
+    let m = k + 1;
+    while (m < path.length && m - k <= 5 && isSurfaceIntersectionTile(gameState, path[m].x, path[m].y)) {
+      m++;
+    }
+    if (m < path.length) {
+      const outDir = getRouteDirectionAt(path, m);
+      if (inDir.dx * outDir.dy - inDir.dy * outDir.dx < 0) return true;
+    }
+  }
+  if (k > 0 && isSurfaceIntersectionTile(gameState, path[k - 1].x, path[k - 1].y)) {
+    const outDir = getRouteDirectionAt(path, k);
+    let m = k - 1;
+    while (m >= 0 && k - m <= 5 && isSurfaceIntersectionTile(gameState, path[m].x, path[m].y)) {
+      m--;
+    }
+    if (m >= 0) {
+      const inDir = getRouteDirectionAt(path, m);
+      if (inDir.dx * outDir.dy - inDir.dy * outDir.dx < 0) return true;
     }
   }
   return false;
@@ -760,6 +794,8 @@ export function buildRouteStopsList(
         const adjInt1 = isStopNearIntersection(gameState, cPt.x, cPt.y, 1);
         const nearInt2 = !adjInt1 && isStopNearIntersection(gameState, cPt.x, cPt.y, 2);
         const geoScore = nearInt2 ? 30 : !adjInt1 ? 20 : 10;
+        const leftTurnAdjPenalty =
+          mode === 'bus' && adjInt1 && isImmediatelyAdjacentToLeftTurn(gameState, path, k) ? 30 : 0;
         const crossTier =
           nearInt2 || adjInt1
             ? getBestCrossStreetTier(gameState, cPt.x, cPt.y, cDir.dx, cDir.dy)
@@ -771,12 +807,13 @@ export function buildRouteStopsList(
         const midBonus =
           1 - Math.abs(scanDistM - midTargetM) / Math.max(1, safeMaxM - safeMinM + 100);
 
-        const totalScore = localPrefBonus + devBonus + geoScore + crossBonus + midBonus - overduePenalty;
+        const totalScore =
+          localPrefBonus + devBonus + geoScore + crossBonus + midBonus - overduePenalty - leftTurnAdjPenalty;
         if (totalScore > bestScore) {
           bestScore = totalScore;
           bestK = k;
         }
-        if (overdue && nearDev) {
+        if (overdue && nearDev && leftTurnAdjPenalty === 0) {
           break;
         }
       }

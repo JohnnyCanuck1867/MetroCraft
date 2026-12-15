@@ -108,10 +108,10 @@ export const ROUTE_PALETTE = [
 // 2 = Collector Road (1-tile, 40 km/h)
 // 3 = 4-Lane Arterial (2-tile, 50 km/h)
 // 4 = 6-Lane Arterial (2-tile, 60 km/h)
-// 5 = Canadian Highway / Expressway (3-tile, 100 km/h)
+// 5 = Major Highway / Expressway (3-tile, 100 km/h)
 // 6 = 2x2 Highway Interchange Ramp Block (65 km/h)
-// 7 = Concession Highway (1-tile, 70 km/h, rural/outer non-urban corridor)
-// 8 = Major Concession Highway (2-tile, 80 km/h, divided outer corridor)
+// 7 = County Road (2-tile, 70 km/h, 1+1 rural/outer corridor with 0.25t outer gravel shoulders)
+// 8 = County Highway (2-tile, 80 km/h, 2+2 divided outer corridor with 0.25t outer gravel shoulders)
 export interface RoadTierSpec {
   id: number;
   name: string;
@@ -131,10 +131,10 @@ export const ROAD_TIERS: Record<number, RoadTierSpec> = {
   2: { id: 2, name: 'Collector Road (1-Tile)', speed: 40, widthTiles: 1 },
   3: { id: 3, name: '4-Lane Arterial (2-Tile)', speed: 50, widthTiles: 2 },
   4: { id: 4, name: '6-Lane Major Arterial (2-Tile)', speed: 60, widthTiles: 2, safetyIslands: true },
-  5: { id: 5, name: 'Canadian Highway (3-Tile)', speed: 100, widthTiles: 3, highway: true, noStreetcar: true },
+  5: { id: 5, name: 'Major Highway (3-Tile)', speed: 100, widthTiles: 3, highway: true, noStreetcar: true },
   6: { id: 6, name: 'Highway Interchange Ramp (2×2)', speed: 65, widthTiles: 2, ramp: true, noStreetcar: true },
-  7: { id: 7, name: 'Concession Highway (1-Tile)', speed: 70, widthTiles: 1, noStreetcar: true, concession: true },
-  8: { id: 8, name: 'Major Concession Highway (2-Tile)', speed: 80, widthTiles: 2, noStreetcar: true, safetyIslands: true, concession: true },
+  7: { id: 7, name: 'County Road (2-Tile)', speed: 70, widthTiles: 2, noStreetcar: true, concession: true },
+  8: { id: 8, name: 'County Highway (2-Tile)', speed: 80, widthTiles: 2, noStreetcar: true, safetyIslands: true, concession: true },
 };
 
 export function isSurfaceRoadTier(tier: number): boolean {
@@ -142,7 +142,7 @@ export function isSurfaceRoadTier(tier: number): boolean {
 }
 
 export function isDividedTwoTileRoadTier(tier: number): boolean {
-  return tier === 3 || tier === 4 || tier === 8;
+  return tier === 3 || tier === 4 || tier === 7 || tier === 8;
 }
 
 export function isConcessionRoadTier(tier: number): boolean {

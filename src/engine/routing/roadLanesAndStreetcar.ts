@@ -31,7 +31,9 @@ export function getRoadDisplayName(gameState: GameState, tx: number, ty: number)
     );
   }
   if (isConcessionRoadTier(rTier)) {
-    return `${getStreetIntersectionName(gameState, tx, ty)} (Concession Hwy)`;
+    return `${getStreetIntersectionName(gameState, tx, ty)} (${
+      rTier === 8 ? 'County Hwy' : 'County Rd'
+    })`;
   }
   return getStreetIntersectionName(gameState, tx, ty);
 }
@@ -171,10 +173,10 @@ export function getHighwayCarriagewayDirs(
 }
 
 /**
- * Determine one-way North American right-hand carriageway directions for 2-tile divided roads (tiers 3, 4, 8):
+ * Determine one-way North American right-hand carriageway directions for 2-tile divided roads (tiers 3, 4, 7, 8):
  * - Horizontal: Top row = Westbound (dx = -1), Bottom row = Eastbound (dx = +1)
  * - Vertical: Left col = Southbound (dy = +1), Right col = Northbound (dy = -1)
- * Returns { 0, 0 } on intersections and 1<->2-tile Concession taper junctions so merges/turns stay legal.
+ * Returns { 0, 0 } on intersections so merges/turns stay legal.
  */
 export function getArterialCarriagewayDirs(
   gameState: GameState,
@@ -188,31 +190,14 @@ export function getArterialCarriagewayDirs(
   if (isSurfaceIntersectionTile(gameState, x, y)) return { allowedDx: 0, allowedDy: 0 };
 
   const axis = gameState.roadAxisArr[ti];
-  const isTier7At = (tx: number, ty: number) =>
-    inBounds(tx, ty) && gameState.roadTierArr[idxOf(tx, ty)] === 7;
-
   if (axis === 'H') {
     const nIsArt = y > 0 && isDividedTwoTileRoadTier(gameState.roadTierArr[idxOf(x, y - 1)]);
     const sIsArt = y + 1 < GRID_H && isDividedTwoTileRoadTier(gameState.roadTierArr[idxOf(x, y + 1)]);
-    const twinY = sIsArt && !nIsArt ? y + 1 : nIsArt && !sIsArt ? y - 1 : -1;
-    if (
-      twinY >= 0 &&
-      (isTier7At(x - 1, y) || isTier7At(x + 1, y) || isTier7At(x - 1, twinY) || isTier7At(x + 1, twinY))
-    ) {
-      return { allowedDx: 0, allowedDy: 0 };
-    }
     if (sIsArt && !nIsArt) return { allowedDx: -1, allowedDy: 0 };
     if (nIsArt && !sIsArt) return { allowedDx: 1, allowedDy: 0 };
   } else if (axis === 'V') {
     const wIsArt = x > 0 && isDividedTwoTileRoadTier(gameState.roadTierArr[idxOf(x - 1, y)]);
     const eIsArt = x + 1 < GRID_W && isDividedTwoTileRoadTier(gameState.roadTierArr[idxOf(x + 1, y)]);
-    const twinX = eIsArt && !wIsArt ? x + 1 : wIsArt && !eIsArt ? x - 1 : -1;
-    if (
-      twinX >= 0 &&
-      (isTier7At(x, y - 1) || isTier7At(x, y + 1) || isTier7At(twinX, y - 1) || isTier7At(twinX, y + 1))
-    ) {
-      return { allowedDx: 0, allowedDy: 0 };
-    }
     if (eIsArt && !wIsArt) return { allowedDx: 0, allowedDy: 1 };
     if (wIsArt && !eIsArt) return { allowedDx: 0, allowedDy: -1 };
   }

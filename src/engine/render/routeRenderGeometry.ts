@@ -102,11 +102,11 @@ export function getRhtVectorForStep(
       rTier === 4
         ? TILE_SIZE * 0.32
         : rTier === 8
-        ? TILE_SIZE * 0.30
+        ? TILE_SIZE * 0.0625
         : rTier === 3
         ? TILE_SIZE * 0.25
         : rTier === 7
-        ? TILE_SIZE * 0.23
+        ? -TILE_SIZE * 0.125
         : TILE_SIZE * 0.21;
     const total = laneShift + staggerPx * 0.35;
     return { ox: rx * total, oy: ry * total };
@@ -119,7 +119,7 @@ export function getRhtVectorForStep(
       getArterialTwinTile(gameState, tx, ty, domDx, domDy) ||
       getArterialTwinTile(gameState, tx, ty);
     if (twin) {
-      const medShift = TILE_SIZE * (rTier === 4 || rTier === 8 ? 0.34 : 0.25);
+      const medShift = TILE_SIZE * (rTier === 4 || rTier === 7 || rTier === 8 ? 0.34 : 0.25);
       if (twin.axis === 'H') {
         return {
           ox: rx * staggerPx * 0.35,

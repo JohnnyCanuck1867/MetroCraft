@@ -310,3 +310,103 @@ export function isSurfaceIntersectionBox(gameState: GameState, x: number, y: num
   if (axis === 'V') return hasH;
   return hasH && hasV;
 }
+
+export const MAJOR_HIGHWAY_FOUR_LANE_POP = 850_000;
+
+export function drawHighwayTileMarkings(
+  ctx: CanvasRenderingContext2D,
+  gameState: GameState,
+  x: number,
+  y: number,
+  px: number,
+  py: number,
+  axis: string,
+  zoom: number,
+  sameSideCheck?: (nx: number, ny: number) => boolean
+): void {
+  const matches =
+    sameSideCheck ??
+    ((nx: number, ny: number) =>
+      inBounds(nx, ny) && gameState.roadTierArr[idxOf(nx, ny)] === 5);
+
+  const nMatch = matches(x, y - 1);
+  const sMatch = matches(x, y + 1);
+  const wMatch = matches(x - 1, y);
+  const eMatch = matches(x + 1, y);
+
+  const isCenterH = axis === 'H' && nMatch && sMatch;
+  const isCenterV = axis === 'V' && wMatch && eMatch;
+  const isFourLanesPerSide = (gameState.cityPopulation || 0) > MAJOR_HIGHWAY_FOUR_LANE_POP;
+
+  const drawSolidMedian = (isH: boolean) => {
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (isH) {
+      ctx.moveTo(px, py + TILE_SIZE / 2);
+      ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE / 2);
+    } else {
+      ctx.moveTo(px + TILE_SIZE / 2, py);
+      ctx.lineTo(px + TILE_SIZE / 2, py + TILE_SIZE);
+    }
+    ctx.stroke();
+  };
+
+  if (isCenterH) drawSolidMedian(true);
+  else if (isCenterV) drawSolidMedian(false);
+
+  if (zoom < 0.72) return;
+
+  let laneOffsets: number[] = [];
+  if (axis === 'H') {
+    if (isCenterH) {
+      laneOffsets = isFourLanesPerSide
+        ? [TILE_SIZE * 0.125, TILE_SIZE * 0.875]
+        : [0.6, TILE_SIZE - 0.6];
+    } else if (sMatch && !nMatch) {
+      laneOffsets = isFourLanesPerSide
+        ? [TILE_SIZE * 0.375, TILE_SIZE * 0.75]
+        : [TILE_SIZE * 0.5];
+    } else if (nMatch && !sMatch) {
+      laneOffsets = isFourLanesPerSide
+        ? [TILE_SIZE * 0.25, TILE_SIZE * 0.625]
+        : [TILE_SIZE * 0.5];
+    } else {
+      laneOffsets = [TILE_SIZE * 0.5];
+    }
+  } else if (axis === 'V') {
+    if (isCenterV) {
+      laneOffsets = isFourLanesPerSide
+        ? [TILE_SIZE * 0.125, TILE_SIZE * 0.875]
+        : [0.6, TILE_SIZE - 0.6];
+    } else if (eMatch && !wMatch) {
+      laneOffsets = isFourLanesPerSide
+        ? [TILE_SIZE * 0.375, TILE_SIZE * 0.75]
+        : [TILE_SIZE * 0.5];
+    } else if (wMatch && !eMatch) {
+      laneOffsets = isFourLanesPerSide
+        ? [TILE_SIZE * 0.25, TILE_SIZE * 0.625]
+        : [TILE_SIZE * 0.5];
+    } else {
+      laneOffsets = [TILE_SIZE * 0.5];
+    }
+  }
+
+  if (laneOffsets.length === 0) return;
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.52)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 5]);
+  for (const off of laneOffsets) {
+    ctx.beginPath();
+    if (axis === 'H') {
+      ctx.moveTo(px, py + off);
+      ctx.lineTo(px + TILE_SIZE, py + off);
+    } else {
+      ctx.moveTo(px + off, py);
+      ctx.lineTo(px + off, py + TILE_SIZE);
+    }
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+}

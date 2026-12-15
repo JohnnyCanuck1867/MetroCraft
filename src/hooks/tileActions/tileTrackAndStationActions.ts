@@ -425,7 +425,7 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
           isAtGradeRegionalCrossingTile(st, tx, ty)
             ? 'Cannot lay rail tracks across an at-grade RR level crossing — use a grade-separated road crossing or build an off-street Overpass/Underpass.'
             : isStreetcarForbiddenRoadTier(blockTier)
-            ? 'Mixed-traffic streetcars are prohibited on roads with >= 70 km/h speed limits (Highways & Concessions). Use Dedicated LRT ROW or cross perpendicular at a signalized intersection.'
+            ? 'Mixed-traffic streetcars are prohibited on roads with >= 70 km/h speed limits (Highways & County Roads). Use Dedicated LRT ROW or cross perpendicular at a signalized intersection.'
             : 'Mixed-traffic track must stay on surface roads unless connecting to a Loop, Terminal, Surface Station, Carhouse, or Dedicated ROW.'
         );
         return true;
@@ -512,7 +512,7 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
           isAtGradeRegionalCrossingTile(st, tx, ty)
             ? 'Cannot lay rail tracks across an at-grade RR level crossing — use a grade-separated road crossing or build an off-street Overpass/Underpass.'
             : isStreetcarForbiddenRoadTier(blockTier)
-            ? 'Mixed-traffic streetcars are prohibited on roads with >= 70 km/h speed limits (Highways & Concessions). Use Dedicated LRT ROW or cross perpendicular at a signalized intersection.'
+            ? 'Mixed-traffic streetcars are prohibited on roads with >= 70 km/h speed limits (Highways & County Roads). Use Dedicated LRT ROW or cross perpendicular at a signalized intersection.'
             : 'Mixed-traffic track must stay on surface roads unless connecting to a Loop, Terminal, Surface Station, Carhouse, or Dedicated ROW.'
         );
       }

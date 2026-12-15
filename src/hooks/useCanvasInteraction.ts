@@ -25,6 +25,13 @@ import {
   getStationAnchorAt,
 } from '../engine/terminals';
 import { isFreeformCurvedSpec, snapCurvedWaypointTile } from '../engine/trackCurves';
+import {
+  eventMatchesBinding,
+  isTextEditingTarget,
+  markKeyboardDetected,
+  parseBinding,
+  useKeybindings,
+} from '../utils/keybindings';
 
 interface UseCanvasInteractionDeps {
   gameState: GameState | null;
@@ -36,6 +43,9 @@ interface UseCanvasInteractionDeps {
   highlightRouteStopsId: string | null;
   showAllStops: boolean;
   setActiveTool: React.Dispatch<React.SetStateAction<ActiveTool>>;
+  modalOpen?: boolean;
+  onRotateActiveTool?: (ccw: boolean) => boolean;
+  onConfirmActivePlacement?: () => void;
 }
 
 export function useCanvasInteraction({
@@ -48,7 +58,13 @@ export function useCanvasInteraction({
   highlightRouteStopsId,
   showAllStops,
   setActiveTool,
+  modalOpen = false,
+  onRotateActiveTool,
+  onConfirmActivePlacement,
 }: UseCanvasInteractionDeps) {
+  const { bindings } = useKeybindings();
+  const bindingsRef = useRef(bindings);
+  bindingsRef.current = bindings;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const camRef = useRef<CameraState>({
     x: (GRID_W * TILE_SIZE) / 2,
@@ -240,6 +256,7 @@ export function useCanvasInteraction({
 
   const handleCanvasPointerDown = useCallback(
     (e: React.PointerEvent<HTMLCanvasElement>) => {
+      if (e.pointerType === 'mouse' && e.button === 2) return;
       const canvas = canvasRef.current;
       if (!canvas) return;
       try {
@@ -683,6 +700,167 @@ export function useCanvasInteraction({
     camRef.current.zoom = Math.max(0.28, Math.min(2.6, camRef.current.zoom * factor));
   }, []);
 
+  const handleCanvasDoubleClick = useCallback(
+    (e: React.MouseEvent<HTMLCanvasElement>) => {
+      if (e.button !== 0 || pointerStateRef.current.moved) return;
+      onConfirmActivePlacement?.();
+    },
+    [onConfirmActivePlacement]
+  );
+
+  const handleCanvasContextMenu = useCallback(
+    (e: React.MouseEvent<HTMLCanvasElement>) => {
+      e.preventDefault();
+      onRotateActiveTool?.(e.shiftKey);
+    },
+    [onRotateActiveTool]
+  );
+
+  // Smooth rAF keyboard panning (WASD + Arrows + Numpad 2/4/6/8 + Shift fast pan) & zoom (Q/Z/+/-/0)
+  useEffect(() => {
+    if (!gameState || modalOpen) return;
+
+    const heldCodes = new Set<string>();
+    let shiftHeld = false;
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const isBuiltinDirCode = (code: string) =>
+      code === 'ArrowUp' ||
+      code === 'ArrowDown' ||
+      code === 'ArrowLeft' ||
+      code === 'ArrowRight' ||
+      code === 'Numpad8' ||
+      code === 'Numpad2' ||
+      code === 'Numpad4' ||
+      code === 'Numpad6';
+
+    const matchesOtherAction = (e: KeyboardEvent, ...ignored: string[]) => {
+      const b = bindingsRef.current;
+      for (const [k, combo] of Object.entries(b)) {
+        if (ignored.includes(k)) continue;
+        if (eventMatchesBinding(e, combo)) return true;
+      }
+      return false;
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      markKeyboardDetected();
+      if (document.body.dataset.rebindCapture === '1') return;
+      if (isTextEditingTarget(e.target)) return;
+      shiftHeld = e.shiftKey;
+
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const b = bindingsRef.current;
+      if (eventMatchesBinding(e, b.zoomReset) || e.code === 'Numpad0') {
+        camRef.current.zoom = 0.78;
+        e.preventDefault();
+        return;
+      }
+
+      if (
+        (eventMatchesBinding(e, b.panUp, { allowShift: true }) ||
+          eventMatchesBinding(e, b.panDown, { allowShift: true }) ||
+          eventMatchesBinding(e, b.panLeft, { allowShift: true }) ||
+          eventMatchesBinding(e, b.panRight, { allowShift: true }) ||
+          eventMatchesBinding(e, b.zoomIn) ||
+          eventMatchesBinding(e, b.zoomOut) ||
+          isBuiltinDirCode(e.code) ||
+          e.code === 'Equal' ||
+          e.code === 'Minus' ||
+          e.code === 'NumpadAdd' ||
+          e.code === 'NumpadSubtract') &&
+        !matchesOtherAction(
+          e,
+          'panUp',
+          'panDown',
+          'panLeft',
+          'panRight',
+          'zoomIn',
+          'zoomOut'
+        )
+      ) {
+        heldCodes.add(e.code);
+        if (isBuiltinDirCode(e.code) || e.code === 'Space') {
+          e.preventDefault();
+        }
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      shiftHeld = e.shiftKey;
+      heldCodes.delete(e.code);
+    };
+
+    const clearHeld = () => {
+      heldCodes.clear();
+      shiftHeld = false;
+    };
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+      lastTs = now;
+
+      if (heldCodes.size > 0 && document.body.dataset.rebindCapture !== '1') {
+        const b = bindingsRef.current;
+        const upCode = parseBinding(b.panUp).code;
+        const downCode = parseBinding(b.panDown).code;
+        const leftCode = parseBinding(b.panLeft).code;
+        const rightCode = parseBinding(b.panRight).code;
+        const zoomInCode = parseBinding(b.zoomIn).code;
+        const zoomOutCode = parseBinding(b.zoomOut).code;
+
+        let dx = 0;
+        let dy = 0;
+        if (heldCodes.has(upCode) || heldCodes.has('ArrowUp') || heldCodes.has('Numpad8')) dy -= 1;
+        if (heldCodes.has(downCode) || heldCodes.has('ArrowDown') || heldCodes.has('Numpad2')) dy += 1;
+        if (heldCodes.has(leftCode) || heldCodes.has('ArrowLeft') || heldCodes.has('Numpad4')) dx -= 1;
+        if (heldCodes.has(rightCode) || heldCodes.has('ArrowRight') || heldCodes.has('Numpad6')) dx += 1;
+
+        if (dx !== 0 || dy !== 0) {
+          const len = Math.hypot(dx, dy) || 1;
+          const speedPx = ((shiftHeld ? 1150 : 540) / Math.max(0.28, camRef.current.zoom)) * dt;
+          camRef.current.x = Math.max(
+            0,
+            Math.min(GRID_W * TILE_SIZE, camRef.current.x + (dx / len) * speedPx)
+          );
+          camRef.current.y = Math.max(
+            0,
+            Math.min(GRID_H * TILE_SIZE, camRef.current.y + (dy / len) * speedPx)
+          );
+          camRef.current.hoverTile = null;
+        }
+
+        const wantZoomIn =
+          heldCodes.has(zoomInCode) || heldCodes.has('Equal') || heldCodes.has('NumpadAdd');
+        const wantZoomOut =
+          heldCodes.has(zoomOutCode) || heldCodes.has('Minus') || heldCodes.has('NumpadSubtract');
+        if (wantZoomIn && !wantZoomOut) {
+          camRef.current.zoom = Math.max(0.28, Math.min(2.6, camRef.current.zoom * Math.pow(2.3, dt)));
+        } else if (wantZoomOut && !wantZoomIn) {
+          camRef.current.zoom = Math.max(0.28, Math.min(2.6, camRef.current.zoom * Math.pow(1 / 2.3, dt)));
+        }
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', clearHeld);
+    document.addEventListener('visibilitychange', clearHeld);
+    rafId = window.requestAnimationFrame(tick);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', clearHeld);
+      document.removeEventListener('visibilitychange', clearHeld);
+    };
+  }, [gameState !== null, modalOpen]);
+
   return {
     canvasRef,
     camRef,
@@ -705,5 +883,7 @@ export function useCanvasInteraction({
     handleCanvasPointerMove,
     handleCanvasPointerUp,
     handleWheelZoom,
+    handleCanvasDoubleClick,
+    handleCanvasContextMenu,
   };
 }

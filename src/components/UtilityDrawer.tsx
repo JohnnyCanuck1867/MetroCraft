@@ -5,6 +5,7 @@ import { AnalyticsIcon } from './Icons';
 import { MapKeyGrid } from './LegendBox';
 import { Search, Play, Pause, Layers, Plus, Minus, Maximize2 } from 'lucide-react';
 import { ConsolePlate, HardSwitchKey, LcdWell, RockerSwitch } from './console/ConsolePrimitives';
+import { SpeedDrum } from './console/SpeedDrum';
 import { ENGRAVED_ON_GUNMETAL_STYLE, FROST_LIT_BG } from './console/consoleTokens';
 
 interface UtilityDrawerProps {
@@ -26,8 +27,6 @@ interface UtilityDrawerProps {
 }
 
 type ActiveUtilitySection = 'zoom' | 'speed' | 'layers' | 'analytics' | 'legend' | null;
-
-const SPEED_OPTIONS = [0, 0.125, 0.25, 0.5, 1, 2, 4, 6];
 
 type SpecificElevationKey = Exclude<ElevationKey, 'all'>;
 
@@ -366,12 +365,31 @@ export const UtilityDrawer: React.FC<UtilityDrawerProps> = ({
   const [lastInspectedLevel, setLastInspectedLevel] = useState<SpecificElevationKey>(
     activeElevationView === 'all' ? '0' : activeElevationView,
   );
+  const [dialSpeed, setDialSpeed] = useState<number>(simSpeed > 0 ? simSpeed : 1);
 
   useEffect(() => {
     if (activeElevationView !== 'all') {
       setLastInspectedLevel(activeElevationView);
     }
   }, [activeElevationView]);
+
+  useEffect(() => {
+    if (simSpeed > 0) {
+      setDialSpeed(simSpeed);
+    }
+  }, [simSpeed]);
+
+  const handleDrumSpeedSelect = (nextSpeed: number) => {
+    setDialSpeed(nextSpeed);
+    onSetSimSpeed(nextSpeed);
+  };
+
+  const handleResumeFromSpeedDeck = () => {
+    if (simSpeed > 0) return;
+    const targetSpeed = dialSpeed > 0 ? dialSpeed : 1;
+    setDialSpeed(targetSpeed);
+    onSetSimSpeed(targetSpeed);
+  };
 
   const toggleSection = (sec: ActiveUtilitySection) => {
     setOpenSection((prev) => (prev === sec ? null : sec));
@@ -510,19 +528,63 @@ export const UtilityDrawer: React.FC<UtilityDrawerProps> = ({
       )}
 
       {openSection === 'speed' && (
-        <ConsolePlate className="pointer-events-auto grid grid-cols-4 gap-1 p-1.5 max-w-[240px]">
-          {SPEED_OPTIONS.map((sp) => (
+        <ConsolePlate className="pointer-events-auto self-start p-2.5 w-[166px] max-w-[calc(100vw-1rem)]">
+          <SpeedDrum
+            dialSpeed={dialSpeed}
+            isRunning={simSpeed > 0}
+            onSelectSpeed={handleDrumSpeedSelect}
+          />
+
+          <div
+            aria-hidden="true"
+            className="my-1.5 border-t border-zinc-950/90 shadow-[0_1px_0_rgba(255,255,255,0.09)]"
+          />
+
+          <div className="grid grid-cols-3 gap-1.5">
             <HardSwitchKey
-              key={sp}
               compact
-              active={simSpeed === sp}
-              tone={sp === 0 ? 'amber' : 'frost'}
-              onClick={() => onSetSimSpeed(sp)}
-              className="font-lcd whitespace-nowrap"
+              tone="cherry"
+              active={simSpeed === 0}
+              onClick={() => onSetSimSpeed(0)}
+              className="w-full h-[32px] min-h-[32px] px-0 py-0"
+              title="Pause Simulation"
+              aria-label="Pause Simulation"
             >
-              {sp === 0 ? '❚❚' : sp === 0.125 ? '.125x' : `${sp}x`}
+              <Pause className="w-3.5 h-3.5" fill="currentColor" strokeWidth={2.2} />
             </HardSwitchKey>
-          ))}
+
+            <HardSwitchKey
+              compact
+              tone="frost"
+              active={simSpeed === 1}
+              onClick={() => handleDrumSpeedSelect(1)}
+              className="w-full h-[32px] min-h-[32px] px-0 py-0 font-lcd text-[12.5px] font-extrabold"
+              title="1x Normal Speed"
+              aria-label="Set 1x Normal Speed"
+            >
+              1×
+            </HardSwitchKey>
+
+            <HardSwitchKey
+              compact
+              tone="emerald"
+              active={simSpeed > 0}
+              onClick={handleResumeFromSpeedDeck}
+              className="w-full h-[32px] min-h-[32px] px-0 py-0"
+              title={
+                simSpeed > 0
+                  ? 'Simulation Running'
+                  : `Resume at ${dialSpeed > 0 ? `${dialSpeed}x` : '1x'}`
+              }
+              aria-label={
+                simSpeed > 0
+                  ? 'Simulation Running'
+                  : `Resume Simulation at ${dialSpeed > 0 ? `${dialSpeed}x` : '1x'}`
+              }
+            >
+              <Play className="w-3.5 h-3.5 translate-x-[0.5px]" fill="currentColor" strokeWidth={2} />
+            </HardSwitchKey>
+          </div>
         </ConsolePlate>
       )}
 

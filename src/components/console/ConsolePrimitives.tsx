@@ -4,6 +4,8 @@ import {
   CHERRY_DIM_BG,
   CHERRY_LIT_BG,
   DARK_KEY_BG,
+  EMERALD_DIM_BG,
+  EMERALD_LIT_BG,
   FROST_DIM_BG,
   FROST_LIT_BG,
   GUNMETAL_PLATE_BG,
@@ -479,7 +481,7 @@ export const LcdWell: React.FC<LcdWellProps> = ({
 
 interface HardSwitchKeyProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   active?: boolean;
-  tone?: 'frost' | 'amber' | 'cherry' | 'dark';
+  tone?: 'frost' | 'amber' | 'cherry' | 'emerald' | 'dark';
   compact?: boolean;
 }
 
@@ -520,6 +522,18 @@ export const HardSwitchKey: React.FC<HardSwitchKeyProps> = ({
     textShadow = '0 -1px 0 rgba(0, 0, 0, 0.65)';
     borderClass =
       'border border-[#5c252b] border-b-[2.5px] border-b-[#19090b] shadow-[0_2px_4px_rgba(0,0,0,0.52),inset_0_1px_0_rgba(255,190,190,0.14)] active:translate-y-[1px] active:border-b';
+  } else if (active && tone === 'emerald') {
+    background = EMERALD_LIT_BG;
+    color = 'var(--mc-emerald-lit-text)';
+    textShadow = '0 0 8px rgba(240, 253, 244, 0.45)';
+    borderClass =
+      'translate-y-[1px] border border-emerald-200/75 border-b border-b-emerald-950 shadow-[inset_0_1px_4px_rgba(5,46,22,0.42),0_0_10px_rgba(34,197,94,0.42)]';
+  } else if (!active && tone === 'emerald') {
+    background = EMERALD_DIM_BG;
+    color = 'var(--mc-emerald-dim-text)';
+    textShadow = '0 -1px 0 rgba(0, 0, 0, 0.65)';
+    borderClass =
+      'border border-[#245738] border-b-[2.5px] border-b-[#081a0f] shadow-[0_2px_4px_rgba(0,0,0,0.52),inset_0_1px_0_rgba(187,247,208,0.14)] active:translate-y-[1px] active:border-b';
   } else if (!active && tone === 'frost') {
     background = FROST_DIM_BG;
     color = 'var(--mc-frost-dim-text)';

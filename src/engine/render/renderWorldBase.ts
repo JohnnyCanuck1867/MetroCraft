@@ -14,6 +14,7 @@ import {
   CameraState,
   RenderBounds,
   RenderOptions,
+  drawHighwayTileMarkings,
   hexToRgba,
   isSurfaceIntersectionBox,
 } from './renderUtils';
@@ -262,23 +263,20 @@ export function renderWorldBase(
               ctx.fillStyle = '#94a3b8';
               if (!nIsHwy3) ctx.fillRect(px, py, TILE_SIZE + 0.5, 2.5);
               if (!sIsHwy3) ctx.fillRect(px, py + TILE_SIZE - 2.5, TILE_SIZE + 0.5, 2.5);
-              if (nIsHwy3 && sIsHwy3) {
-                ctx.strokeStyle = '#f59e0b';
-                ctx.lineWidth = 2;
-                ctx.beginPath();
-                ctx.moveTo(px, py + TILE_SIZE / 2);
-                ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE / 2);
-                ctx.stroke();
-              } else if (cam.zoom >= 0.72) {
-                ctx.strokeStyle = 'rgba(255,255,255,0.52)';
-                ctx.lineWidth = 1;
-                ctx.setLineDash([4, 5]);
-                ctx.beginPath();
-                ctx.moveTo(px, py + TILE_SIZE / 2);
-                ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE / 2);
-                ctx.stroke();
-                ctx.setLineDash([]);
-              }
+              drawHighwayTileMarkings(
+                ctx,
+                gameState,
+                x,
+                y,
+                px,
+                py,
+                'H',
+                cam.zoom,
+                (nx, ny) =>
+                  inBounds(nx, ny) &&
+                  gameState.roadTierArr[idxOf(nx, ny)] === 5 &&
+                  gameState.roadGradeArr[idxOf(nx, ny)] === 3
+              );
             } else {
               if (grade > 0) {
                 const surfAboveH = grade === 1;
@@ -304,46 +302,7 @@ export function renderWorldBase(
                 }
               }
 
-              const isCenterH =
-                axis === 'H' &&
-                y > 0 &&
-                y + 1 < GRID_H &&
-                gameState.roadTierArr[idxOf(x, y - 1)] === 5 &&
-                gameState.roadTierArr[idxOf(x, y + 1)] === 5;
-              const isCenterV =
-                axis === 'V' &&
-                x > 0 &&
-                x + 1 < GRID_W &&
-                gameState.roadTierArr[idxOf(x - 1, y)] === 5 &&
-                gameState.roadTierArr[idxOf(x + 1, y)] === 5;
-
-              if (isCenterH || isCenterV) {
-                ctx.strokeStyle = '#f59e0b';
-                ctx.lineWidth = 2;
-                ctx.beginPath();
-                if (isCenterH) {
-                  ctx.moveTo(px, py + TILE_SIZE / 2);
-                  ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE / 2);
-                } else {
-                  ctx.moveTo(px + TILE_SIZE / 2, py);
-                  ctx.lineTo(px + TILE_SIZE / 2, py + TILE_SIZE);
-                }
-                ctx.stroke();
-              } else if (cam.zoom >= 0.72) {
-                ctx.strokeStyle = 'rgba(255,255,255,0.52)';
-                ctx.lineWidth = 1;
-                ctx.setLineDash([4, 5]);
-                ctx.beginPath();
-                if (axis === 'H') {
-                  ctx.moveTo(px, py + TILE_SIZE / 2);
-                  ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE / 2);
-                } else if (axis === 'V') {
-                  ctx.moveTo(px + TILE_SIZE / 2, py);
-                  ctx.lineTo(px + TILE_SIZE / 2, py + TILE_SIZE);
-                }
-                ctx.stroke();
-                ctx.setLineDash([]);
-              }
+              drawHighwayTileMarkings(ctx, gameState, x, y, px, py, axis, cam.zoom);
             }
           } else if (isDividedTwoTileRoadTier(rTier)) {
             if (!inIntersection) {
@@ -365,10 +324,15 @@ export function renderWorldBase(
               const isWestboundLane = southIsArterial && !northIsArterial;
               const isEastboundLane = northIsArterial && !southIsArterial;
               const hasDedicatedRow = scRowSet.has(`${x},${y}`);
-              const isWideDiv = rTier === 4 || rTier === 8;
+              const isWideDiv = rTier === 4;
 
               if (hasDedicatedRow) {
-                const rowW = isWideDiv ? TILE_SIZE * 0.32 : TILE_SIZE * 0.5;
+                const rowW =
+                  isWideDiv
+                    ? TILE_SIZE * 0.32
+                    : isConcessionRoadTier(rTier)
+                    ? TILE_SIZE * 0.34
+                    : TILE_SIZE * 0.5;
                 ctx.fillStyle = 'rgba(71, 85, 105, 0.92)';
                 ctx.strokeStyle = 'rgba(226, 232, 240, 0.85)';
                 ctx.lineWidth = 1.1;
@@ -399,131 +363,74 @@ export function renderWorldBase(
                 }
               }
 
-              // Outer shoulder striping on Major Concession Highway (Tier 8)
-              if (rTier === 8) {
-                ctx.strokeStyle = 'rgba(148, 163, 184, 0.38)';
-                ctx.lineWidth = 1;
+              // 1/4-tile outer dirt/gravel shoulders + 1.5-tile inner asphalt on County Roads (7) & County Highways (8)
+              if (isConcessionRoadTier(rTier)) {
+                const shoulderW = TILE_SIZE * 0.25;
+                ctx.fillStyle = '#5c5346';
+                ctx.strokeStyle = 'rgba(226, 232, 240, 0.52)';
+                ctx.lineWidth = 0.9;
                 if (axis === 'H' && isWestboundLane) {
+                  ctx.fillRect(px, py, TILE_SIZE + 0.5, shoulderW);
                   ctx.beginPath();
-                  ctx.moveTo(px, py + 1.6);
-                  ctx.lineTo(px + TILE_SIZE, py + 1.6);
+                  ctx.moveTo(px, py + shoulderW);
+                  ctx.lineTo(px + TILE_SIZE, py + shoulderW);
                   ctx.stroke();
                 } else if (axis === 'H' && isEastboundLane) {
+                  ctx.fillRect(px, py + TILE_SIZE - shoulderW, TILE_SIZE + 0.5, shoulderW);
                   ctx.beginPath();
-                  ctx.moveTo(px, py + TILE_SIZE - 1.6);
-                  ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE - 1.6);
+                  ctx.moveTo(px, py + TILE_SIZE - shoulderW);
+                  ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE - shoulderW);
                   ctx.stroke();
                 } else if (axis === 'V' && isSouthboundLane) {
+                  ctx.fillRect(px, py, shoulderW, TILE_SIZE + 0.5);
                   ctx.beginPath();
-                  ctx.moveTo(px + 1.6, py);
-                  ctx.lineTo(px + 1.6, py + TILE_SIZE);
+                  ctx.moveTo(px + shoulderW, py);
+                  ctx.lineTo(px + shoulderW, py + TILE_SIZE);
                   ctx.stroke();
                 } else if (axis === 'V' && isNorthboundLane) {
+                  ctx.fillRect(px + TILE_SIZE - shoulderW, py, shoulderW, TILE_SIZE + 0.5);
                   ctx.beginPath();
-                  ctx.moveTo(px + TILE_SIZE - 1.6, py);
-                  ctx.lineTo(px + TILE_SIZE - 1.6, py + TILE_SIZE);
+                  ctx.moveTo(px + TILE_SIZE - shoulderW, py);
+                  ctx.lineTo(px + TILE_SIZE - shoulderW, py + TILE_SIZE);
                   ctx.stroke();
                 }
               }
 
-              ctx.strokeStyle = rTier === 8 ? '#f59e0b' : '#eab308';
+              ctx.strokeStyle = isConcessionRoadTier(rTier) ? '#f59e0b' : '#eab308';
               ctx.lineWidth = rTier === 8 ? 1.8 : 1.5;
               if (axis === 'H' && southIsArterial && !northIsArterial) {
-                const wNext = x > 0 ? gameState.roadTierArr[idxOf(x - 1, y)] : 0;
-                const eNext = x + 1 < GRID_W ? gameState.roadTierArr[idxOf(x + 1, y)] : 0;
                 ctx.beginPath();
-                if (eNext === 7) {
-                  ctx.moveTo(px, py + TILE_SIZE);
-                  ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE * 0.5);
-                } else if (wNext === 7) {
-                  ctx.moveTo(px, py + TILE_SIZE * 0.5);
-                  ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE);
-                } else {
-                  ctx.moveTo(px, py + TILE_SIZE);
-                  ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE);
-                }
+                ctx.moveTo(px, py + TILE_SIZE);
+                ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE);
                 ctx.stroke();
               }
               if (axis === 'V' && eastIsArterial && !westIsArterial) {
-                const nNext = y > 0 ? gameState.roadTierArr[idxOf(x, y - 1)] : 0;
-                const sNext = y + 1 < GRID_H ? gameState.roadTierArr[idxOf(x, y + 1)] : 0;
                 ctx.beginPath();
-                if (sNext === 7) {
-                  ctx.moveTo(px + TILE_SIZE, py);
-                  ctx.lineTo(px + TILE_SIZE * 0.5, py + TILE_SIZE);
-                } else if (nNext === 7) {
-                  ctx.moveTo(px + TILE_SIZE * 0.5, py);
-                  ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE);
-                } else {
-                  ctx.moveTo(px + TILE_SIZE, py);
-                  ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE);
-                }
+                ctx.moveTo(px + TILE_SIZE, py);
+                ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE);
                 ctx.stroke();
-              }
-
-              // Smooth 1<->2 tile diagonal asphalt taper wedge when an outer carriageway terminates into Tier 7
-              if (axis === 'H' && isEastboundLane) {
-                const eSame = x + 1 < GRID_W ? gameState.roadTierArr[idxOf(x + 1, y)] : 0;
-                const eSibling = x + 1 < GRID_W && y > 0 ? gameState.roadTierArr[idxOf(x + 1, y - 1)] : 0;
-                if (eSame === 0 && eSibling === 7) {
-                  ctx.fillStyle = '#0f172a';
-                  ctx.beginPath();
-                  ctx.moveTo(px, py + TILE_SIZE);
-                  ctx.lineTo(px + TILE_SIZE, py);
-                  ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE);
-                  ctx.closePath();
-                  ctx.fill();
-                }
-                const wSame = x > 0 ? gameState.roadTierArr[idxOf(x - 1, y)] : 0;
-                const wSibling = x > 0 && y > 0 ? gameState.roadTierArr[idxOf(x - 1, y - 1)] : 0;
-                if (wSame === 0 && wSibling === 7) {
-                  ctx.fillStyle = '#0f172a';
-                  ctx.beginPath();
-                  ctx.moveTo(px, py);
-                  ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE);
-                  ctx.lineTo(px, py + TILE_SIZE);
-                  ctx.closePath();
-                  ctx.fill();
-                }
-              }
-              if (axis === 'V' && isNorthboundLane) {
-                const sSame = y + 1 < GRID_H ? gameState.roadTierArr[idxOf(x, y + 1)] : 0;
-                const sSibling = y + 1 < GRID_H && x > 0 ? gameState.roadTierArr[idxOf(x - 1, y + 1)] : 0;
-                if (sSame === 0 && sSibling === 7) {
-                  ctx.fillStyle = '#0f172a';
-                  ctx.beginPath();
-                  ctx.moveTo(px + TILE_SIZE, py);
-                  ctx.lineTo(px, py + TILE_SIZE);
-                  ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE);
-                  ctx.closePath();
-                  ctx.fill();
-                }
-                const nSame = y > 0 ? gameState.roadTierArr[idxOf(x, y - 1)] : 0;
-                const nSibling = y > 0 && x > 0 ? gameState.roadTierArr[idxOf(x - 1, y - 1)] : 0;
-                if (nSame === 0 && nSibling === 7) {
-                  ctx.fillStyle = '#0f172a';
-                  ctx.beginPath();
-                  ctx.moveTo(px, py);
-                  ctx.lineTo(px + TILE_SIZE, py);
-                  ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE);
-                  ctx.closePath();
-                  ctx.fill();
-                }
               }
 
               if (cam.zoom >= 0.72) {
                 ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
                 ctx.lineWidth = 1;
                 ctx.setLineDash([4, 5]);
-                const offsets = hasDedicatedRow
-                  ? isWideDiv
-                    ? isWestboundLane || isSouthboundLane
-                      ? [TILE_SIZE * 0.34]
-                      : [TILE_SIZE * 0.68]
-                    : []
-                  : isWideDiv
-                  ? [TILE_SIZE * 0.34, TILE_SIZE * 0.68]
-                  : [TILE_SIZE * 0.5];
+                const offsets =
+                  rTier === 7
+                    ? []
+                    : rTier === 8
+                    ? hasDedicatedRow
+                      ? []
+                      : [isWestboundLane || isSouthboundLane ? TILE_SIZE * 0.625 : TILE_SIZE * 0.375]
+                    : hasDedicatedRow
+                    ? isWideDiv
+                      ? isWestboundLane || isSouthboundLane
+                        ? [TILE_SIZE * 0.34]
+                        : [TILE_SIZE * 0.68]
+                      : []
+                    : isWideDiv
+                    ? [TILE_SIZE * 0.34, TILE_SIZE * 0.68]
+                    : [TILE_SIZE * 0.5];
                 for (const off of offsets) {
                   ctx.beginPath();
                   if (axis === 'H') {
@@ -586,37 +493,8 @@ export function renderWorldBase(
             }
           } else if (rTier === 6) {
             // 2x2 Split-Lane Curved Ramp Vector Pass renders cleanly below
-          } else if ((rTier === 1 || rTier === 2 || rTier === 7) && !inIntersection && cam.zoom >= 0.65) {
-            if (rTier === 7) {
-              ctx.strokeStyle = 'rgba(148, 163, 184, 0.36)';
-              ctx.lineWidth = 0.9;
-              if (axis === 'V') {
-                ctx.beginPath();
-                ctx.moveTo(px + 1.5, py);
-                ctx.lineTo(px + 1.5, py + TILE_SIZE);
-                ctx.moveTo(px + TILE_SIZE - 1.5, py);
-                ctx.lineTo(px + TILE_SIZE - 1.5, py + TILE_SIZE);
-                ctx.stroke();
-              } else if (axis === 'H') {
-                ctx.beginPath();
-                ctx.moveTo(px, py + 1.5);
-                ctx.lineTo(px + TILE_SIZE, py + 1.5);
-                ctx.moveTo(px, py + TILE_SIZE - 1.5);
-                ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE - 1.5);
-                ctx.stroke();
-              }
-              ctx.strokeStyle = '#f59e0b';
-              ctx.lineWidth = 1.6;
-              ctx.beginPath();
-              if (axis === 'V') {
-                ctx.moveTo(px + TILE_SIZE / 2, py);
-                ctx.lineTo(px + TILE_SIZE / 2, py + TILE_SIZE);
-              } else if (axis === 'H') {
-                ctx.moveTo(px, py + TILE_SIZE / 2);
-                ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE / 2);
-              }
-              ctx.stroke();
-            } else if (rTier === 2 && cam.zoom >= 0.8) {
+          } else if ((rTier === 1 || rTier === 2) && !inIntersection && cam.zoom >= 0.65) {
+            if (rTier === 2 && cam.zoom >= 0.8) {
               ctx.strokeStyle = 'rgba(234, 179, 8, 0.65)';
               ctx.lineWidth = 1;
               ctx.beginPath();
@@ -630,7 +508,7 @@ export function renderWorldBase(
               ctx.stroke();
             }
 
-            if (cam.zoom >= (rTier === 7 ? 0.78 : 0.9)) {
+            if (cam.zoom >= 0.9) {
               ctx.fillStyle = 'rgba(248, 250, 252, 0.75)';
               if (axis === 'V' && y > 0 && isSurfaceIntersectionBox(gameState, x, y - 1)) {
                 ctx.fillRect(px + TILE_SIZE / 2 + 1, py + 2, TILE_SIZE / 2 - 3, 1.8);
@@ -647,9 +525,9 @@ export function renderWorldBase(
             }
           }
 
-          // Painted white RHT stop bars on local, collector & 1-tile concession roads approaching an at-grade RR level crossing
+          // Painted white RHT stop bars on local & collector roads approaching an at-grade RR level crossing
           if (
-            (rTier === 1 || rTier === 2 || rTier === 7) &&
+            (rTier === 1 || rTier === 2) &&
             !inIntersection &&
             cam.zoom >= 0.72 &&
             !getRegionalCrossingTypeAt(gameState, x, y)

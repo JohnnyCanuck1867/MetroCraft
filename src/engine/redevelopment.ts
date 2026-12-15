@@ -821,7 +821,7 @@ export function planRedevelopmentZone(st: GameState): RedevelopmentZone | null {
   ];
   if (urbanizedConcession) {
     summaryBullets.push(
-      'Dense growth on both sides converts the Concession stretch to a 50–60 km/h urban arterial (unlocks streetcars along that strip).'
+      'Dense growth on both sides converts the County Road / Highway stretch to a 50–60 km/h urban arterial (unlocks streetcars along that strip).'
     );
   }
   if (walkableDowngradeCount > 0) {
