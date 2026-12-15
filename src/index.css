@@ -74,6 +74,25 @@
     --mc-lever-hold: #ff4d42;
     --mc-lever-ready: #ffd60a;
     --mc-lever-run: #2fd05b;
+
+    --mc-ivory-cap-top: #f4f1ea;
+    --mc-ivory-cap-bottom: #d8d3c5;
+    --mc-ivory-text-read: #4b5563;
+    --mc-ivory-text-unread: #991b1b;
+  }
+
+  @keyframes mcSlowBlink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.25; }
+  }
+  .animate-slow-blink {
+    animation: mcSlowBlink 2.2s infinite ease-in-out;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .animate-slow-blink {
+      animation: none;
+      opacity: 1;
+    }
   }
 
   html,

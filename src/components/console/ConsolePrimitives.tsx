@@ -66,6 +66,7 @@ interface ScrewPillProps {
   washColor?: string;
   washOpacityVar?: string;
   onClick?: () => void;
+  disabled?: boolean;
   ariaLabel?: string;
   className?: string;
   style?: React.CSSProperties;
@@ -82,6 +83,7 @@ export const ScrewPill: React.FC<ScrewPillProps> = ({
   washColor,
   washOpacityVar,
   onClick,
+  disabled = false,
   ariaLabel,
   className = '',
   style,
@@ -209,13 +211,16 @@ export const ScrewPill: React.FC<ScrewPillProps> = ({
     return (
       <button
         type="button"
+        disabled={disabled}
         onClick={onClick}
         aria-label={ariaLabel ?? label}
         aria-pressed={lit}
-        className={`group min-h-[44px] inline-flex items-center justify-center cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 ${className}`}
+        className={`group min-h-[44px] inline-flex items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 ${
+          disabled ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'
+        } ${className}`}
       >
         <span
-          className={`${pillClasses} group-active:translate-y-[1px]`}
+          className={`${pillClasses} ${disabled ? '' : 'group-active:translate-y-[1px]'}`}
           style={{
             background: pillBackground,
             boxShadow: pillShadow,
@@ -376,6 +381,7 @@ interface LcdPillProps {
   onRandomize?: () => void;
   randomizeAriaLabel?: string;
   randomizeTitle?: string;
+  disabled?: boolean;
   className?: string;
 }
 
@@ -384,11 +390,16 @@ export const LcdPill: React.FC<LcdPillProps> = ({
   onRandomize,
   randomizeAriaLabel = 'Randomize',
   randomizeTitle,
+  disabled = false,
   className = '',
 }) => {
   return (
     <div
-      className={`flex items-stretch rounded-xl overflow-hidden border-2 border-zinc-900 bg-[#0b1410] shadow-[inset_0_3px_8px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.36)] transition-all duration-150 motion-reduce:transition-none focus-within:bg-[#0f2119] focus-within:border-emerald-400/75 focus-within:shadow-[inset_0_0_16px_rgba(125,255,155,0.28),0_0_12px_rgba(125,255,155,0.26)] ${className}`}
+      className={`flex items-stretch rounded-xl overflow-hidden border-2 bg-[#0b1410] shadow-[inset_0_3px_8px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.36)] transition-all duration-150 motion-reduce:transition-none ${
+        disabled
+          ? 'border-zinc-900/95 opacity-95'
+          : 'border-zinc-900 focus-within:bg-[#0f2119] focus-within:border-emerald-400/75 focus-within:shadow-[inset_0_0_16px_rgba(125,255,155,0.28),0_0_12px_rgba(125,255,155,0.26)]'
+      } ${className}`}
     >
       <div className="flex-1 min-w-0 flex items-center">{children}</div>
       {onRandomize && (
@@ -399,10 +410,11 @@ export const LcdPill: React.FC<LcdPillProps> = ({
           />
           <button
             type="button"
+            disabled={disabled}
             onClick={onRandomize}
             aria-label={randomizeAriaLabel}
             title={randomizeTitle ?? randomizeAriaLabel}
-            className="w-[44px] min-h-[44px] shrink-0 flex items-center justify-center transition-all duration-100 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-300 active:brightness-90 active:shadow-[inset_0_2px_5px_rgba(0,0,0,0.55)]"
+            className="w-[44px] min-h-[44px] shrink-0 flex items-center justify-center transition-all duration-100 motion-reduce:transition-none cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-300 enabled:active:brightness-90 enabled:active:shadow-[inset_0_2px_5px_rgba(0,0,0,0.55)]"
             style={{
               background:
                 'linear-gradient(180deg, var(--mc-teal-key-top) 0%, var(--mc-teal-key-bottom) 100%)',

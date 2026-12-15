@@ -4,6 +4,8 @@ import { ScrewPill } from './ConsolePrimitives';
 interface PushLeverProps {
   cityName: string;
   onLaunch: () => void;
+  paused?: boolean;
+  onLatchChange?: (latch: 0 | 1 | 2) => void;
 }
 
 const SLOP_PX = 8;
@@ -27,10 +29,21 @@ const smoothstep = (e0: number, e1: number, x: number) => {
 
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - clamp01(t), 3);
 
-export const PushLever: React.FC<PushLeverProps> = ({ cityName, onLaunch }) => {
+export const PushLever: React.FC<PushLeverProps> = ({
+  cityName,
+  onLaunch,
+  paused = false,
+  onLatchChange,
+}) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const channelRef = useRef<HTMLDivElement | null>(null);
   const handleRef = useRef<HTMLDivElement | null>(null);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const onLatchChangeRef = useRef(onLatchChange);
+  onLatchChangeRef.current = onLatchChange;
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const noiseBufferRef = useRef<AudioBuffer | null>(null);
 
   const [latch, setLatch] = useState<0 | 1 | 2>(0);
   const latchRef = useRef<0 | 1 | 2>(0);
@@ -73,6 +86,76 @@ export const PushLever: React.FC<PushLeverProps> = ({ cityName, onLaunch }) => {
     }
   }, []);
 
+  const playAirBrakeSound = useCallback((kind: 'ready' | 'hold' | 'run') => {
+    try {
+      const AudioCtor =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtor) return;
+
+      let ctx = audioCtxRef.current;
+      if (!ctx || ctx.state === 'closed') {
+        ctx = new AudioCtor();
+        audioCtxRef.current = ctx;
+        noiseBufferRef.current = null;
+      }
+      if (ctx.state === 'suspended') {
+        void ctx.resume();
+      }
+
+      if (!noiseBufferRef.current) {
+        const len = Math.floor(ctx.sampleRate * 0.4);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i += 1) {
+          data[i] = Math.random() * 2 - 1;
+        }
+        noiseBufferRef.current = buf;
+      }
+
+      const now = ctx.currentTime;
+
+      // Mechanical detent relay click / clunk
+      const osc = ctx.createOscillator();
+      const oscGain = ctx.createGain();
+      osc.type = 'triangle';
+      const fStart = kind === 'run' ? 155 : kind === 'ready' ? 125 : 92;
+      const fEnd = kind === 'run' ? 48 : kind === 'ready' ? 62 : 50;
+      const oscDur = kind === 'run' ? 0.075 : 0.045;
+      osc.frequency.setValueAtTime(fStart, now);
+      osc.frequency.exponentialRampToValueAtTime(fEnd, now + oscDur);
+      oscGain.gain.setValueAtTime(kind === 'run' ? 0.16 : 0.12, now);
+      oscGain.gain.exponentialRampToValueAtTime(0.001, now + oscDur);
+      osc.connect(oscGain);
+      oscGain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + oscDur + 0.01);
+
+      // Pneumatic air-brake release / set hiss
+      const noise = ctx.createBufferSource();
+      noise.buffer = noiseBufferRef.current;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(kind === 'ready' ? 1250 : kind === 'run' ? 950 : 750, now);
+      filter.Q.setValueAtTime(1.1, now);
+
+      const hissGain = ctx.createGain();
+      const peakGain = kind === 'ready' ? 0.09 : kind === 'run' ? 0.07 : 0.055;
+      const hissDur = kind === 'ready' ? 0.32 : kind === 'run' ? 0.22 : 0.17;
+      hissGain.gain.setValueAtTime(0.001, now);
+      hissGain.gain.linearRampToValueAtTime(peakGain, now + 0.014);
+      hissGain.gain.exponentialRampToValueAtTime(0.001, now + hissDur);
+
+      noise.connect(filter);
+      filter.connect(hissGain);
+      hissGain.connect(ctx.destination);
+      noise.start(now);
+      noise.stop(now + hissDur + 0.02);
+    } catch {
+      // Ignore browser Web Audio restrictions
+    }
+  }, []);
+
   const getTravelPx = useCallback(() => {
     const ch = channelRef.current;
     const h = handleRef.current;
@@ -109,15 +192,27 @@ export const PushLever: React.FC<PushLeverProps> = ({ cityName, onLaunch }) => {
     [getTravelPx]
   );
 
-  const syncLatch = useCallback((next: 0 | 1 | 2) => {
-    if (latchRef.current !== next) {
-      latchRef.current = next;
-      setLatch(next);
-    }
-    if (next >= 1) {
-      reachedReadyOrRunRef.current = true;
-    }
-  }, []);
+  const syncLatch = useCallback(
+    (next: 0 | 1 | 2) => {
+      if (latchRef.current !== next) {
+        const prev = latchRef.current;
+        latchRef.current = next;
+        setLatch(next);
+        onLatchChangeRef.current?.(next);
+        if (next === 1 && prev === 0) {
+          playAirBrakeSound('ready');
+        } else if (next === 0 && prev === 1) {
+          playAirBrakeSound('hold');
+        } else if (next === 2) {
+          playAirBrakeSound('run');
+        }
+      }
+      if (next >= 1) {
+        reachedReadyOrRunRef.current = true;
+      }
+    },
+    [playAirBrakeSound]
+  );
 
   const cancelAllMotion = useCallback(() => {
     if (animRafRef.current) {
@@ -174,6 +269,7 @@ export const PushLever: React.FC<PushLeverProps> = ({ cityName, onLaunch }) => {
 
   const runPeek = useCallback(() => {
     if (
+      pausedRef.current ||
       lockedRef.current ||
       reachedReadyOrRunRef.current ||
       !hasNudgedRef.current ||
@@ -186,7 +282,7 @@ export const PushLever: React.FC<PushLeverProps> = ({ cityName, onLaunch }) => {
     peekCountRef.current += 1;
     animateP(0, 0.12, 170, () => {
       const holdBack = window.setTimeout(() => {
-        if (lockedRef.current || isDraggingRef.current || holdActiveRef.current) return;
+        if (pausedRef.current || lockedRef.current || isDraggingRef.current || holdActiveRef.current) return;
         animateP(pRef.current, 0, 210, () => {
           scheduleIdlePeekRef.current(true);
         });
@@ -199,6 +295,7 @@ export const PushLever: React.FC<PushLeverProps> = ({ cityName, onLaunch }) => {
     (resetElapsed = true) => {
       clearIdleTimer();
       if (
+        pausedRef.current ||
         lockedRef.current ||
         reachedReadyOrRunRef.current ||
         !hasNudgedRef.current ||
@@ -384,8 +481,47 @@ export const PushLever: React.FC<PushLeverProps> = ({ cityName, onLaunch }) => {
       ro?.disconnect();
       cancelAllMotion();
       clearIdleTimer();
+      try {
+        if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
+          void audioCtxRef.current.close();
+        }
+      } catch {
+        // Ignore close error
+      }
     };
   }, [applyVisualP, cancelAllMotion, clearIdleTimer, scheduleIdlePeek]);
+
+  useEffect(() => {
+    if (paused) {
+      if (idleStartedAtRef.current !== null) {
+        const elapsed = performance.now() - idleStartedAtRef.current;
+        idleRemainingRef.current = Math.max(200, idleRemainingRef.current - elapsed);
+      }
+      clearIdleTimer();
+    } else {
+      scheduleIdlePeek(false);
+    }
+  }, [paused, clearIdleTimer, scheduleIdlePeek]);
+
+  // Soft continuous READY idle haptic thrum (spaced 8ms pulse) while latched at midpoint
+  useEffect(() => {
+    if (latch !== 1 || paused || reducedMotionRef.current) return;
+
+    const pulseIfActive = () => {
+      if (
+        !document.hidden &&
+        !pausedRef.current &&
+        !lockedRef.current &&
+        !reducedMotionRef.current &&
+        latchRef.current === 1
+      ) {
+        vibrate(8);
+      }
+    };
+
+    const intervalId = window.setInterval(pulseIfActive, 750);
+    return () => window.clearInterval(intervalId);
+  }, [latch, paused, vibrate]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (lockedRef.current) return;
@@ -524,7 +660,7 @@ export const PushLever: React.FC<PushLeverProps> = ({ cityName, onLaunch }) => {
   return (
     <div
       ref={rootRef}
-      className="flex items-stretch justify-end gap-1.5 sm:gap-2 select-none"
+      className="h-full pt-2 sm:pt-2.5 flex items-stretch justify-end gap-1.5 sm:gap-2 select-none"
       style={
         {
           '--lever-hold-a': '1',
@@ -534,7 +670,7 @@ export const PushLever: React.FC<PushLeverProps> = ({ cityName, onLaunch }) => {
       }
     >
       {/* Left Label Column: Riveted Cutout Signal Pills (non-interactive) */}
-      <div className="relative flex flex-col justify-between py-6 sm:py-7 items-end shrink-0">
+      <div className="relative flex flex-col justify-between pt-2.5 pb-3 sm:pt-3 sm:pb-4 items-end shrink-0">
         <ScrewPill
           compact
           variant="cutout"
@@ -564,7 +700,7 @@ export const PushLever: React.FC<PushLeverProps> = ({ cityName, onLaunch }) => {
       {/* Narrow Track Guard (~1/3 width) Centered Behind Overhanging Master Handle */}
       <div
         ref={channelRef}
-        className="relative w-[50px] sm:w-[56px] h-[188px] sm:h-[210px] py-[4px] flex justify-center touch-none overflow-visible shrink-0"
+        className="relative w-[50px] sm:w-[56px] h-full min-h-[250px] sm:min-h-[276px] py-[4px] flex justify-center touch-none overflow-visible shrink-0"
       >
         {/* Narrow Bevelled Metallic Grey Guard Rail & Recessed Vertical Slot */}
         <div

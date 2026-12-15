@@ -561,10 +561,19 @@ export function renderRailTrackAndLoopLayers(
         ctx.lineWidth = 1.05;
         for (const ro of railOffsets) traceSegment(ro);
       } else {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = corridorWidth;
+        // Multi-layer stroke banding (grey backing, black core, silver cap)
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = corridorWidth + 1.6;
         if (trState === 'draft') ctx.setLineDash([4, 3]);
         else if (tr.tier < 0 && opts.activeElevationView === 'all') ctx.setLineDash([5, 4]);
+        traceSegment();
+
+        ctx.strokeStyle = '#18181b';
+        ctx.lineWidth = Math.max(1.0, corridorWidth - 0.4);
+        traceSegment();
+
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 0.8;
         traceSegment();
       }
 

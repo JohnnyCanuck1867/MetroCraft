@@ -7,6 +7,7 @@ interface UrbanEvolutionDialProps {
   onChange: (next: boolean) => void;
   showInfo: boolean;
   onToggleInfo: () => void;
+  disabled?: boolean;
 }
 
 export const UrbanEvolutionDial: React.FC<UrbanEvolutionDialProps> = ({
@@ -14,10 +15,12 @@ export const UrbanEvolutionDial: React.FC<UrbanEvolutionDialProps> = ({
   onChange,
   showInfo,
   onToggleInfo,
+  disabled = false,
 }) => {
   const dragStartRef = useRef<{ x: number; didDrag: boolean } | null>(null);
 
   const handleKnobPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (disabled) return;
     dragStartRef.current = { x: e.clientX, didDrag: false };
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -27,6 +30,7 @@ export const UrbanEvolutionDial: React.FC<UrbanEvolutionDialProps> = ({
   };
 
   const handleKnobPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (disabled) return;
     const start = dragStartRef.current;
     if (!start) return;
     const dx = e.clientX - start.x;
@@ -50,7 +54,7 @@ export const UrbanEvolutionDial: React.FC<UrbanEvolutionDialProps> = ({
     } catch {
       // Ignore
     }
-    if (start && !start.didDrag) {
+    if (!disabled && start && !start.didDrag) {
       onChange(!enableRedevelopments);
     }
   };
@@ -68,13 +72,14 @@ export const UrbanEvolutionDial: React.FC<UrbanEvolutionDialProps> = ({
       </div>
 
       {/* DORMANT & ACTIVE Riveted Pill Labels Anchored Over Their Upper Ticks */}
-      <div className="flex items-center justify-center gap-1 sm:gap-2 -mb-0.5">
+      <div className="flex items-center justify-center gap-1.5 sm:gap-2 -mb-2 relative z-10">
         <ScrewPill
           compact
           variant="cutout"
           fastener="rivet"
           label="DORMANT"
           lit={!enableRedevelopments}
+          disabled={disabled}
           onClick={() => onChange(false)}
           ariaLabel="Set Urban Evolution to Dormant"
         />
@@ -84,14 +89,15 @@ export const UrbanEvolutionDial: React.FC<UrbanEvolutionDialProps> = ({
           fastener="rivet"
           label="ACTIVE"
           lit={enableRedevelopments}
+          disabled={disabled}
           onClick={() => onChange(true)}
           ariaLabel="Set Urban Evolution to Active"
         />
       </div>
 
       {/* Condensed Rotary Dial + Lower-Right (i) Info Key */}
-      <div className="relative mt-1 w-full flex items-center justify-center select-none">
-        <div className="relative w-[94px] h-[62px] sm:w-[108px] sm:h-[70px] flex items-center justify-center">
+      <div className="relative mt-0 w-full flex items-center justify-center select-none">
+        <div className="relative w-[94px] h-[60px] sm:w-[108px] sm:h-[68px] flex items-center justify-center">
           {/* Left (-135deg) & Right (-45deg) Detent Ticks */}
           <div
             aria-hidden="true"
@@ -126,6 +132,7 @@ export const UrbanEvolutionDial: React.FC<UrbanEvolutionDialProps> = ({
             role="switch"
             aria-checked={enableRedevelopments}
             aria-label={`Urban Evolution: ${enableRedevelopments ? 'Active' : 'Dormant'}`}
+            disabled={disabled}
             onPointerDown={handleKnobPointerDown}
             onPointerMove={handleKnobPointerMove}
             onPointerUp={handleKnobPointerUp}
@@ -133,6 +140,7 @@ export const UrbanEvolutionDial: React.FC<UrbanEvolutionDialProps> = ({
               dragStartRef.current = null;
             }}
             onKeyDown={(e) => {
+              if (disabled) return;
               if (e.key === 'ArrowLeft') {
                 e.preventDefault();
                 onChange(false);
@@ -144,7 +152,9 @@ export const UrbanEvolutionDial: React.FC<UrbanEvolutionDialProps> = ({
                 onChange(!enableRedevelopments);
               }
             }}
-            className="relative top-[2px] w-[56px] h-[56px] sm:w-[64px] sm:h-[64px] rounded-full flex items-center justify-center touch-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
+            className={`relative top-[2px] w-[56px] h-[56px] sm:w-[64px] sm:h-[64px] rounded-full flex items-center justify-center touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 ${
+              disabled ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'
+            }`}
           >
             {/* Recessed dark well ring around dial */}
             <span
@@ -185,7 +195,7 @@ export const UrbanEvolutionDial: React.FC<UrbanEvolutionDialProps> = ({
           open={showInfo}
           onClick={onToggleInfo}
           ariaLabel="About Urban Evolution"
-          className="absolute -right-1.5 -bottom-1.5 sm:right-1 sm:bottom-0"
+          className="absolute right-0 bottom-0.5 sm:right-1 sm:bottom-0.5"
         />
 
         {showInfo && (

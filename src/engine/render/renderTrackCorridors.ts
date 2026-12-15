@@ -210,13 +210,27 @@ export function renderCurvedTrackCorridors(
         : isWideScCorr
         ? [-2.5, 2.5]
         : [-1.8, 1.8];
-    ctx.strokeStyle = corr.mode === 'streetcar' || corr.mode === 'lrt' ? '#e2e8f0' : '#d4d4d8';
-    ctx.lineWidth = 1.15;
     if (corrState === 'draft') ctx.setLineDash([4, 3]);
     for (const off of offsets) {
+      // 1. Grey backing (outer stripe ~3px)
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 2.8;
+      traceOffsetRail(off);
+      ctx.stroke();
+
+      // 2. Black core (inner stripe ~2px)
+      ctx.strokeStyle = '#18181b';
+      ctx.lineWidth = 1.6;
+      traceOffsetRail(off);
+      ctx.stroke();
+
+      // 3. Silver/grey cap (~1px highlight)
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 0.8;
       traceOffsetRail(off);
       ctx.stroke();
     }
+    ctx.setLineDash([]);
 
     if (corrState === 'under_construction') {
       ctx.strokeStyle = 'rgba(249, 115, 22, 0.72)';

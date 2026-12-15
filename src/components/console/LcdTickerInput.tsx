@@ -7,6 +7,7 @@ interface LcdTickerInputProps {
   maxLength: number;
   placeholder?: string;
   ariaLabel: string;
+  disabled?: boolean;
 }
 
 const TICKER_SPEED_PX_PER_SEC = 35;
@@ -19,6 +20,7 @@ export const LcdTickerInput: React.FC<LcdTickerInputProps> = ({
   maxLength,
   placeholder,
   ariaLabel,
+  disabled = false,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const measureRef = useRef<HTMLSpanElement | null>(null);
@@ -35,6 +37,10 @@ export const LcdTickerInput: React.FC<LcdTickerInputProps> = ({
     mq.addEventListener('change', sync);
     return () => mq.removeEventListener('change', sync);
   }, []);
+
+  useEffect(() => {
+    if (disabled) setFocused(false);
+  }, [disabled]);
 
   const recomputeOverflow = useCallback(() => {
     const box = containerRef.current;
@@ -115,10 +121,11 @@ export const LcdTickerInput: React.FC<LcdTickerInputProps> = ({
         maxLength={maxLength}
         placeholder={placeholder}
         aria-label={ariaLabel}
+        disabled={disabled}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         onChange={(e) => onChange(e.target.value)}
-        className={`font-lcd w-full min-w-0 bg-transparent text-[15px] sm:text-base font-normal tracking-wider focus:outline-none placeholder:text-[var(--mc-lcd-placeholder)] ${
+        className={`font-lcd w-full min-w-0 bg-transparent text-[15px] sm:text-base font-normal tracking-wider focus:outline-none placeholder:text-[var(--mc-lcd-placeholder)] disabled:cursor-not-allowed disabled:opacity-90 ${
           tickerActive
             ? 'text-transparent caret-transparent select-none'
             : !focused && reducedMotion && overflowPx > 1
@@ -149,6 +156,7 @@ interface LcdSeedInputProps {
   value: number;
   onChange: (next: number) => void;
   ariaLabel?: string;
+  disabled?: boolean;
 }
 
 export const LcdSeedInput: React.FC<LcdSeedInputProps> = ({
@@ -156,12 +164,17 @@ export const LcdSeedInput: React.FC<LcdSeedInputProps> = ({
   value,
   onChange,
   ariaLabel = 'Terrain seed',
+  disabled = false,
 }) => {
   const formatSeed = (n: number) =>
     String(Math.max(0, Math.min(99999, Math.floor(Number.isFinite(n) ? n : 0)))).padStart(5, '0');
 
   const [focused, setFocused] = useState(false);
   const [draft, setDraft] = useState(() => formatSeed(value));
+
+  useEffect(() => {
+    if (disabled) setFocused(false);
+  }, [disabled]);
 
   useEffect(() => {
     if (!focused) {
@@ -177,6 +190,7 @@ export const LcdSeedInput: React.FC<LcdSeedInputProps> = ({
       pattern="[0-9]*"
       maxLength={5}
       aria-label={ariaLabel}
+      disabled={disabled}
       value={focused ? draft : formatSeed(value)}
       onFocus={(e) => {
         setFocused(true);
@@ -220,7 +234,7 @@ export const LcdSeedInput: React.FC<LcdSeedInputProps> = ({
           e.currentTarget.blur();
         }
       }}
-      className="font-lcd w-full min-w-0 min-h-[44px] px-1 sm:px-1.5 bg-transparent text-center text-[14px] sm:text-base font-normal tracking-[0.02em] sm:tracking-wider text-[var(--mc-lcd-text)] focus:outline-none tabular-nums"
+      className="font-lcd w-full min-w-0 min-h-[44px] px-1 sm:px-1.5 bg-transparent text-center text-[14px] sm:text-base font-normal tracking-[0.02em] sm:tracking-wider text-[var(--mc-lcd-text)] focus:outline-none tabular-nums disabled:cursor-not-allowed disabled:opacity-90"
     />
   );
 };

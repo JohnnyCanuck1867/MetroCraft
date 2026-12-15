@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CANADIAN_CITIES, GameMode, GameState } from '../types/game';
 import { deleteSavedCity, getSavedCities, normalizeLoadedState, SaveSlotSummary } from '../utils/storage';
-import { FolderOpen, BookOpen, GraduationCap, PlusCircle, Upload, Trash2 } from 'lucide-react';
+import { FolderOpen, BookOpen, GraduationCap, PlusCircle, Upload, Trash2, Mail } from 'lucide-react';
 import { VisualGuideContent } from './VisualGuideContent';
 import { TutorialMode } from '../engine/tutorial';
 import { APP_VERSION } from '../version';
@@ -11,6 +11,8 @@ import { LcdSeedInput, LcdTickerInput } from './console/LcdTickerInput';
 import { OperatingModeSwitches } from './console/OperatingModeSwitches';
 import { UrbanEvolutionDial } from './console/UrbanEvolutionDial';
 import { PushLever } from './console/PushLever';
+import { InboxConsole } from './console/InboxConsole';
+import { createInitialInboxMessages } from './console/inboxMessages';
 
 interface TitleScreenProps {
   onStartNewCity: (opts: {
@@ -35,6 +37,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 }) => {
   const [tab, setTab] = useState<'new' | 'load' | 'guide'>('new');
   const [lastMainTab, setLastMainTab] = useState<'new' | 'load'>('new');
+  const [isInboxOpen, setIsInboxOpen] = useState<boolean>(false);
+  const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
+  const [readIds, setReadIds] = useState<Record<string, boolean>>({});
   const [cityName, setCityName] = useState<string>(
     () => CANADIAN_CITIES[Math.floor(Math.random() * CANADIAN_CITIES.length)] || CANADIAN_CITIES[0]
   );
@@ -47,11 +52,24 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const [seed, setSeed] = useState<number>(() => Math.floor(1 + Math.random() * 99999));
   const [saves, setSaves] = useState<SaveSlotSummary[]>([]);
   const [importError, setImportError] = useState<string | null>(null);
+  const [leverLatch, setLeverLatch] = useState<0 | 1 | 2>(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const previewTapsRef = useRef<number[]>([]);
+  const mainPanelRef = useRef<HTMLDivElement | null>(null);
+  const historyDepthRef = useRef<0 | 1 | 2>(0);
+  const ignorePopCountRef = useRef<number>(0);
+  const isInboxOpenRef = useRef(isInboxOpen);
+  const selectedMessageIdRef = useRef(selectedMessageId);
+  isInboxOpenRef.current = isInboxOpen;
+  selectedMessageIdRef.current = selectedMessageId;
+
+  const controlsLocked = leverLatch >= 1 || isLaunching;
 
   useEffect(() => {
     setSaves(getSavedCities());
+    if (tab !== 'new') {
+      setLeverLatch(0);
+    }
   }, [tab]);
 
   useEffect(() => {
@@ -62,6 +80,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   }, [cityName, agencyEdited]);
 
   const handleRandomCity = () => {
+    if (controlsLocked) return;
     const pool = CANADIAN_CITIES.filter(
       (c) => c.toLowerCase() !== cityName.trim().toLowerCase()
     );
@@ -88,6 +107,112 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
   const selectedCity = cityName.trim() || CANADIAN_CITIES[0];
 
+  const inboxMessages = useMemo(
+    () =>
+      createInitialInboxMessages(cityName, agencyName).map((msg) => ({
+        ...msg,
+        read: Boolean(readIds[msg.id]),
+      })),
+    [cityName, agencyName, readIds]
+  );
+
+  const unreadCount = inboxMessages.filter((m) => !m.read).length;
+  const msgUnread = unreadCount > 0;
+
+  useEffect(() => {
+    const el = mainPanelRef.current as (HTMLDivElement & { inert?: boolean }) | null;
+    if (el) {
+      el.inert = isInboxOpen;
+    }
+  }, [isInboxOpen]);
+
+  const handleOpenInbox = useCallback(() => {
+    setIsInboxOpen(true);
+    try {
+      if (historyDepthRef.current === 0) {
+        window.history.pushState({ mcInboxLevel: 'inbox' }, '');
+        historyDepthRef.current = 1;
+      }
+    } catch {
+      // Ignore history restriction
+    }
+  }, []);
+
+  const handleSelectMessage = useCallback((id: string) => {
+    setSelectedMessageId(id);
+    setReadIds((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+    try {
+      if (historyDepthRef.current === 1) {
+        window.history.pushState({ mcInboxLevel: 'letter' }, '');
+        historyDepthRef.current = 2;
+      }
+    } catch {
+      // Ignore history restriction
+    }
+  }, []);
+
+  const handleBackToInbox = useCallback(() => {
+    if (historyDepthRef.current === 2) {
+      try {
+        window.history.back();
+        return;
+      } catch {
+        // Fallback below
+      }
+    }
+    historyDepthRef.current = isInboxOpenRef.current ? 1 : 0;
+    setSelectedMessageId(null);
+  }, []);
+
+  const handleBackToMain = useCallback(() => {
+    const depth = historyDepthRef.current;
+    historyDepthRef.current = 0;
+    setSelectedMessageId(null);
+    setIsInboxOpen(false);
+    if (depth > 0) {
+      try {
+        ignorePopCountRef.current += 1;
+        window.history.go(-depth);
+      } catch {
+        ignorePopCountRef.current = 0;
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      if (ignorePopCountRef.current > 0) {
+        ignorePopCountRef.current -= 1;
+        return;
+      }
+      if (selectedMessageIdRef.current !== null) {
+        historyDepthRef.current = 1;
+        setSelectedMessageId(null);
+      } else if (isInboxOpenRef.current) {
+        historyDepthRef.current = 0;
+        setIsInboxOpen(false);
+      }
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isInboxOpenRef.current) {
+        e.preventDefault();
+        if (selectedMessageIdRef.current !== null) {
+          handleBackToInbox();
+        } else {
+          handleBackToMain();
+        }
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [handleBackToInbox, handleBackToMain]);
+
   const titleEngravedStyle: React.CSSProperties = {
     color: CONSOLE_TOKENS.titleNavy,
     textShadow: '0 1px 0 rgba(255, 255, 255, 0.34)',
@@ -95,27 +220,49 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 flex items-center justify-center text-zinc-900 overflow-y-auto p-1.5 sm:p-6 transition-colors duration-200 motion-reduce:transition-none ${
-        isLaunching ? 'z-[105] pointer-events-none overflow-hidden' : 'z-50'
+      className={`fixed inset-0 overflow-hidden text-zinc-900 transition-colors duration-200 motion-reduce:transition-none ${
+        isLaunching ? 'z-[105] pointer-events-none' : 'z-50'
       }`}
       style={{
         background: isLaunching
           ? 'transparent'
           : 'radial-gradient(ellipse at 50% 15%, #1e293b 0%, #0b0f17 62%, #05070b 100%)',
-        paddingTop: 'max(0.375rem, env(safe-area-inset-top))',
-        paddingBottom: 'max(0.375rem, env(safe-area-inset-bottom))',
       }}
     >
-      {/* Brushed Metallic Medium-Grey Subway Dispatch Console */}
+      {/* Secondary Cab & Inbox Console (pans in from right with ~5% upward drift) */}
+      <InboxConsole
+        messages={inboxMessages}
+        selectedMessageId={selectedMessageId}
+        onSelectMessage={handleSelectMessage}
+        onBackToInbox={handleBackToInbox}
+        onBackToMain={handleBackToMain}
+        isOpen={isInboxOpen}
+      />
+
+      {/* Main Console Viewport Stage (stays mounted, inert & hidden when panned to inbox) */}
       <div
-        className={`relative z-10 w-full max-w-2xl rounded-2xl border-2 border-zinc-300/65 overflow-hidden my-auto shadow-[0_26px_68px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,255,255,0.6),inset_0_-2px_0_rgba(0,0,0,0.45)] transition-all duration-[750ms] ease-in motion-reduce:transition-none ${
-          isLaunching ? 'translate-y-[115%] opacity-0' : 'translate-y-0 opacity-100'
+        ref={mainPanelRef}
+        aria-hidden={isInboxOpen}
+        className={`absolute inset-0 z-10 flex items-center justify-center overflow-y-auto p-1.5 sm:p-6 transition-transform duration-[450ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-opacity motion-reduce:duration-200 ${
+          isInboxOpen
+            ? '-translate-x-full translate-y-[5%] motion-reduce:translate-x-0 motion-reduce:translate-y-0 motion-reduce:opacity-0 pointer-events-none'
+            : 'translate-x-0 translate-y-0 opacity-100'
         }`}
         style={{
-          backgroundImage:
-            'repeating-linear-gradient(180deg, rgba(255,255,255,0.035) 0px, rgba(255,255,255,0.035) 1px, rgba(0,0,0,0.025) 1px, rgba(0,0,0,0.025) 3px), linear-gradient(155deg, #9aa3b2 0%, #7d8796 24%, #8d97a6 48%, #707a8a 78%, #656e7d 100%)',
+          paddingTop: 'max(0.375rem, env(safe-area-inset-top))',
+          paddingBottom: 'max(0.375rem, env(safe-area-inset-bottom))',
         }}
       >
+        {/* Brushed Metallic Medium-Grey Subway Dispatch Console */}
+        <div
+          className={`relative z-10 w-full max-w-2xl rounded-2xl border-2 border-zinc-300/65 overflow-hidden my-auto shadow-[0_26px_68px_rgba(0,0,0,0.92),inset_0_1px_0_rgba(255,255,255,0.6),inset_0_-2px_0_rgba(0,0,0,0.45)] transition-all duration-[750ms] ease-in motion-reduce:transition-none ${
+            isLaunching ? 'translate-y-[115%] opacity-0' : 'translate-y-0 opacity-100'
+          }`}
+          style={{
+            backgroundImage:
+              'repeating-linear-gradient(180deg, rgba(255,255,255,0.035) 0px, rgba(255,255,255,0.035) 1px, rgba(0,0,0,0.025) 1px, rgba(0,0,0,0.025) 3px), linear-gradient(155deg, #9aa3b2 0%, #7d8796 24%, #8d97a6 48%, #707a8a 78%, #656e7d 100%)',
+          }}
+        >
         {/* Corner Fasteners Outside Text Safe Zone */}
         {(
           [
@@ -167,7 +314,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   onTriggerTunnelPreview();
                 }
               }}
-              className="text-[10.5px] sm:text-[11px] font-mono font-extrabold tracking-wider text-zinc-950 tabular-nums whitespace-nowrap shrink-0 text-right"
+              className="text-[10.5px] sm:text-[11px] font-mono font-extrabold tracking-wider text-zinc-950 tabular-nums whitespace-nowrap shrink-0 text-right cursor-pointer"
               style={ENGRAVED_ON_SILVER_STYLE}
             >
               β{APP_VERSION}
@@ -177,7 +324,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
         {/* Gunmetal Tab Plate & Muted-Teal Soft Rubber Keys */}
         <div className="px-2.5 pt-2 pb-0.5 sm:px-5 sm:pt-2.5">
-          <GunmetalPlate className="px-3.5 py-2 sm:px-5 sm:py-3 space-y-0.5">
+          <GunmetalPlate className="px-5 py-3 sm:px-6 sm:py-3.5 space-y-2">
             <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Console mode">
               <RubberKey
                 role="tab"
@@ -206,15 +353,45 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 <span>Load City</span>
               </RubberKey>
             </div>
-            <RubberKey
-              slim
-              aria-expanded={tab === 'guide'}
-              onClick={() => setTab((prev) => (prev === 'guide' ? lastMainTab : 'guide'))}
-              className="whitespace-nowrap"
-            >
-              <BookOpen className="w-3.5 h-3.5 shrink-0" />
-              <span>Training Manuals</span>
-            </RubberKey>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2 items-center">
+              <RubberKey
+                slim
+                aria-expanded={tab === 'guide'}
+                onClick={() => setTab((prev) => (prev === 'guide' ? lastMainTab : 'guide'))}
+                className="whitespace-nowrap"
+              >
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                <span className="sm:hidden">Manuals</span>
+                <span className="hidden sm:inline">Training Manuals</span>
+              </RubberKey>
+
+              {/* Envelope-only Ivory Messages Key */}
+              <button
+                type="button"
+                onClick={handleOpenInbox}
+                aria-label={msgUnread ? `Messages (${unreadCount} unread)` : 'Messages (0 unread)'}
+                className="relative min-h-[34px] min-w-[40px] px-2.5 rounded-lg border border-[#d8d3c5]/80 border-b-[3px] border-b-[#8c8576] flex items-center justify-center shadow-[0_2px_5px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.8)] active:translate-y-[1.5px] active:border-b-[1.5px] cursor-pointer transition"
+                style={{
+                  background: 'linear-gradient(180deg, var(--mc-ivory-cap-top) 0%, var(--mc-ivory-cap-bottom) 100%)',
+                  color: msgUnread ? 'var(--mc-ivory-text-unread)' : 'var(--mc-ivory-text-read)',
+                }}
+                title={msgUnread ? 'Unread dispatch messages' : 'Messages read'}
+              >
+                <Mail
+                  strokeWidth={2.5}
+                  className={`w-4 h-4 shrink-0 ${msgUnread ? 'animate-slow-blink text-red-700' : 'text-zinc-600'}`}
+                />
+              </button>
+
+              {/* 2-Digit LCD Counter */}
+              <div
+                aria-label={`Unread messages: ${unreadCount}`}
+                className="relative px-2 py-1 rounded bg-[#0b1410] border border-zinc-800 text-xs font-lcd font-bold text-[#7dff9b] tracking-wider text-center min-w-[36px] shadow-[inset_0_1px_3px_rgba(0,0,0,0.85)]"
+              >
+                <span className="absolute inset-0 flex items-center justify-center text-[#7dff9b]/15 pointer-events-none select-none">88</span>
+                <span className="relative z-10">{String(unreadCount).padStart(2, '0')}</span>
+              </div>
+            </div>
           </GunmetalPlate>
         </div>
 
@@ -233,6 +410,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     City Name
                   </label>
                   <LcdPill
+                    disabled={controlsLocked}
                     onRandomize={handleRandomCity}
                     randomizeAriaLabel="Randomize city name"
                     randomizeTitle="Pick Random Canadian City"
@@ -244,6 +422,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                       maxLength={24}
                       placeholder="Enter city name"
                       ariaLabel="City name"
+                      disabled={controlsLocked}
                     />
                   </LcdPill>
                 </div>
@@ -257,6 +436,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     Terrain Seed
                   </label>
                   <LcdPill
+                    disabled={controlsLocked}
                     onRandomize={() => setSeed(Math.floor(1 + Math.random() * 99999))}
                     randomizeAriaLabel="Randomize terrain seed"
                     randomizeTitle="Randomize Terrain Seed"
@@ -266,21 +446,67 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                       value={seed}
                       onChange={setSeed}
                       ariaLabel="Terrain seed"
+                      disabled={controlsLocked}
                     />
                   </LcdPill>
                 </div>
               </div>
 
-              {/* Row 2: Agency Name (full-width LCD pill, no die cap) */}
+              {/* Row 2: Agency Name (full-width LCD pill, no die cap) + Recessed Lock LED */}
               <div>
-                <label
-                  htmlFor="mc-agency-name"
-                  className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-950 mb-0.5 sm:mb-1"
-                  style={ENGRAVED_ON_SILVER_STYLE}
-                >
-                  Agency Name
-                </label>
-                <LcdPill>
+                <div className="flex items-center justify-between gap-2 mb-0.5 sm:mb-1">
+                  <label
+                    htmlFor="mc-agency-name"
+                    className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-950"
+                    style={ENGRAVED_ON_SILVER_STYLE}
+                  >
+                    Agency Name
+                  </label>
+
+                  <div
+                    className="inline-flex items-center gap-1.5 select-none pr-0.5"
+                    role="status"
+                    aria-live="polite"
+                    title={
+                      controlsLocked
+                        ? 'Dispatch lever armed — data fields locked'
+                        : 'Data fields unlocked'
+                    }
+                  >
+                    <span
+                      className="text-[10px] font-extrabold uppercase tracking-wider"
+                      style={ENGRAVED_ON_SILVER_STYLE}
+                    >
+                      LOCK
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex items-center justify-center w-[13px] h-[13px] rounded-full bg-zinc-900/90 border border-zinc-700/85 shadow-[inset_0_1px_2px_rgba(0,0,0,0.95),0_1px_0_rgba(255,255,255,0.45)] p-[2px]"
+                    >
+                      <span
+                        className="w-full h-full rounded-full transition-all duration-150 motion-reduce:transition-none"
+                        style={
+                          controlsLocked
+                            ? {
+                                background:
+                                  'radial-gradient(circle at 35% 32%, #fef08a 0%, #f59e0b 52%, #b45309 100%)',
+                                boxShadow:
+                                  '0 0 8px rgba(245,158,11,0.95), 0 0 3px rgba(254,240,138,0.85)',
+                              }
+                            : {
+                                background:
+                                  'radial-gradient(circle at 35% 32%, #4a3019 0%, #2a1a0d 65%, #170d06 100%)',
+                                boxShadow: 'inset 0 1px 1px rgba(0,0,0,0.85)',
+                              }
+                        }
+                      />
+                    </span>
+                    <span className="sr-only">
+                      {controlsLocked ? 'Data fields locked' : 'Data fields unlocked'}
+                    </span>
+                  </div>
+                </div>
+                <LcdPill disabled={controlsLocked}>
                   <LcdTickerInput
                     id="mc-agency-name"
                     value={agencyName}
@@ -291,36 +517,44 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     maxLength={48}
                     placeholder="e.g. Port Elgin Transit"
                     ariaLabel="Agency name"
+                    disabled={controlsLocked}
                   />
                 </LcdPill>
               </div>
 
-              {/* Row 3: Operating Mode Interlocked Hard-Plastic Switches */}
-              <OperatingModeSwitches
-                mode={mode}
-                onChangeMode={setMode}
-                showInfo={showModeInfo}
-                onToggleInfo={() => {
-                  setShowEvolutionInfo(false);
-                  setShowModeInfo((prev) => !prev);
-                }}
-              />
+              {/* Lower Gunmetal Control Plate: Operating Mode Stacked Above Urban Evolution + Full-Height Push Lever */}
+              <GunmetalPlate className="px-3.5 py-3.5 sm:px-4 sm:py-4" screwAngles={[-26, 42, 16, -48]}>
+                <div className="grid grid-cols-[minmax(0,1fr)_126px] sm:grid-cols-[minmax(0,1fr)_164px] gap-2 sm:gap-5 items-stretch">
+                  <div className="flex flex-col gap-2.5 min-w-0">
+                    <OperatingModeSwitches
+                      mode={mode}
+                      onChangeMode={setMode}
+                      showInfo={showModeInfo}
+                      onToggleInfo={() => {
+                        setShowEvolutionInfo(false);
+                        setShowModeInfo((prev) => !prev);
+                      }}
+                      disabled={controlsLocked}
+                    />
 
-              {/* Row 4: Full-Width Gunmetal Control Plate (Urban Evolution Dial + Push Lever) */}
-              <GunmetalPlate className="px-3 py-2 sm:px-4 sm:py-2.5" screwAngles={[-26, 42, 16, -48]}>
-                <div className="grid grid-cols-[minmax(0,1fr)_124px] sm:grid-cols-[minmax(0,1fr)_144px] gap-3 sm:gap-5 items-center">
-                  <UrbanEvolutionDial
-                    enableRedevelopments={enableRedevelopments}
-                    onChange={setEnableRedevelopments}
-                    showInfo={showEvolutionInfo}
-                    onToggleInfo={() => {
-                      setShowModeInfo(false);
-                      setShowEvolutionInfo((prev) => !prev);
-                    }}
-                  />
+                    <div className="pt-2.5 border-t border-zinc-800/70">
+                      <UrbanEvolutionDial
+                        enableRedevelopments={enableRedevelopments}
+                        onChange={setEnableRedevelopments}
+                        showInfo={showEvolutionInfo}
+                        onToggleInfo={() => {
+                          setShowModeInfo(false);
+                          setShowEvolutionInfo((prev) => !prev);
+                        }}
+                        disabled={controlsLocked}
+                      />
+                    </div>
+                  </div>
 
                   <PushLever
                     cityName={selectedCity}
+                    paused={isInboxOpen}
+                    onLatchChange={setLeverLatch}
                     onLaunch={() =>
                       onStartNewCity({
                         cityName: selectedCity,
@@ -485,6 +719,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               </div>
             </div>
           )}
+        </div>
         </div>
       </div>
     </div>
