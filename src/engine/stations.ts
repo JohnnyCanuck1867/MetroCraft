@@ -1,6 +1,8 @@
 import {
   GameState,
   INFRA_SPECS,
+  PlatformTier,
+  ROAD_TIERS,
   RetailSpace,
   STATION_TIER_COSTS,
   Station,
@@ -10,7 +12,7 @@ import {
   UndergroundTier,
   isInfraOperational,
 } from '../types/game';
-import { inBounds } from './cityGenerator';
+import { idxOf, inBounds } from './cityGenerator';
 
 /**
  * Build the exact 3x1 tile coordinates for a platform anchored at (ax, ay)
@@ -48,9 +50,28 @@ export function getValidAnchorsForTier(
   sy: number,
   platforms: StationPlatform[],
   shaftTiers: (-1 | -2)[],
-  tier: UndergroundTier
+  tier: PlatformTier
 ): TileCoord[] {
-  if (tier === -1) {
+  if (tier === 0 || tier === -1) {
+    return [{ x: sx, y: sy }];
+  }
+
+  if (tier === 1) {
+    const surfacePlats = platforms.filter((p) => p.tier === 0);
+    if (surfacePlats.length > 0) {
+      const seen = new Set<string>([`${sx},${sy}`]);
+      const out: TileCoord[] = [{ x: sx, y: sy }];
+      for (const p of surfacePlats) {
+        for (const t of p.tiles) {
+          const k = `${t.x},${t.y}`;
+          if (!seen.has(k)) {
+            seen.add(k);
+            out.push({ x: t.x, y: t.y });
+          }
+        }
+      }
+      return out;
+    }
     return [{ x: sx, y: sy }];
   }
 
@@ -80,15 +101,19 @@ export function getValidAnchorsForTier(
 
 /**
  * Maximum platforms permitted at `tier`:
- * - Tier -1: always max 1 (since all must overlap the 1x1 surface entrance)
+ * - Tier 0 / -1: max 1 (must overlap the 1x1 station shell)
+ * - Tier +1: max 2 if Surface (0) has a 3x1 platform; max 1 if built directly atop (sx, sy)
  * - Tier -2 / -3: max 2 if the tier above has a full 3x1 platform; max 1 if the tier above is only a 1x1 express shaft
  */
 export function getMaxPlatformsForTier(
   platforms: StationPlatform[],
   shaftTiers: (-1 | -2)[],
-  tier: UndergroundTier
+  tier: PlatformTier
 ): number {
-  if (tier === -1) return 1;
+  if (tier === 0 || tier === -1) return 1;
+  if (tier === 1) {
+    return platforms.some((p) => p.tier === 0) ? 2 : 1;
+  }
   const aboveTier: -1 | -2 = tier === -2 ? -1 : -2;
   const abovePlatforms = platforms.filter((p) => p.tier === aboveTier);
   if (abovePlatforms.length > 0) return 2;
@@ -96,8 +121,48 @@ export function getMaxPlatformsForTier(
   return 0;
 }
 
+function validateAboveGroundTiles(
+  gameState: GameState,
+  tier: 0 | 1,
+  tiles: TileCoord[]
+): string | null {
+  for (const t of tiles) {
+    const ti = idxOf(t.x, t.y);
+    const rt = gameState.roadTierArr[ti];
+    if (tier === 0) {
+      if (gameState.zoneArr[ti] === 0) {
+        return 'Surface (0) platform cannot be placed on water';
+      }
+      if (rt > 0) {
+        return 'Surface (0) platform cannot overlap a road';
+      }
+      const hitsFacility =
+        gameState.depots.some((d) => t.x >= d.x && t.x < d.x + d.w && t.y >= d.y && t.y < d.y + d.h) ||
+        (gameState.busTerminals || []).some((bt) => bt.tiles.some((p) => p.x === t.x && p.y === t.y)) ||
+        Boolean(gameState.airportComplex?.tiles.some((p) => p.x === t.x && p.y === t.y)) ||
+        Boolean(gameState.universityComplex?.tiles.some((p) => p.x === t.x && p.y === t.y)) ||
+        Boolean(
+          gameState.schools?.some(
+            (sc) => t.x >= sc.rect.x && t.x < sc.rect.x + sc.rect.w && t.y >= sc.rect.y && t.y < sc.rect.y + sc.rect.h
+          )
+        );
+      if (hitsFacility) {
+        return 'Surface (0) platform blocked by depot, terminal, or civic campus';
+      }
+    } else if (tier === 1) {
+      if (rt > 0 && (ROAD_TIERS[rt]?.widthTiles ?? 1) >= 2) {
+        return 'Elevated (+1) platform may cross 1-tile streets, not 2 or 3-tile roads';
+      }
+      if (gameState.airportComplex?.tiles.some((p) => p.x === t.x && p.y === t.y)) {
+        return 'Elevated (+1) platform cannot overlap airport complex';
+      }
+    }
+  }
+  return null;
+}
+
 /**
- * Check bounds, overlap with tier above, and the 1-tile undisturbed earth structural buffer
+ * Check bounds, overlap with tier above/below, surface/elevated road rules, and the 1-tile same-depth buffer
  * against all same-depth platforms (both in this station and neighboring stations).
  */
 export function validatePlatformPlacement(
@@ -107,7 +172,7 @@ export function validatePlatformPlacement(
   sy: number,
   draftPlatforms: StationPlatform[],
   draftShafts: (-1 | -2)[],
-  tier: UndergroundTier,
+  tier: PlatformTier,
   anchorX: number,
   anchorY: number,
   orientation: 'H' | 'V',
@@ -122,7 +187,13 @@ export function validatePlatformPlacement(
     }
   }
 
-  // 2. Check tier capacity & overlap with tier above
+  // 1b. Surface (0) and Elevated (+1) parcel & road rules
+  if (tier === 0 || tier === 1) {
+    const agErr = validateAboveGroundTiles(gameState, tier, tiles);
+    if (agErr) return { valid: false, tiles, reason: agErr };
+  }
+
+  // 2. Check tier capacity & overlap with anchor tier
   const maxAllowed = getMaxPlatformsForTier(draftPlatforms, draftShafts, tier);
   const existingOnTier = draftPlatforms.filter((p) => p.tier === tier);
   if (maxAllowed === 0) {
@@ -139,7 +210,7 @@ export function validatePlatformPlacement(
       reason:
         maxAllowed === 1 && tier < -1
           ? `Tier ${tier + 1} is only a 1×1 Express Shaft (max 1 platform below)`
-          : `Max ${maxAllowed} platform(s) already built at tier ${tier}`,
+          : `Max ${maxAllowed} platform(s) already built at tier ${tier > 0 ? `+${tier}` : tier}`,
     };
   }
 
@@ -151,11 +222,16 @@ export function validatePlatformPlacement(
     return {
       valid: false,
       tiles,
-      reason: `Must overlap at least 1 tile of tier ${tier === -1 ? '0' : tier + 1} above`,
+      reason:
+        tier === 1
+          ? 'Must overlap station shell or Surface (0) platform'
+          : tier === 0
+          ? 'Must overlap the 1×1 station shell'
+          : `Must overlap at least 1 tile of tier ${tier === -1 ? '0' : tier + 1} above`,
     };
   }
 
-  // 3. Structural Integrity: >= 1 tile of undisturbed earth between tunnels at the same depth
+  // 3. Structural Integrity: >= 1 tile clearance between platforms at the same depth
   const otherStationsPlatforms: StationPlatform[] = [];
   for (const st of gameState.stations) {
     if (st.id === currentStationId) continue;
@@ -173,7 +249,7 @@ export function validatePlatformPlacement(
           return {
             valid: false,
             tiles,
-            reason: 'Requires ≥1 tile of undisturbed earth from same-depth platforms',
+            reason: 'Requires ≥1 tile clearance from same-level platforms',
           };
         }
       }
@@ -193,7 +269,7 @@ export function findSuggestedPlatformPlacement(
   sy: number,
   draftPlatforms: StationPlatform[],
   draftShafts: (-1 | -2)[],
-  tier: UndergroundTier
+  tier: PlatformTier
 ): { anchorX: number; anchorY: number; orientation: 'H' | 'V'; slide: -1 | 0 | 1 } | null {
   const anchors = getValidAnchorsForTier(sx, sy, draftPlatforms, draftShafts, tier);
   const orientations: ('H' | 'V')[] = ['H', 'V'];
@@ -412,9 +488,11 @@ export function computeStationBoxDeltaCost(
   const prevShafts = new Set(existingStation?.shaftTiers || []);
   const prevPlatIds = new Set(prevPlatforms.map((p) => p.id));
 
-  let cost = existingStation ? 0 : 1.5; // $1.5M surface headhouse when creating new underground complex
+  const hasUndergroundAdditions =
+    draftPlatforms.some((p) => p.tier < 0) || draftShafts.length > 0;
+  let cost = existingStation ? 0 : hasUndergroundAdditions ? 1.5 : (INFRA_SPECS.station_hub.cost || 2.0);
 
-  for (const tier of [-1, -2, -3] as UndergroundTier[]) {
+  for (const tier of [1, 0, -1, -2, -3] as PlatformTier[]) {
     const spec = STATION_TIER_COSTS[tier];
     const prevCount = prevPlatforms.filter((p) => p.tier === tier).length;
     const newPlats = draftPlatforms.filter((p) => p.tier === tier && !prevPlatIds.has(p.id));
@@ -464,6 +542,16 @@ export function getStationsCoveringTile(
   const matches: Station[] = [];
   for (const st of gameState.stations) {
     if (onlyOperational && !isInfraOperational(st)) continue;
+    const platHit = (st.platforms || []).some(
+      (p) =>
+        (!onlyOperational || isInfraOperational(p)) &&
+        (tier === undefined || p.tier === tier) &&
+        p.tiles.some((pt) => pt.x === tx && pt.y === ty)
+    );
+    if (platHit) {
+      matches.push(st);
+      continue;
+    }
     if (tier === undefined || tier >= 0) {
       const agHit =
         st.x === tx &&
@@ -475,19 +563,15 @@ export function getStationsCoveringTile(
         agHit ||
         (st.x === tx &&
           st.y === ty &&
-          (tier === undefined || st.tiers.includes(tier) || st.isUnion))
+          (tier === undefined ||
+            st.isUnion ||
+            (st.tiers.includes(tier) &&
+              !(st.platforms || []).some((p) => p.tier === tier))))
       ) {
         matches.push(st);
         continue;
       }
     }
-    const platHit = (st.platforms || []).some(
-      (p) =>
-        (!onlyOperational || isInfraOperational(p)) &&
-        (tier === undefined || p.tier === tier) &&
-        p.tiles.some((pt) => pt.x === tx && pt.y === ty)
-    );
-    if (platHit) matches.push(st);
   }
   return matches;
 }
@@ -517,7 +601,7 @@ export function validatePlatformTilesInPlace(
   sy: number,
   draftPlatforms: StationPlatform[],
   draftShafts: (-1 | -2)[],
-  tier: UndergroundTier,
+  tier: PlatformTier,
   tiles: TileCoord[],
   orientation: 'H' | 'V',
   movingPlatId: string | null
@@ -534,6 +618,11 @@ export function validatePlatformTilesInPlace(
     }
   }
 
+  if (tier === 0 || tier === 1) {
+    const agErr = validateAboveGroundTiles(gameState, tier, tiles);
+    if (agErr) return { valid: false, reason: agErr };
+  }
+
   const otherDrafts = movingPlatId
     ? draftPlatforms.filter((p) => p.id !== movingPlatId)
     : draftPlatforms;
@@ -543,7 +632,12 @@ export function validatePlatformTilesInPlace(
   if (!anchorMatch) {
     return {
       valid: false,
-      reason: `Must overlap at least 1 tile of tier ${tier === -1 ? '0' : tier + 1} above`,
+      reason:
+        tier === 1
+          ? 'Must overlap station shell or Surface (0) platform'
+          : tier === 0
+          ? 'Must overlap the 1×1 station shell'
+          : `Must overlap at least 1 tile of tier ${tier === -1 ? '0' : tier + 1} above`,
     };
   }
 
@@ -562,15 +656,15 @@ export function validatePlatformTilesInPlace(
         if (Math.abs(ct.x - ot.x) + Math.abs(ct.y - ot.y) <= 1) {
           return {
             valid: false,
-            reason: 'Requires ≥1 tile of undisturbed earth from same-depth platforms',
+            reason: 'Requires ≥1 tile clearance from same-level platforms',
           };
         }
       }
     }
   }
 
-  if (movingPlatId && tier > -3) {
-    const childTier = (tier - 1) as UndergroundTier;
+  if (movingPlatId && (tier === 0 || (tier < 0 && tier > -3))) {
+    const childTier: PlatformTier = tier === 0 ? 1 : ((tier - 1) as UndergroundTier);
     const simulatedDrafts = draftPlatforms.map((p) =>
       p.id === movingPlatId
         ? {
@@ -592,7 +686,10 @@ export function validatePlatformTilesInPlace(
       if (!stillConnected) {
         return {
           valid: false,
-          reason: `Would disconnect deeper platform at tier ${childTier}`,
+          reason:
+            childTier === 1
+              ? 'Would disconnect Elevated (+1) platform above'
+              : `Would disconnect deeper platform at tier ${childTier}`,
         };
       }
     }
@@ -613,7 +710,7 @@ export function tryNudgePlatform(
   sy: number,
   draftPlatforms: StationPlatform[],
   draftShafts: (-1 | -2)[],
-  tier: UndergroundTier,
+  tier: PlatformTier,
   currentTiles: TileCoord[],
   orientation: 'H' | 'V',
   dx: number,
@@ -650,7 +747,7 @@ export function tryRotatePlatform(
   sy: number,
   draftPlatforms: StationPlatform[],
   draftShafts: (-1 | -2)[],
-  tier: UndergroundTier,
+  tier: PlatformTier,
   currentAnchorX: number,
   currentAnchorY: number,
   currentOrientation: 'H' | 'V',

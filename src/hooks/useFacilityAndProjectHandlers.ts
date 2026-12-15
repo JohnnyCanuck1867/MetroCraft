@@ -3,6 +3,7 @@ import {
   ActiveTool,
   BusTerminal,
   DEPOT_SPECS,
+  DIRS_4,
   DrawerKey,
   ElevationKey,
   GameState,
@@ -17,6 +18,7 @@ import {
   TransitMode,
   VEHICLE_SPECS,
 } from '../types/game';
+import { inBounds } from '../engine/cityGenerator';
 import {
   computeRecommendedRowStops,
   getStreetIntersectionName,
@@ -70,6 +72,7 @@ interface UseFacilityAndProjectHandlersDeps {
   camRef: React.MutableRefObject<CameraState>;
   activeElevationView: ElevationKey;
   activeDraftPhaseIdx: number;
+  rampDirIdx: number;
   setActiveDrawer: React.Dispatch<React.SetStateAction<DrawerKey>>;
   setActiveTool: React.Dispatch<React.SetStateAction<ActiveTool>>;
   setDragBuildEnabled: React.Dispatch<React.SetStateAction<boolean>>;
@@ -95,6 +98,7 @@ export function useFacilityAndProjectHandlers({
   camRef,
   activeElevationView,
   activeDraftPhaseIdx,
+  rampDirIdx,
   setActiveDrawer,
   setActiveTool,
   setDragBuildEnabled,
@@ -175,6 +179,72 @@ export function useFacilityAndProjectHandlers({
     syncHud();
     showToast(`${spec.name} constructed.`);
   }, [activeToolRef, chargeCapital, gameStateRef, setActiveTool, setFocusedDivisionId, showToast, syncHud]);
+
+  const handleConfirmPortalGhost = useCallback(() => {
+    const st = gameStateRef.current;
+    const tool = activeToolRef.current;
+    if (!st || !tool || (tool.kind !== 'build_portal' && tool.kind !== 'build_ramp')) return;
+    if (tool.ghostX === undefined || tool.ghostY === undefined) {
+      showToast('Tap or drag the map to position the Portal/Ramp ghost first.');
+      return;
+    }
+    const spec = INFRA_SPECS[tool.specId];
+    if (!spec || spec.fromTier === undefined || spec.toTier === undefined || !spec.cost) return;
+    const dir = DIRS_4[rampDirIdx];
+    const tx = tool.ghostX;
+    const ty = tool.ghostY;
+    const x2 = tx + dir.dx;
+    const y2 = ty + dir.dy;
+    if (!inBounds(tx, ty) || !inBounds(x2, y2)) {
+      showToast('Portal/Ramp extends outside map bounds.');
+      return;
+    }
+    const dup = st.portals.some(
+      (p) =>
+        p.fromTier === spec.fromTier &&
+        p.toTier === spec.toTier &&
+        p.x === tx &&
+        p.y === ty &&
+        p.x2 === x2 &&
+        p.y2 === y2
+    );
+    if (dup) {
+      showToast('A matching portal/ramp already exists at those exact tiles.');
+      return;
+    }
+    const draftProj = st.activeDraftProjectId
+      ? (st.projects || []).find(
+          (p) => p.id === st.activeDraftProjectId && p.status === 'drafting'
+        ) || null
+      : null;
+    const isDraft = Boolean(draftProj);
+    if (!isDraft) {
+      if (!chargeCapital(st, spec.cost, 'infra', spec.name)) return;
+    }
+    st.portals.push({
+      x: tx,
+      y: ty,
+      x2,
+      y2,
+      dir: dir.key,
+      fromTier: spec.fromTier,
+      toTier: spec.toTier,
+      kind: spec.kind === 'ramp' ? 'ramp' : 'portal',
+      ...(draftProj
+        ? {
+            projectId: draftProj.id,
+            phaseIdx: activeDraftPhaseIdx,
+            constructionState: 'draft' as const,
+            isBlueprint: false,
+          }
+        : {
+            constructionState: 'complete' as const,
+            isBlueprint: false,
+          }),
+    });
+    syncHud();
+    showToast(`${spec.name} ${isDraft ? 'drafted' : 'placed'} (${spec.fromTier}→${spec.toTier}).`);
+  }, [activeDraftPhaseIdx, activeToolRef, chargeCapital, gameStateRef, rampDirIdx, showToast, syncHud]);
 
   const handleUndoBusTerminalTile = useCallback(() => {
     const st = gameStateRef.current;
@@ -375,9 +445,13 @@ export function useFacilityAndProjectHandlers({
       : null;
     if (
       tool.draftPlatforms.length === 0 &&
-      !(existing && existing.tiers.some((t) => t >= 0))
+      !(
+        existing &&
+        (existing.tiers.some((t) => t >= 0) ||
+          (existing.aboveGroundPlatforms?.length ?? 0) > 0)
+      )
     ) {
-      showToast('Add at least one 3×1 underground platform before confirming.');
+      showToast('Add at least one 3×1 platform before confirming.');
       return;
     }
 
@@ -420,9 +494,13 @@ export function useFacilityAndProjectHandlers({
       }
     }
 
-    const surfaceTiers = existing ? existing.tiers.filter((t) => t >= 0) : [];
+    const legacySurfaceTiers = existing
+      ? (existing.aboveGroundPlatforms || []).map((ag) => ag.tier)
+      : [];
     const platTiers = Array.from(new Set(tool.draftPlatforms.map((p) => p.tier)));
-    const nextTiers = Array.from(new Set([...surfaceTiers, ...platTiers])).sort((a, b) => b - a);
+    const nextTiers = Array.from(new Set([...legacySurfaceTiers, ...platTiers])).sort(
+      (a, b) => b - a
+    );
     const savedPlatIds = new Set((existing?.platforms || []).map((p) => p.id));
     const stampedPlatforms = tool.draftPlatforms.map((p) => {
       if (savedPlatIds.has(p.id)) return p;
@@ -487,7 +565,7 @@ export function useFacilityAndProjectHandlers({
       existing.retailSpaces = stampedRetail;
       existing.washrooms = stampedWashrooms;
       showToast(
-        `${draftProj ? 'Drafted update to' : 'Updated'} ${existing.name} (${stampedPlatforms.length} underground platform${
+        `${draftProj ? 'Drafted update to' : 'Updated'} ${existing.name} (${stampedPlatforms.length} platform${
           stampedPlatforms.length === 1 ? '' : 's'
         }).`
       );
@@ -512,11 +590,8 @@ export function useFacilityAndProjectHandlers({
       if (!draftProj) {
         archiveCompletedStation(st, newStn, deltaCost);
       }
-      showToast(
-        `${name} ${draftProj ? 'drafted in project' : 'constructed'} ($${deltaCost.toFixed(
-          2
-        )}M).`
-      );
+      const costStr = st.gameMode === 'sandbox' ? '' : ` ($${deltaCost.toFixed(2)}M)`;
+      showToast(`${name} ${draftProj ? 'drafted in project' : 'constructed'}${costStr}.`);
     }
 
     if (!draftProj) recomputeAccessibilityAndDemand(st);
@@ -1106,6 +1181,12 @@ export function useFacilityAndProjectHandlers({
       const initShafts: (-1 | -2)[] = [...(stn.shaftTiers || [])];
       const initRetail: RetailSpace[] = [...(stn.retailSpaces || [])];
       const initWashrooms: StationWashroom[] = [...(stn.washrooms || [])];
+      const initTier =
+        initPlatforms.some((p) => p.tier === -1)
+          ? (-1 as const)
+          : initPlatforms.length > 0
+          ? initPlatforms[0].tier
+          : (-1 as const);
       const sug = findSuggestedPlatformPlacement(
         st,
         stn.id,
@@ -1113,9 +1194,9 @@ export function useFacilityAndProjectHandlers({
         stn.y,
         initPlatforms,
         initShafts,
-        -1
+        initTier
       );
-      const anchors = getValidAnchorsForTier(stn.x, stn.y, initPlatforms, initShafts, -1);
+      const anchors = getValidAnchorsForTier(stn.x, stn.y, initPlatforms, initShafts, initTier);
       setActiveTool({
         kind: 'edit_station_box',
         stationId: stn.id,
@@ -1123,7 +1204,7 @@ export function useFacilityAndProjectHandlers({
         selectedPlatId: null,
         sx: stn.x,
         sy: stn.y,
-        activeTier: -1,
+        activeTier: initTier,
         anchorX: sug?.anchorX ?? anchors[0]?.x ?? stn.x,
         anchorY: sug?.anchorY ?? anchors[0]?.y ?? stn.y,
         orientation: sug?.orientation ?? 'H',
@@ -1220,7 +1301,20 @@ export function useFacilityAndProjectHandlers({
       const st = gameStateRef.current;
       if (!st) return;
       const stn = st.stations.find((s) => s.id === stationId);
-      if (!stn || !stn.aboveGroundPlatforms) return;
+      if (!stn) return;
+      const boxPlat = (stn.platforms || []).find((p) => p.id === platId && p.tier >= 0);
+      if (boxPlat) {
+        boxPlat.layout = boxPlat.layout === 'side' ? 'island' : 'side';
+        refreshStationPopover(st, stn);
+        syncHud();
+        showToast(
+          `${stn.name} Tier ${boxPlat.tier > 0 ? '+1' : '0'} switched to ${
+            boxPlat.layout === 'island' ? 'Centre Island' : 'Side Platforms'
+          }.`
+        );
+        return;
+      }
+      if (!stn.aboveGroundPlatforms) return;
       const ag = stn.aboveGroundPlatforms.find((p) => p.id === platId);
       if (!ag) return;
       ag.layout = ag.layout === 'side' ? 'island' : 'side';
@@ -1340,6 +1434,7 @@ export function useFacilityAndProjectHandlers({
     handleSpawnDepotGhost,
     handleRotateDepotGhost,
     handleConfirmDepotGhost,
+    handleConfirmPortalGhost,
     handleUndoBusTerminalTile,
     handleConfirmBusTerminal,
     handleStartExpandTerminal,

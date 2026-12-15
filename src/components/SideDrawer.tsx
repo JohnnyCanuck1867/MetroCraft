@@ -103,15 +103,19 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
       ref={asideRef}
       style={{
         ...dragStyle,
+        background:
+          'linear-gradient(160deg, var(--mc-gunmetal-top) 0%, var(--mc-gunmetal-bottom) 100%)',
+        boxShadow: activeModeColor
+          ? `0 22px 48px rgba(0,0,0,0.68), inset 0 1px 0 ${hexToRgba(activeModeColor, 0.42)}`
+          : '0 22px 48px rgba(0,0,0,0.68), inset 0 1px 0 var(--mc-gunmetal-bevel)',
         ...(activeModeColor
           ? {
-              borderColor: hexToRgba(activeModeColor, 0.65),
-              backgroundColor: 'rgba(15, 23, 42, 0.96)',
+              borderColor: hexToRgba(activeModeColor, 0.72),
             }
           : {}),
       }}
       aria-label={DRAWER_TITLES[activeDrawer]}
-      className="fixed z-30 left-2.5 right-2.5 bottom-[78px] sm:right-auto sm:left-4 sm:top-[72px] sm:bottom-[82px] sm:w-[396px] max-h-[56vh] sm:max-h-none bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+      className="fixed z-30 left-2.5 right-2.5 bottom-[78px] sm:right-auto sm:left-4 sm:top-[72px] sm:bottom-[82px] sm:w-[396px] max-h-[56vh] sm:max-h-none border border-zinc-950/90 rounded-2xl flex flex-col overflow-hidden"
     >
       {/* Draggable Header */}
       <div
@@ -119,16 +123,19 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
         style={
           activeModeColor
             ? {
-                background: `linear-gradient(135deg, ${hexToRgba(activeModeColor, 0.24)}, rgba(2, 6, 23, 0.85))`,
-                borderBottomColor: hexToRgba(activeModeColor, 0.35),
+                background: `linear-gradient(135deg, ${hexToRgba(activeModeColor, 0.24)}, rgba(16, 20, 26, 0.96))`,
+                borderBottomColor: hexToRgba(activeModeColor, 0.42),
               }
-            : undefined
+            : {
+                background:
+                  'linear-gradient(180deg, rgba(16, 20, 26, 0.94) 0%, rgba(12, 16, 22, 0.98) 100%)',
+              }
         }
-        className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0 bg-slate-950/60 cursor-move touch-none select-none"
+        className="px-4 py-3 border-b border-zinc-950/85 flex items-center justify-between gap-2 shrink-0 cursor-move touch-none select-none"
         title="Drag header to move window"
       >
         <div className="flex items-center gap-2 min-w-0">
-          <GripHorizontal className="w-4 h-4 text-slate-500 shrink-0" />
+          <GripHorizontal className="w-4 h-4 text-zinc-400 shrink-0" />
           {activeModeColor && (
             <span
               className="w-2.5 h-2.5 rounded-full shrink-0"
@@ -148,7 +155,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
               onClose();
             }
           }}
-          className="min-w-[36px] min-h-[36px] rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer"
+          className="min-w-[36px] min-h-[36px] rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/70 text-zinc-200 flex items-center justify-center cursor-pointer"
           aria-label="Close Drawer"
         >
           <X className="w-4 h-4" />

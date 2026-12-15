@@ -4,6 +4,7 @@ import {
   GRID_H,
   GRID_W,
   GameState,
+  INFRA_SPECS,
   OverlayMode,
   TILE_SIZE,
   isSurfaceRoadTier,
@@ -40,6 +41,21 @@ export interface RenderBounds {
   maxY: number;
   isUndergroundView: boolean;
   isElevatedView: boolean;
+}
+
+export function getPortalOverlayGhostTier(opts: RenderOptions): number | null {
+  if (
+    opts.activeElevationView === 'all' ||
+    !opts.activeTool ||
+    (opts.activeTool.kind !== 'build_portal' && opts.activeTool.kind !== 'build_ramp')
+  ) {
+    return null;
+  }
+  const spec = INFRA_SPECS[opts.activeTool.specId];
+  if (!spec || spec.fromTier === undefined || spec.toTier === undefined) return null;
+  const activeNum = Number(opts.activeElevationView);
+  if (Number.isNaN(activeNum)) return null;
+  return activeNum === spec.toTier ? spec.fromTier : spec.toTier;
 }
 
 export function drawRouteShield(

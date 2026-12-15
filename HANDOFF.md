@@ -3,9 +3,9 @@ From: AI Studio
 # HANDOFF.md — Session Handoff
 
 - **App Version:** `Beta 1.13.7` (`1.13.7`, single source in `src/version.ts`, synced across `metadata.json`, `index.html`, `AGENTS.md`, `PROJECT_STATE.md`)
-- **Last Session Focus:** **Brief #4 Phase `V3`** (tuned `0.75s` Pan-Up / `1.75s` Rush, wired `LaunchTunnel` to the push lever replacing `LaunchTransition`, guaranteed continuous mount & 2-`rAF` first-frame paint before Phase D reveal).
-- **Current Build Status:** `Beta 1.13.7` verified after Brief #4 `V3` (`compile_applet` & `lint_applet`).
-- **Immediate Next Step:** User tests real New City lever launch, tap-to-skip, Load City bypass, and reduced motion on phone; ready for **`Brief #4 V4`** (any final polish) or **Plan B** / **Brief #3 `G1`**.
+- **Last Session Focus:** **Subway/Rail Curve Solver Fix, Directional Portal Ghost & Target-Tier Overlay, Branch Snapping & Hold-Slide Drag, and Compact `PlacementControls` `Done` Bar** — Fixed `solveTangentStartToPoint` inverted-arc loop knots, softened station throats (`+0.95` tiles), added 2-tile interactive portal/ramp ghosting + translucent target-tier overlay + steel rails/chevron on portals, added color-coded anchor highlight rings + 1-tile `snapCurvedWaypointTile` + `200 ms` hold-and-slide waypoint placement, and compacted curved rail buttons (`Undo`, `Confirm`, `Done`) + `Confirm` Portal/Ramp + `Done` labeling across multi-build tools.
+- **Current Build Status:** `Beta 1.13.7` verified cleanly (`compile_applet` & `lint_applet` both passed with zero errors).
+- **Immediate Next Step:** Verify the updated curved track throats, portal ghost/overlay placement, branch snapping/hold-slide drag, and `Undo`/`Confirm`/`Done` action bar on mobile/browser; then choose **`Plan B`** (Concession Highway 2-tile + 4-lane cap), **`Brief #3 Batch 3`** (Corner `StationBoxEditor` + map overlays), or **Governance/Bottom-Nav Console Redesign** on `"Go"`.
 
 ---
 
@@ -146,7 +146,59 @@ From: AI Studio
   - Removed obsolete `src/components/console/LaunchTransition.tsx` and unused `mcFadeToWhite` / `mcFadeFromWhite` keyframes in `src/index.css` (`103` lines).
 - **Next:** Verify full lever -> tunnel -> city reveal on phone; ready for **`Brief #4 V4`** polish (if needed), **`Plan B`** (Concession Highway 2-tile + 4-lane cap), or **`Brief #3 G1`**.
 
+---
 
+## Brief #2 Final Tweak — PushLever Release-on-Drag (`Beta 1.13.7`)
+- **Modified Files:**
+  - `src/components/console/PushLever.tsx` (`664` lines): Removed auto-trigger from `handlePointerMove` so manual knob drags hold at `RUN` (with a `14 ms` `passedRunHapticRef` detent tick at `p >= 0.97`) and fire `triggerRun()` on `handlePointerUp` release via `snapFromRelease`; kept `startHoldAutoDrive` press-and-hold auto-launch intact and clamped `handlePointerCancel` below `0.97` so interrupted gestures do not launch.
+- **Status:** **Brief #2** and **Brief #4 (`V1`–`V3`)** closed out cleanly.
 
+---
 
+## Brief #3 — Batch 1: Dark Console Frame & Shared Pieces (`G1`–`G5`, `Beta 1.13.7`)
+- **Modified Files:**
+  - `src/index.css` (`105` lines), `src/components/console/consoleTokens.ts` (`79` lines), `src/components/console/ConsolePrimitives.tsx` (`598` lines): Added `--mc-amber-text`/`--mc-red-text`, `FROST_LIT_BG`/`FROST_DIM_BG`/`SANDBOX_LIT_BG`/`DARK_KEY_BG`, and exported `ConsolePlate`, `LcdWell`, `HardSwitchKey`, `ConsoleTabPair`, and `SegmentedLedBar`.
+  - `src/components/NumericInput.tsx` (`125` lines) & `src/components/CompactStepper.tsx` (`97` lines): Applied `.font-lcd` tabular readouts, recessed `#0b1410` LCD well centers (`#7dff9b`), raised gunmetal `− / +` keys, and a muted-teal `Max` key.
+  - `src/components/TopHeader.tsx` (`289` lines): Opaque `ConsolePlate` HUD, Golden Yellow `SANDBOX` badge, `#7dff9b` LCD clock (zero cyan), `SegmentedLedBar` Rep indicator, explicit `-$` negative treasury in red, muted-teal right-side admin key capsule, and opaque ridership popover.
+  - `src/components/UtilityDrawer.tsx` (`368` lines): Opaque gunmetal tray with 5 muted-teal utility keys (`Icy Frost Blue` active state, `#ea580c` paused warning, zero `backdrop-blur`) and `44 px` zoom buttons.
+  - `src/components/ProjectCornerHud.tsx` (`241` lines): Opaque `ConsolePlate` with mode-colour left border, `$` cost figures omitted in `sandbox`, and collapsed/expanded mobile offset (`max-sm:mt-[46px]`) clearing `UtilityDrawer` + zoom bar.
+  - `src/components/BottomNav.tsx` (`63` lines) & `src/App.tsx` (`969` lines): Opaque gunmetal dock with `Icy Frost Blue` active switch, safe-area inset bottom padding, automatic hide while `activeTool !== null`, and opaque gunmetal toast banner.
+- **Next:** Inspect phone screenshots of `TopHeader`, `UtilityDrawer`, `ProjectCornerHud`, and `BottomNav`; on `"Go"`, plan & implement **Brief #3 Batch 2** (tunnel geometry/UX, pinch-to-zoom, `BuildNetworkPanel`, `PlacementControls`).
 
+---
+
+## Brief #3 — Batch 1B: Tier 1 Console Silver & 3D Map Control Drum (`Beta 1.13.7`)
+- **Modified Files:**
+  - `src/index.css` (`117` lines), `src/components/console/consoleTokens.ts` (`92` lines): Added `--mc-hud-silver-*`, `--mc-cherry-*`, `SILVER_PLATE_BG`, `CHERRY_LIT_BG`, `CHERRY_DIM_BG`, and updated `ENGRAVED_ON_SILVER_STYLE`.
+  - `src/components/console/ConsolePrimitives.tsx` (`714` lines): Added `surface?: 'gunmetal' | 'silver'` on `ConsolePlate`, `tone?: 'cherry'` on `HardSwitchKey` (warm cherry plastic lit with `#fff1d0` cream text, dark cherry recessed off state), and exported `RockerSwitch` (`role="switch"`, sculpted 3D two-wing paddle with `ON`/`OFF` legends).
+  - `src/components/TopHeader.tsx` (`350` lines), `src/components/BottomNav.tsx` (`68` lines), `src/components/ProjectCornerHud.tsx` (`265` lines): Switched Tier 1 persistent HUD plates to `surface="silver"` with dark silver-engraved labels while preserving dark `#0b1410` LCD wells, dark/frost dock keycaps, and Tier 2 gunmetal popovers/expanded cards.
+  - `src/components/UtilityDrawer.tsx` (`646` lines): Switched the 5-key utility bar to `surface="silver"` and replaced the Map Layers popover with a compact (`w-[212px]`) Tier 2 gunmetal cluster featuring the `ElevationDrum` 3D ivory scroll wheel (`46×106 px`, `+1, 0, -1, -2, -3` with curved top/bottom shading, drag/tap/wheel/keyboard stepping, amber-lit indicator triangle darkened during `Show All Levels`), stacked compact warm cherry `Show All Levels` & `Show All Stops` switches, compact `Street Names` 3D `RockerSwitch`, and a bottom strip with right-justified two-line `NOW / SHOWING` beside the centered single-word LCD (`All`, `Elevated`, `Surface`, `Shallow`, `Medium`, `Deep`).
+- **Next:** Inspect updated Map Controls on phone & confirm surface/elevated heavy-rail station rules; run **Brief #3 Batch 2** on `"Go"`.
+
+---
+
+## Brief #3 — Batch 2 + `0`/`+1` `3×1` Platform Update (`Beta 1.13.7`)
+- **Modified Files (`Keep`):**
+  - `src/types/game.ts` (`797`), `src/types/specs.ts` (`619`): Expanded `PlatformTier` (`1 | 0 | -1 | -2 | -3`), added optional `StationPlatform.layout` (`'island' | 'side'`), `ActiveTool['edit_station_box'].activeTier`, and `[1]`/`[0]` `STATION_TIER_COSTS`.
+  - `src/engine/stations.ts` (`817`), `src/engine/stopPlacement.ts` (`1,074` — watch), `src/engine/render/renderStationsAndDepots.ts` (`449`): Unified `3×1` platform validation across `+1..−3` (Surface `0` no road/water; Elevated `+1` Jenga + allows 1-tile roads while forbidding 2/3-tile roads; auto-cascades `0` removal if disconnected `+1` platforms depend on it; renders `+1`/`0` badges & island/side bars).
+  - `src/engine/tracks/trackCurveGeometry.ts` (`990`), `src/engine/tracks/trackCorridorPlanning.ts` (`1,034` — watch): Added `0.25`-tile straight station entry/exit throats (`affixEdgePt`/`throatPt`), abutting short-edge auto-affix when no track exists on the tile, Dubins `t1` arrival-tangent fallback ladder, and endpoint side-wall enforcement on `3×1` platforms across `+1..−3`.
+  - `src/hooks/useCanvasInteraction.ts` (`649`), `src/engine/render/renderBuildPreviews.ts` (`684`): Added centered two-finger pinch-to-zoom + midpoint pan, draggable curved corridor anchor pins (2-tile touch clearance + 1-tile station snap), Point-1 dashed exit heading ray + `0.25`-tile throat tick, `hoverTile` suppression during pan/pinch, and removed `8px` canvas radius badges.
+  - `src/hooks/tileActions/tileTrackAndStationActions.ts` (`1,566` — flagged `>1,250`), `src/hooks/useFacilityAndProjectHandlers.ts` (`1,400` — flagged `>1,250`), `src/components/StationBoxEditor.tsx` (`1,088` — watch), `src/components/TerminalOverlays.tsx` (`826`): Wired `0`/`+1` `3×1` platforms into build/editor/inspect/demolish actions, added `Centre Island`/`Side Plats` layout toggle, restyled `StationBoxEditor` at `bottom-3` in Tier 2 gunmetal, and omitted `$` figures in `sandbox`.
+  - `src/components/SideDrawer.tsx` (`240`), `src/components/panels/BuildNetworkPanel.tsx` (`1,093` — watch), `src/components/PlacementControls.tsx` (`1,349` — flagged `>1,250`), `src/App.tsx` (`971`): Applied opaque Tier 2 gunmetal cards (zero `backdrop-blur`), compacted `BuildNetworkPanel` into `grid-cols-2` mobile grids across all 4 modes + Capital Projects Hub, anchored `PlacementControls` at `bottom-3` with wrapped subtitles and inline build toasts, and suppressed `$` prices in `sandbox`.
+- **Observations / Split Queue Note:** `tileTrackAndStationActions.ts` (`1,566`), `useFacilityAndProjectHandlers.ts` (`1,400`), and `PlacementControls.tsx` (`1,349`) crossed `1,250` lines cleanly without regressions; `StationBoxEditor.tsx` (`1,088`), `BuildNetworkPanel.tsx` (`1,093`), `stopPlacement.ts` (`1,074`), and `trackCorridorPlanning.ts` (`1,034`) sit in the `1,000–1,250` watch band for Batch 3/C splits.
+- **Verification:** `compile_applet` and `lint_applet` (`tsc --noEmit`) both passed with zero errors.
+- **Next:** Inspect updated `0`/`+1` platforms, curved corridor throats/pin-dragging, pinch zoom, and compact build drawer/bar on phone; then choose **`Plan B`** (Concession Highway 2-tile + 4-lane cap) or **`Brief #3 Batch 3`** (Corner `StationBoxEditor` + map overlays) on `"Go"`.
+
+---
+
+## Brief #3 Follow-Up — Curve Solver Fix, Directional Portal Ghost & Target Overlay, Branch Snap & Hold-Slide Drag, and Compact `Done` Bar (`Beta 1.13.7`)
+- **Modified Files (`Keep`):**
+  - `src/types/game.ts` (`797`): Added optional `ghostX?: number; ghostY?: number;` to `build_portal` and `build_ramp` in `ActiveTool`.
+  - `src/engine/tracks/trackCurveGeometry.ts` (`1,092` — flagged `~1,000`) & `src/engine/trackCurves.ts`: Fixed `solveTangentStartToPoint` inverted-arc sign (`ccw = crossZ > 0` and swapped `alphaCenterToP1 ± beta`), softened `throatPt` station outset (`+0.75` → `+0.95` tiles with `fwd > 0.65` guard), and exported `snapCurvedWaypointTile(gameState, rawX, rawY, tier, mode)`.
+  - `src/engine/render/renderUtils.ts` (`312`), `src/engine/render/renderTrackLayer.ts` (`2,095` — flagged `>1,250`), & `src/engine/render/renderStationsAndDepots.ts` (`471`): Added `getPortalOverlayGhostTier(opts)` to render target/opposite-tier curved corridors, discrete tracks, and `3×1` station boxes as translucent dashed/ghost overlays (`0.42–0.44` alpha) while placing portals/ramps; upgraded placed portals/ramps with concrete sleeve, sleepers, twin steel rails, `p1` arch, directional yellow chevron (`p1 → p2`), and `+N→M` badge.
+  - `src/engine/render/renderBuildPreviews.ts` (`881`): Added Section `12b` curved-track anchor rings (station short ends/abutting tiles `#38bdf8`, matching portals `#fbbf24`, open stubs/tails `#34d399`, trunk nodes at `zoom >= 0.58`) and Section `13f` 2-tile directional `p1 → p2` portal/ramp ghost with solid/dashed tier frames, twin rails, yellow chevron, and tier badges.
+  - `src/hooks/useCanvasInteraction.ts` (`709`), `src/hooks/tileActions/tileTrackAndStationActions.ts` (`1,546` — flagged `>1,250`), & `src/hooks/useFacilityAndProjectHandlers.ts` (`1,471` — flagged `>1,250`): Added `rampDirIdx` dependency, `drag_portal` ghost drag/tap positioning, `snapCurvedWaypointTile` snapping on taps & drags, `200 ms` hold-and-slide live placement for curved waypoints (`Pin #2+`), and `handleConfirmPortalGhost` keeping the portal tool active across placements.
+  - `src/App.tsx` (`999`) & `src/components/PlacementControls.tsx` (`1,407` — flagged `>1,250`): Spawned centered portal/ramp ghosts with auto-tier switching when hidden, wired `onConfirmPortalGhost`, compacted curved track buttons into one non-wrapping mobile row (`Undo`, `Confirm`, `Done`), added `Confirm` Portal/Ramp + directional subtitle, and switched multi-build/continuous tools from red `Cancel` to neutral dark `Done`.
+- **Observations / Split Queue Note:** Existing oversized files touched surgically without auto-split (`trackCurveGeometry.ts` `1,092`, `renderTrackLayer.ts` `2,095`, `tileTrackAndStationActions.ts` `1,546`, `useFacilityAndProjectHandlers.ts` `1,471`, `PlacementControls.tsx` `1,407`).
+- **Verification:** `compile_applet` (`vite build`) and `lint_applet` (`tsc --noEmit`) both passed with zero errors.
+- **Next:** Inspect curved track corridors, portal ghost + opposite-tier translucent overlay, anchor snapping/hold-slide drag, and `Undo`/`Confirm`/`Done` mobile buttons on phone; then pick the next batch (**`Plan B`** Roads, **`Brief #3 Batch 3`** Corner `StationBoxEditor`, or **Governance/Bottom-Nav Console Redesign**) on `"Go"`.

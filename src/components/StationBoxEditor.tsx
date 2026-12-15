@@ -3,6 +3,8 @@ import {
   ActiveTool,
   GameState,
   INFRA_SPECS,
+  PlatformLayoutType,
+  PlatformTier,
   RetailSpace,
   STATION_TIER_COSTS,
   getRetailThreshold,
@@ -47,7 +49,7 @@ interface StationBoxEditorProps {
   onCancel: () => void;
 }
 
-const TIERS: UndergroundTier[] = [-1, -2, -3];
+const TIERS: PlatformTier[] = [1, 0, -1, -2, -3];
 
 export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
   gameState,
@@ -63,6 +65,8 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
     `${tool.sx}_${tool.sy}_${tool.stationId || 'new'}`
   );
   const [blockedHint, setBlockedHint] = useState<string | null>(null);
+  const [newAboveGroundLayout, setNewAboveGroundLayout] = useState<PlatformLayoutType>('island');
+  const isSandbox = gameState.gameMode === 'sandbox';
 
   const existingStation = tool.stationId
     ? gameState.stations.find((s) => s.id === tool.stationId) || null
@@ -132,7 +136,7 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
     draftWashrooms
   );
 
-  const selectTier = (nextTier: UndergroundTier) => {
+  const selectTier = (nextTier: PlatformTier) => {
     setBlockedHint(null);
     const unsavedOnNext = tool.draftPlatforms.filter(
       (p) => p.tier === nextTier && !savedPlatIds.has(p.id)
@@ -218,6 +222,7 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
       id: `plat_${Date.now()}_${tier}_${Math.random().toString(36).slice(2, 5)}`,
       tier,
       railSystem: tool.railSystem === 'lrt_sc' ? 'light_rail' : 'subway',
+      layout: tier >= 0 ? newAboveGroundLayout : undefined,
       anchorX: tool.anchorX,
       anchorY: tool.anchorY,
       orientation: tool.orientation,
@@ -266,12 +271,27 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
   const handleRemoveDraftPlatform = (platId: string) => {
     if (savedPlatIds.has(platId)) return;
     setBlockedHint(null);
+    const removedPlat = tool.draftPlatforms.find((p) => p.id === platId);
     let nextPlatforms = tool.draftPlatforms.filter((p) => p.id !== platId);
     let nextShafts = [...tool.draftShafts];
 
+    if (removedPlat?.tier === 0) {
+      const t1Anchors = getValidAnchorsForTier(
+        tool.sx,
+        tool.sy,
+        nextPlatforms,
+        nextShafts,
+        1
+      );
+      nextPlatforms = nextPlatforms.filter((p) => {
+        if (p.tier !== 1 || savedPlatIds.has(p.id)) return true;
+        return p.tiles.some((pt) => t1Anchors.some((a) => a.x === pt.x && a.y === pt.y));
+      });
+    }
+
     const hasT1 = nextPlatforms.some((p) => p.tier === -1) || nextShafts.includes(-1);
     if (!hasT1) {
-      nextPlatforms = nextPlatforms.filter((p) => p.tier === -1 || savedPlatIds.has(p.id));
+      nextPlatforms = nextPlatforms.filter((p) => p.tier >= -1 || savedPlatIds.has(p.id));
       nextShafts = nextShafts.filter((s) => s === -1 || savedShafts.has(s));
     }
     const hasT2 = nextPlatforms.some((p) => p.tier === -2) || nextShafts.includes(-2);
@@ -314,7 +334,7 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
     let nextShafts = tool.draftShafts.filter((s) => s !== shTier);
     let nextPlatforms = [...tool.draftPlatforms];
     if (shTier === -1) {
-      nextPlatforms = nextPlatforms.filter((p) => p.tier === -1 || savedPlatIds.has(p.id));
+      nextPlatforms = nextPlatforms.filter((p) => p.tier >= -1 || savedPlatIds.has(p.id));
       nextShafts = nextShafts.filter((s) => s === -1 || savedShafts.has(s));
     } else if (shTier === -2) {
       nextPlatforms = nextPlatforms.filter((p) => p.tier !== -3 || savedPlatIds.has(p.id));
@@ -495,7 +515,7 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
     );
   };
 
-  const toggleWashroomForTier = (wcTier: 0 | UndergroundTier) => {
+  const toggleWashroomForTier = (wcTier: PlatformTier) => {
     const existingHere = draftWashrooms.find((w) => w.tier === wcTier);
     if (existingHere) {
       if (savedWcIds.has(existingHere.id)) return;
@@ -591,16 +611,21 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
   const sysTitle = tool.railSystem === 'lrt_sc' ? 'LRT / SC' : 'Subway';
 
   return (
-    <div className="fixed bottom-[78px] left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1rem)] max-w-md pointer-events-auto">
+    <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1rem)] max-w-md pointer-events-auto">
       <div
         ref={winRef}
-        style={dragStyle}
-        className="bg-slate-900/95 backdrop-blur-md border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden text-slate-100"
+        style={{
+          ...dragStyle,
+          background:
+            'linear-gradient(160deg, var(--mc-gunmetal-top) 0%, var(--mc-gunmetal-bottom) 100%)',
+          boxShadow: '0 20px 44px rgba(0,0,0,0.68), inset 0 1px 0 var(--mc-gunmetal-bevel)',
+        }}
+        className="border border-zinc-950/90 rounded-2xl overflow-hidden text-slate-100"
       >
         {/* Draggable Panel Header */}
         <div
           {...dragHandleProps}
-          className="px-3.5 py-2.5 bg-slate-950/75 border-b border-slate-800 flex items-center justify-between gap-2 cursor-move select-none touch-none"
+          className="px-3.5 py-2.5 bg-zinc-950/85 border-b border-zinc-900 flex items-center justify-between gap-2 cursor-move select-none touch-none"
         >
           <div className="flex items-center gap-2 min-w-0">
             <Layers className="w-4 h-4 text-sky-400 shrink-0" />
@@ -624,36 +649,47 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
         </div>
 
         <div className="p-3 space-y-2.5">
-          {/* Tier Selector (-1 / -2 / -3) */}
-          <div className="grid grid-cols-3 gap-1.5">
+          {/* Tier Selector (+1 / 0 / -1 / -2 / -3) */}
+          <div className="grid grid-cols-5 gap-1">
             {TIERS.map((t) => {
               const count = tool.draftPlatforms.filter((p) => p.tier === t).length;
               const isShaft = (t === -1 || t === -2) && tool.draftShafts.includes(t);
+              const maxTierCount = getMaxPlatformsForTier(tool.draftPlatforms, tool.draftShafts, t);
               const isSelected = tier === t;
+              const shortLabel =
+                t === 1
+                  ? '+1 Elev'
+                  : t === 0
+                  ? '0 Surf'
+                  : t === -1
+                  ? '-1 Shal'
+                  : t === -2
+                  ? '-2 Med'
+                  : '-3 Deep';
               return (
                 <button
                   key={t}
                   type="button"
                   onClick={() => selectTier(t)}
-                  className={`py-1.5 px-2 rounded-xl border text-left transition ${
+                  className={`py-1.5 px-1.5 rounded-xl border text-left transition ${
                     isSelected
                       ? 'bg-sky-600/25 border-sky-400 text-white'
                       : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-300'
                   }`}
                 >
-                  <div className="flex items-center justify-between text-[11px] font-bold">
-                    <span>{t === -1 ? 'Shallow -1' : t === -2 ? 'Medium -2' : 'Deep -3'}</span>
-                    <span
-                      className={`px-1.5 rounded text-[10px] font-mono ${
-                        count > 0
-                          ? 'bg-emerald-500/20 text-emerald-300'
-                          : isShaft
-                          ? 'bg-cyan-500/20 text-cyan-300'
-                          : 'bg-slate-800 text-slate-400'
-                      }`}
-                    >
-                      {isShaft ? '1×1 E' : `${count}/${t === -1 ? 1 : 2}`}
-                    </span>
+                  <div className="text-[10.5px] font-extrabold leading-tight truncate">
+                    {shortLabel}
+                  </div>
+                  <div
+                    className={`mt-0.5 inline-block px-1 rounded text-[9.5px] font-mono ${
+                      count > 0
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : isShaft
+                        ? 'bg-cyan-500/20 text-cyan-300'
+                        : 'bg-slate-800 text-slate-400'
+                    }`}
+                  >
+                    {isShaft ? '1×1 E' : `${count}/${Math.max(1, maxTierCount)}`}
                   </div>
                 </button>
               );
@@ -821,6 +857,45 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
                 </div>
               </div>
 
+              {/* Island / Side selector for Surface (0) and Elevated (+1) 3x1 platforms */}
+              {tier >= 0 && (
+                <div className="flex items-center justify-between gap-2 pt-0.5 text-[10.5px]">
+                  <span className="font-bold text-slate-300">Platform Layout</span>
+                  <div className="grid grid-cols-2 gap-1">
+                    {(['island', 'side'] as const).map((lay) => {
+                      const activeLayout = selectedDraftPlat
+                        ? (selectedDraftPlat.layout || 'island') === lay
+                        : newAboveGroundLayout === lay;
+                      return (
+                        <button
+                          key={lay}
+                          type="button"
+                          onClick={() => {
+                            if (selectedDraftPlat) {
+                              onUpdateTool({
+                                ...tool,
+                                draftPlatforms: tool.draftPlatforms.map((p) =>
+                                  p.id === selectedDraftPlat.id ? { ...p, layout: lay } : p
+                                ),
+                              });
+                            } else {
+                              setNewAboveGroundLayout(lay);
+                            }
+                          }}
+                          className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold transition ${
+                            activeLayout
+                              ? 'bg-emerald-600/30 border-emerald-400 text-emerald-100'
+                              : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                          }`}
+                        >
+                          {lay === 'island' ? 'Centre Island' : 'Side Plats'}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Add / Upgrade / Shaft Buttons when creating a new platform */}
               {!selectedDraftPlat && (
                 <div className="flex flex-wrap gap-1.5 pt-1">
@@ -833,11 +908,14 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>
-                        Upgrade Shaft → Platform (
-                        {wasSavedShaft
-                          ? `$${spec.upgradeShaftCost.toFixed(2)}M · 60%`
-                          : `$${spec.firstPlatformCost.toFixed(2)}M`}
-                        )
+                        Upgrade Shaft → Platform
+                        {isSandbox
+                          ? ''
+                          : ` (${
+                              wasSavedShaft
+                                ? `$${spec.upgradeShaftCost.toFixed(2)}M · 60%`
+                                : `$${spec.firstPlatformCost.toFixed(2)}M`
+                            })`}
                       </span>
                     </button>
                   ) : (
@@ -849,12 +927,13 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>
-                        Add {tierPlats.length === 1 ? '2nd ' : ''}3×1 Platform ($
-                        {(tierPlats.length === 0
-                          ? spec.firstPlatformCost
-                          : spec.secondPlatformCost
-                        ).toFixed(2)}
-                        M)
+                        Add {tierPlats.length === 1 ? '2nd ' : ''}3×1 Platform
+                        {isSandbox
+                          ? ''
+                          : ` ($${(tierPlats.length === 0
+                              ? spec.firstPlatformCost
+                              : spec.secondPlatformCost
+                            ).toFixed(2)}M)`}
                       </span>
                     </button>
                   )}
@@ -867,7 +946,7 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
                       title="Roughed-in 1x1 elevator shaft to reach deeper tiers (max 1 platform directly below until upgraded at 60%)"
                     >
                       <ArrowDownToLine className="w-3.5 h-3.5" />
-                      <span>1×1 Shaft (${spec.shaftCost.toFixed(1)}M)</span>
+                      <span>1×1 Shaft{isSandbox ? '' : ` ($${spec.shaftCost.toFixed(1)}M)`}</span>
                     </button>
                   )}
                 </div>
@@ -875,7 +954,7 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
             </div>
           )}
 
-          {/* Option to add 2nd platform on -2 / -3 when 1st draft platform is currently selected */}
+          {/* Option to add 2nd platform on +1 / -2 / -3 when 1st draft platform is currently selected */}
           {selectedDraftPlat && tierPlats.length < maxAllowed && (
             <button
               type="button"
@@ -883,7 +962,7 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
               className="w-full min-h-[34px] px-3 rounded-xl bg-sky-600/25 hover:bg-sky-600/40 border border-sky-400/60 text-xs font-bold text-sky-200 flex items-center justify-center gap-1.5"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Add 2nd 3×1 Platform on {tier === -2 ? 'Medium -2' : 'Deep -3'}</span>
+              <span>Add 2nd 3×1 Platform on {spec.label}</span>
             </button>
           )}
 
@@ -897,7 +976,8 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
           <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1.5">
             <div className="flex items-center justify-between gap-2 text-[10.5px]">
               <span className="font-bold text-slate-200">
-                Public Amenities · WC ($0.45M) &amp; Retail ($1.25M)
+                Public Amenities · WC{isSandbox ? '' : ' ($0.45M)'} &amp; Retail
+                {isSandbox ? '' : ' ($1.25M)'}
               </span>
               <span className="font-mono text-[10px] text-amber-300">
                 {draftRetail.length}/9 bays · {draftWashrooms.length} WC
@@ -905,28 +985,34 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
             </div>
 
             <div className="flex flex-wrap gap-1">
-              {([0, tier] as const).map((wcT) => {
-                if (wcT !== 0 && tierPlats.length === 0) return null;
-                const wcHere = draftWashrooms.find((w) => w.tier === wcT);
-                const locked = Boolean(wcHere && savedWcIds.has(wcHere.id));
-                return (
-                  <button
-                    key={wcT}
-                    type="button"
-                    disabled={locked}
-                    onClick={() => toggleWashroomForTier(wcT)}
-                    className={`px-2 py-1 rounded-lg border text-[10px] font-bold transition ${
-                      wcHere
-                        ? 'bg-sky-600/25 border-sky-400 text-sky-100'
-                        : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
-                    }`}
-                  >
-                    {wcHere ? '✓ ' : '+ '}
-                    {wcT === 0 ? 'Surface L0 WC' : `Tier ${wcT} WC`}
-                    {locked ? ' (Built)' : ` ($${(INFRA_SPECS.public_washroom.cost ?? 0.45).toFixed(2)}M)`}
-                  </button>
-                );
-              })}
+              {([0, tier] as PlatformTier[])
+                .filter((v, i, arr) => arr.indexOf(v) === i)
+                .map((wcT) => {
+                  if (wcT !== 0 && tierPlats.length === 0) return null;
+                  const wcHere = draftWashrooms.find((w) => w.tier === wcT);
+                  const locked = Boolean(wcHere && savedWcIds.has(wcHere.id));
+                  return (
+                    <button
+                      key={wcT}
+                      type="button"
+                      disabled={locked}
+                      onClick={() => toggleWashroomForTier(wcT)}
+                      className={`px-2 py-1 rounded-lg border text-[10px] font-bold transition ${
+                        wcHere
+                          ? 'bg-sky-600/25 border-sky-400 text-sky-100'
+                          : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
+                      }`}
+                    >
+                      {wcHere ? '✓ ' : '+ '}
+                      {wcT === 0 ? 'Surface L0 WC' : `Tier ${wcT > 0 ? `+${wcT}` : wcT} WC`}
+                      {locked
+                        ? ' (Built)'
+                        : isSandbox
+                        ? ''
+                        : ` ($${(INFRA_SPECS.public_washroom.cost ?? 0.45).toFixed(2)}M)`}
+                    </button>
+                  );
+                })}
             </div>
 
             <div className="flex flex-wrap gap-1 max-h-[68px] overflow-y-auto">
@@ -942,7 +1028,7 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
                       type="button"
                       disabled={locked || (!built && draftRetail.length >= 9)}
                       onClick={() => toggleRetailSlot(slot)}
-                      title={`Opens at ${nextThresh.toLocaleString()} pax/day (30d streak) · $450/day rent`}
+                      title={`Opens at ${nextThresh.toLocaleString()} pax/day (30d streak)`}
                       className={`px-2 py-1 rounded-lg border text-[10px] font-bold transition ${
                         built
                           ? built.status === 'active'
@@ -962,12 +1048,18 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
           {/* Confirm / Cost Footer */}
           <div className="pt-1 border-t border-slate-800 flex items-center justify-between gap-2">
             <div>
-              <div className="text-[11px] font-bold text-slate-300">
-                {isDrafting ? 'Draft Estimate' : existingStation ? 'Upgrade Cost' : 'Total Station Cost'}
-              </div>
-              <div className="text-sm font-mono font-extrabold text-emerald-400">
-                ${deltaCost.toFixed(2)}M
-              </div>
+              {isSandbox ? (
+                <div className="text-[11px] font-bold text-slate-300">Sandbox Station Box</div>
+              ) : (
+                <>
+                  <div className="text-[11px] font-bold text-slate-300">
+                    {isDrafting ? 'Draft Estimate' : existingStation ? 'Upgrade Cost' : 'Total Station Cost'}
+                  </div>
+                  <div className="text-sm font-mono font-extrabold text-emerald-400">
+                    ${deltaCost.toFixed(2)}M
+                  </div>
+                </>
+              )}
             </div>
 
             <div className="flex items-center gap-1.5">

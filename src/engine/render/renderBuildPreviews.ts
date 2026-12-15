@@ -1,5 +1,5 @@
 // Extracted verbatim from renderRoutesAndFleet.ts lines 782–1391
-import { DIRS_4, GameState, TILE_SIZE } from '../../types/game';
+import { DIRS_4, GameState, INFRA_SPECS, TILE_SIZE } from '../../types/game';
 import { idxOf, inBounds } from '../cityGenerator';
 import { computeStreetcarStretchPath } from '../routing/roadLanesAndStreetcar';
 import { canPlaceDepotAt } from '../simulation';
@@ -16,8 +16,10 @@ import {
   hexToRgba,
   tileToWorldCenter,
 } from './renderUtils';
+import { isRailSystemCompatibleWithMode, isTrackCompatibleWithMode } from '../railConnectivity';
 import {
   findTrackWideningSpan,
+  getAnchorConstraint,
   isFreeformCurvedSpec,
   planCurvedCorridor,
   sampleSubLegPolyline,
@@ -32,7 +34,111 @@ export function renderBuildPreviews(
 ): void {
   const { minX, maxX, minY, maxY } = bounds;
 
-  // 12b. Live Curved Track Corridor Waypoint & Geometry Preview
+  // 12b. Curved Track Corridor Anchor/Branch Target Rings & Waypoint Preview
+  if (
+    opts.activeTool?.kind === 'build_track' &&
+    isFreeformCurvedSpec(opts.activeTool.specId)
+  ) {
+    const spec = INFRA_SPECS[opts.activeTool.specId];
+    const wps = opts.activeTool.waypoints || [];
+
+    // Highlight snappable station ends, portal ends, open track stubs, and trunk branch nodes
+    if (spec && spec.tier !== undefined && spec.mode) {
+      const targetTier = spec.tier;
+      const targetMode = spec.mode;
+      const trackKeySet = new Set<string>();
+      const compatTracks: typeof gameState.tracks = [];
+      for (const tr of gameState.tracks) {
+        if (tr.tier === targetTier && isTrackCompatibleWithMode(tr, targetMode)) {
+          trackKeySet.add(`${tr.x},${tr.y}`);
+          compatTracks.push(tr);
+        }
+      }
+
+      ctx.save();
+      const drawnRingKeys = new Set<string>();
+      const drawTargetRing = (
+        tx: number,
+        ty: number,
+        stroke: string,
+        radius = 5.4,
+        alpha = 0.85,
+        dashed = false
+      ) => {
+        if (tx < minX - 1 || tx > maxX + 1 || ty < minY - 1 || ty > maxY + 1) return;
+        const k = `${tx},${ty}`;
+        if (drawnRingKeys.has(k)) return;
+        drawnRingKeys.add(k);
+        const c = tileToWorldCenter(tx, ty);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 1.8;
+        if (dashed) ctx.setLineDash([3, 2]);
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      // 3x1 Station short ends & open abutting tiles
+      for (const stn of gameState.stations) {
+        for (const plat of stn.platforms || []) {
+          if (plat.tier !== targetTier || plat.tiles.length < 2) continue;
+          if (!isRailSystemCompatibleWithMode(plat.railSystem, targetMode, stn.mode, stn.isUnion)) {
+            continue;
+          }
+          const mid = plat.tiles[Math.floor(plat.tiles.length / 2)];
+          for (const endIdx of [0, plat.tiles.length - 1]) {
+            const endTile = plat.tiles[endIdx];
+            const outDx = Math.sign(endTile.x - mid.x);
+            const outDy = Math.sign(endTile.y - mid.y);
+            const abutX = endTile.x + outDx;
+            const abutY = endTile.y + outDy;
+            if (inBounds(abutX, abutY) && !trackKeySet.has(`${abutX},${abutY}`)) {
+              drawTargetRing(abutX, abutY, '#38bdf8', 5.8, 0.88, true);
+            }
+            drawTargetRing(endTile.x, endTile.y, '#38bdf8', 5.2, 0.78);
+          }
+        }
+      }
+
+      // Portal & ramp endpoints matching targetTier
+      for (const por of gameState.portals) {
+        if (por.fromTier === targetTier) {
+          drawTargetRing(por.x, por.y, '#fbbf24', 5.8, 0.9);
+        }
+        if (por.toTier === targetTier) {
+          drawTargetRing(por.x2, por.y2, '#fbbf24', 5.8, 0.9);
+        }
+      }
+
+      // Open track stubs / tail tracks (bright emerald) + mid-corridor branch nodes (soft mint)
+      for (const tr of compatTracks) {
+        if (tr.x < minX - 1 || tr.x > maxX + 1 || tr.y < minY - 1 || tr.y > maxY + 1) continue;
+        let nbrCount = 0;
+        if (trackKeySet.has(`${tr.x - 1},${tr.y}`)) nbrCount++;
+        if (trackKeySet.has(`${tr.x + 1},${tr.y}`)) nbrCount++;
+        if (trackKeySet.has(`${tr.x},${tr.y - 1}`)) nbrCount++;
+        if (trackKeySet.has(`${tr.x},${tr.y + 1}`)) nbrCount++;
+        if (nbrCount <= 1 || tr.isTailTrack) {
+          drawTargetRing(tr.x, tr.y, '#34d399', 5.8, 0.9);
+        } else if (cam.zoom >= 0.58) {
+          const k = `${tr.x},${tr.y}`;
+          if (!drawnRingKeys.has(k)) {
+            drawnRingKeys.add(k);
+            const c = tileToWorldCenter(tr.x, tr.y);
+            ctx.fillStyle = 'rgba(110, 231, 183, 0.48)';
+            ctx.beginPath();
+            ctx.arc(c.x, c.y, 2.7, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+      ctx.restore();
+    }
+  }
+
   if (
     opts.activeTool?.kind === 'build_track' &&
     isFreeformCurvedSpec(opts.activeTool.specId) &&
@@ -100,27 +206,50 @@ export function renderBuildPreviews(
         worldPts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
         ctx.stroke();
         ctx.setLineDash([]);
+      }
+    }
 
-        // Arc radius badge
-        for (const leg of plan.subLegs) {
-          if (leg.kind === 'arc' && leg.radiusM) {
-            const mx = ((leg.p0.x + leg.p1.x) * 0.5) * TILE_SIZE;
-            const my = ((leg.p0.y + leg.p1.y) * 0.5) * TILE_SIZE;
-            const tag = `R ${Math.round(leg.radiusM)}m · ${leg.civilMaxSpeed}km/h`;
-            ctx.font = '800 8px sans-serif';
-            const tw = ctx.measureText(tag).width + 10;
-            ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-            ctx.strokeStyle = plan.valid ? '#34d399' : '#f87171';
-            ctx.lineWidth = 1.2;
+    // Dashed Point-1 exit heading ray when starting from a locked station end or branch stub
+    const spec = INFRA_SPECS[opts.activeTool.specId];
+    if (
+      wps.length === 1 &&
+      spec &&
+      spec.tier !== undefined &&
+      spec.mode
+    ) {
+      const startAnchor = getAnchorConstraint(gameState, wps[0].x, wps[0].y, spec.tier, spec.mode);
+      if (startAnchor?.tangent && !startAnchor.isPlatformSideBlocked) {
+        const origin = startAnchor.affixEdgePt || { x: wps[0].x + 0.5, y: wps[0].y + 0.5 };
+        const ox = origin.x * TILE_SIZE;
+        const oy = origin.y * TILE_SIZE;
+        const dir = startAnchor.tangent;
+        const rayLenPx = 2.4 * TILE_SIZE;
+        const drawHeadingRay = (dx: number, dy: number) => {
+          ctx.save();
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.moveTo(ox, oy);
+          ctx.lineTo(ox + dx * rayLenPx, oy + dy * rayLenPx);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          if (startAnchor.throatPt) {
+            const txPx = startAnchor.throatPt.x * TILE_SIZE;
+            const tyPx = startAnchor.throatPt.y * TILE_SIZE;
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.roundRect(mx - tw / 2, my - 8, tw, 16, 4);
-            ctx.fill();
+            ctx.moveTo(txPx - dy * 7, tyPx + dx * 7);
+            ctx.lineTo(txPx + dy * 7, tyPx - dx * 7);
             ctx.stroke();
-            ctx.fillStyle = '#f8fafc';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(tag, mx, my + 0.5);
           }
+          ctx.restore();
+        };
+        drawHeadingRay(dir.dx, dir.dy);
+        if (startAnchor.bidirectional) {
+          drawHeadingRay(-dir.dx, -dir.dy);
         }
       }
     }
@@ -264,7 +393,16 @@ export function renderBuildPreviews(
       const pw = (Math.max(...xs) - Math.min(...xs) + 1) * TILE_SIZE;
       const ph = (Math.max(...ys) - Math.min(...ys) + 1) * TILE_SIZE;
       const isActiveSelected = dp.id === selectedPlatId;
-      const col = dp.tier === -1 ? '#ef4444' : dp.tier === -2 ? '#ec4899' : '#8b5cf6';
+      const col =
+        dp.tier === 1
+          ? '#38bdf8'
+          : dp.tier === 0
+          ? '#10b981'
+          : dp.tier === -1
+          ? '#ef4444'
+          : dp.tier === -2
+          ? '#ec4899'
+          : '#8b5cf6';
       ctx.fillStyle = hexToRgba(col, isActiveSelected ? 0.42 : 0.25);
       ctx.strokeStyle = isActiveSelected ? '#facc15' : col;
       ctx.lineWidth = isActiveSelected ? 3 : 2;
@@ -275,7 +413,7 @@ export function renderBuildPreviews(
         ctx.font = '900 8px sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`3×1 (${dp.tier})`, px + pw / 2, py + ph / 2);
+        ctx.fillText(`3×1 (${dp.tier > 0 ? `+${dp.tier}` : dp.tier})`, px + pw / 2, py + ph / 2);
       }
     }
 
@@ -331,8 +469,14 @@ export function renderBuildPreviews(
       ctx.font = 'bold 8.5px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      const tierTag = activeTier > 0 ? `+${activeTier}` : `${activeTier}`;
+      const conflictTag = check.reason?.toLowerCase().includes('road')
+        ? 'ROAD BLOCK'
+        : check.reason?.toLowerCase().includes('water')
+        ? 'WATER BLOCK'
+        : 'BUFFER CONFLICT';
       ctx.fillText(
-        check.valid ? `3×1 (${activeTier})` : 'BUFFER CONFLICT',
+        check.valid ? `3×1 (${tierTag})` : conflictTag,
         px + pw / 2,
         py + ph / 2
       );
@@ -579,8 +723,113 @@ export function renderBuildPreviews(
     }
   }
 
-  // 14. Hover Cursor & 2-Tile Portal/Ramp Footprint Preview
-  if (cam.hoverTile && opts.activeTool?.kind !== 'build_depot') {
+  // 13f. Interactive 2-Tile Portal / Ramp Directional Ghost Preview
+  if (
+    opts.activeTool &&
+    (opts.activeTool.kind === 'build_portal' || opts.activeTool.kind === 'build_ramp')
+  ) {
+    const spec = INFRA_SPECS[opts.activeTool.specId];
+    const gx = opts.activeTool.ghostX ?? cam.hoverTile?.x;
+    const gy = opts.activeTool.ghostY ?? cam.hoverTile?.y;
+    if (
+      gx !== undefined &&
+      gy !== undefined &&
+      spec &&
+      spec.fromTier !== undefined &&
+      spec.toTier !== undefined
+    ) {
+      const dir = DIRS_4[opts.rampDirIdx];
+      const tx2 = gx + dir.dx;
+      const ty2 = gy + dir.dy;
+      const twoBounds = inBounds(gx, gy) && inBounds(tx2, ty2);
+      const isRamp = opts.activeTool.kind === 'build_ramp';
+      const accent = isRamp ? '#fb923c' : '#38bdf8';
+      const fromLbl = spec.fromTier > 0 ? `+${spec.fromTier}` : `${spec.fromTier}`;
+      const toLbl = spec.toTier > 0 ? `+${spec.toTier}` : `${spec.toTier}`;
+      const p1 = tileToWorldCenter(gx, gy);
+      const p2 = tileToWorldCenter(tx2, ty2);
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len;
+      const uy = dy / len;
+      const nx = -uy;
+      const ny = ux;
+
+      ctx.save();
+      // Tile 1 (fromTier entry)
+      ctx.fillStyle = twoBounds ? hexToRgba(accent, 0.28) : 'rgba(239, 68, 68, 0.34)';
+      ctx.strokeStyle = twoBounds ? accent : '#ef4444';
+      ctx.lineWidth = 2.4;
+      ctx.fillRect(gx * TILE_SIZE + 1, gy * TILE_SIZE + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+      ctx.strokeRect(gx * TILE_SIZE + 1, gy * TILE_SIZE + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+
+      // Tile 2 (toTier exit)
+      if (inBounds(tx2, ty2)) {
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.22)';
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([4, 3]);
+        ctx.fillRect(tx2 * TILE_SIZE + 1, ty2 * TILE_SIZE + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+        ctx.strokeRect(tx2 * TILE_SIZE + 1, ty2 * TILE_SIZE + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+        ctx.setLineDash([]);
+      }
+
+      // Twin rail ghost + bright directional arrow fromTile -> toTile
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.85)';
+      ctx.lineWidth = 1.4;
+      for (const off of [-2.4, 2.4]) {
+        ctx.beginPath();
+        ctx.moveTo(p1.x + nx * off, p1.y + ny * off);
+        ctx.lineTo(p2.x + nx * off, p2.y + ny * off);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(p1.x + ux * 3, p1.y + uy * 3);
+      ctx.lineTo(p2.x - ux * 3, p2.y - uy * 3);
+      ctx.stroke();
+
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.moveTo(p2.x - ux * 1, p2.y - uy * 1);
+      ctx.lineTo(p2.x - ux * 7.5 - nx * 4.2, p2.y - uy * 7.5 - ny * 4.2);
+      ctx.lineTo(p2.x - ux * 7.5 + nx * 4.2, p2.y - uy * 7.5 + ny * 4.2);
+      ctx.closePath();
+      ctx.fill();
+
+      // Clear tier pills at p1 and p2
+      const drawEndBadge = (cx: number, cy: number, text: string, bg: string, fg: string) => {
+        ctx.fillStyle = bg;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(cx - 8, cy - 6, 16, 12, 3);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = fg;
+        ctx.font = '900 7.5px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, cx, cy + 0.5);
+      };
+      drawEndBadge(p1.x - nx * 7.5, p1.y - ny * 7.5, fromLbl, accent, '#0f172a');
+      if (inBounds(tx2, ty2)) {
+        drawEndBadge(p2.x - nx * 7.5, p2.y - ny * 7.5, toLbl, '#facc15', '#0f172a');
+      }
+      ctx.restore();
+    }
+  }
+
+  // 14. Hover Cursor Preview
+  if (
+    cam.hoverTile &&
+    opts.activeTool?.kind !== 'build_depot' &&
+    opts.activeTool?.kind !== 'build_portal' &&
+    opts.activeTool?.kind !== 'build_ramp'
+  ) {
     const hx = cam.hoverTile.x * TILE_SIZE;
     const hy = cam.hoverTile.y * TILE_SIZE;
     ctx.strokeStyle = '#38bdf8';
@@ -588,19 +837,6 @@ export function renderBuildPreviews(
     ctx.strokeRect(hx + 0.5, hy + 0.5, TILE_SIZE - 1, TILE_SIZE - 1);
 
     if (
-      opts.activeTool &&
-      (opts.activeTool.kind === 'build_portal' || opts.activeTool.kind === 'build_ramp')
-    ) {
-      const dir = DIRS_4[opts.rampDirIdx];
-      const tx2 = cam.hoverTile.x + dir.dx;
-      const ty2 = cam.hoverTile.y + dir.dy;
-      if (inBounds(tx2, ty2)) {
-        ctx.strokeStyle = '#facc15';
-        ctx.setLineDash([4, 3]);
-        ctx.strokeRect(tx2 * TILE_SIZE + 0.5, ty2 * TILE_SIZE + 0.5, TILE_SIZE - 1, TILE_SIZE - 1);
-        ctx.setLineDash([]);
-      }
-    } else if (
       opts.activeTool?.kind === 'build_loop' &&
       (opts.activeTool.shape || '1x1') === '1x2'
     ) {

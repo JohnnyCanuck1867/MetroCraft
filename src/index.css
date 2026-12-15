@@ -18,11 +18,23 @@
     --mc-metal-pill-bottom: #737d8c;
     --mc-metal-pill-text: #09090b;
 
+    --mc-hud-silver-top: #aeb7c4;
+    --mc-hud-silver-mid: #96a0af;
+    --mc-hud-silver-bottom: #7e8897;
+    --mc-hud-silver-bevel: rgba(255, 255, 255, 0.52);
+
     --mc-teal-key-top: #286b70;
     --mc-teal-key-bottom: #1f565b;
     --mc-teal-key-pressed: #1a4a4f;
     --mc-teal-key-rim: #12373b;
     --mc-teal-legend-dim: #cfe8e8;
+
+    --mc-cherry-lit-top: #dc2626;
+    --mc-cherry-lit-bottom: #991b1b;
+    --mc-cherry-lit-text: #fff1d0;
+    --mc-cherry-dim-top: #3e191d;
+    --mc-cherry-dim-bottom: #260d10;
+    --mc-cherry-dim-text: #9a7478;
 
     --mc-cream-white: #fff1d0;
     --mc-cream-pill-top: #f6ead0;
@@ -50,6 +62,8 @@
     --mc-sandbox-dim-text: #dfbe6a;
 
     --mc-amber-warn: #ea580c;
+    --mc-amber-text: #ff9f43;
+    --mc-red-text: #ff6b63;
     --mc-lever-hold: #ff4d42;
     --mc-lever-ready: #ffd60a;
     --mc-lever-run: #2fd05b;

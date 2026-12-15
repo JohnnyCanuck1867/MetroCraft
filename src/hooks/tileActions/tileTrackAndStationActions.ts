@@ -2,6 +2,7 @@ import {
   DEPOT_SPECS,
   DIRS_4,
   INFRA_SPECS,
+  PlatformTier,
   StationPlatform,
   TileCoord,
   UndergroundTier,
@@ -37,6 +38,7 @@ import {
   findSuggestedPlatformPlacement,
   getStationsCoveringTile,
   getValidAnchorsForTier,
+  validatePlatformPlacement,
   validatePlatformTilesInPlace,
 } from '../../engine/stations';
 import {
@@ -53,6 +55,7 @@ import {
   getAnchorConstraint,
   isFreeformCurvedSpec,
   planCurvedCorridor,
+  snapCurvedWaypointTile,
 } from '../../engine/trackCurves';
 import { TileToolContext } from './tileActionTypes';
 
@@ -170,24 +173,33 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
       );
 
     if (useCurvedCorridorMode) {
+      const snapped = snapCurvedWaypointTile(st, tx, ty, spec.tier, spec.mode);
+      const wxPt = snapped.x;
+      const wyPt = snapped.y;
       const prevWps = tool.waypoints || [];
       const lastWp = prevWps[prevWps.length - 1];
-      if (lastWp && lastWp.x === tx && lastWp.y === ty) return true;
+      if (lastWp && lastWp.x === wxPt && lastWp.y === wyPt) return true;
 
       if (prevWps.length === 0) {
-        const anchor = getAnchorConstraint(st, tx, ty, spec.tier, spec.mode);
-        if (anchor?.isStationEnd) {
-          showToast(`Locked tangent to ${anchor.stationName || 'station'} platform end — tap next curve point or end.`);
+        const anchor = getAnchorConstraint(st, wxPt, wyPt, spec.tier, spec.mode);
+        if (anchor?.isPlatformSideBlocked) {
+          showToast(`Tap a short end (or abutting tile) of ${anchor.stationName || 'station'} instead of the middle side.`);
+        } else if (anchor?.isStationEnd) {
+          showToast(
+            anchor.isAbuttingStationShortEdge
+              ? `Affixed straight throat to ${anchor.stationName || 'station'} short edge — tap next point.`
+              : `Locked tangent to ${anchor.stationName || 'station'} platform end — tap next curve point or end.`
+          );
         } else if (anchor?.isBranchJoint) {
           showToast('Locked tangential branch/continuation onto existing track — tap next point.');
         } else {
-          showToast('Start point set — tap curve vertices or End point, then Confirm.');
+          showToast('Start point set — tap or hold-slide Pin #2, then Confirm.');
         }
       } else {
         const plan = planCurvedCorridor(
           st,
           tool.specId,
-          [...prevWps, { x: tx, y: ty }],
+          [...prevWps, { x: wxPt, y: wyPt }],
           tool.rrCrossingMode ?? 'overpass'
         );
         if (!plan.valid && plan.reason) {
@@ -196,7 +208,7 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
       }
       setActiveTool({
         ...tool,
-        waypoints: [...prevWps, { x: tx, y: ty }],
+        waypoints: [...prevWps, { x: wxPt, y: wyPt }],
       });
       return true;
     }
@@ -577,33 +589,9 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
     return true;
   }
 
-  // Build Portal / Ramp
+  // Position Portal / Ramp Ghost
   if (tool.kind === 'build_portal' || tool.kind === 'build_ramp') {
-    const spec = INFRA_SPECS[tool.specId];
-    if (!spec || spec.fromTier === undefined || spec.toTier === undefined || !spec.cost) return true;
-    const dir = DIRS_4[rampDirIdx];
-    const x2 = tx + dir.dx;
-    const y2 = ty + dir.dy;
-    if (!inBounds(x2, y2)) {
-      showToast('Portal/Ramp extends outside map bounds.');
-      return true;
-    }
-    if (!isDraft) {
-      if (!chargeCapital(st, spec.cost, 'infra', spec.name)) return true;
-    }
-    st.portals.push({
-      x: tx,
-      y: ty,
-      x2,
-      y2,
-      dir: dir.key,
-      fromTier: spec.fromTier,
-      toTier: spec.toTier,
-      kind: spec.kind === 'ramp' ? 'ramp' : 'portal',
-      ...draftFields,
-    });
-    syncHud();
-    showToast(`${spec.name} ${isDraft ? 'drafted' : 'placed'}.`);
+    setActiveTool({ ...tool, ghostX: tx, ghostY: ty });
     return true;
   }
 
@@ -1034,7 +1022,7 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
 
   if (tool.kind === 'build_station') {
     if (st.zoneArr[ti] === 0 || st.roadTierArr[ti] > 0) {
-      showToast('Stations must be built on dedicated non-road parcels.');
+      showToast('Station entrance shell must sit on a dedicated non-road parcel.');
       return true;
     }
     const railSys = tool.railSystem === 'subway' ? 'subway' : 'light_rail';
@@ -1046,13 +1034,36 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
       (INFRA_SPECS.station_hub.cost || 2.0) + (platTier === 1 ? 1.8 : 1.1);
 
     if (existing) {
-      if (!existing.aboveGroundPlatforms) existing.aboveGroundPlatforms = [];
-      const samePlat = existing.aboveGroundPlatforms.find(
+      if (!existing.platforms) existing.platforms = [];
+      const existingBoxOnTier = existing.platforms.find(
+        (p) => p.tier === platTier && (p.railSystem || 'subway') === railSys
+      );
+      if (existingBoxOnTier) {
+        if ((existingBoxOnTier.layout || 'island') !== layout) {
+          existingBoxOnTier.layout = layout;
+          syncHud();
+          showToast(
+            `Switched ${existing.name} Tier ${platTier > 0 ? '+1' : '0'} 3×1 platform to ${
+              layout === 'island' ? 'Centre Island' : 'Outer Side Platforms'
+            }.`
+          );
+          return true;
+        }
+        showToast(
+          `${existing.name} already has a ${railSys === 'subway' ? 'Subway' : 'LRT/SC'} 3×1 platform at Tier ${
+            platTier > 0 ? '+1' : '0'
+          } (tap station to move/rotate).`
+        );
+        return true;
+      }
+
+      // Check legacy aboveGroundPlatforms compatibility
+      const sameLegacy = (existing.aboveGroundPlatforms || []).find(
         (ag) => ag.tier === platTier && ag.railSystem === railSys
       );
-      if (samePlat) {
-        if ((samePlat.layout || 'island') !== layout) {
-          samePlat.layout = layout;
+      if (sameLegacy) {
+        if ((sameLegacy.layout || 'island') !== layout) {
+          sameLegacy.layout = layout;
           syncHud();
           showToast(
             `Switched ${existing.name} Tier ${platTier > 0 ? '+1' : '0'} platform to ${
@@ -1068,6 +1079,34 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
         );
         return true;
       }
+
+      const sug = findSuggestedPlatformPlacement(
+        st,
+        existing.id,
+        existing.x,
+        existing.y,
+        existing.platforms,
+        existing.shaftTiers || [],
+        platTier
+      );
+      if (!sug) {
+        const probeH = validatePlatformPlacement(
+          st,
+          existing.id,
+          existing.x,
+          existing.y,
+          existing.platforms,
+          existing.shaftTiers || [],
+          platTier,
+          existing.x,
+          existing.y,
+          'H',
+          0
+        );
+        showToast(probeH.reason || `No valid 3×1 space at Tier ${platTier > 0 ? '+1' : '0'}.`);
+        return true;
+      }
+
       const existingIsDraft =
         existing.constructionState === 'draft' || Boolean(existing.isBlueprint);
       if (
@@ -1076,16 +1115,21 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
           st,
           platCost,
           'infra',
-          `Add ${railSys === 'subway' ? 'Subway' : 'LRT/SC'} L${platTier} Platform (${existing.name})`
+          `Add ${railSys === 'subway' ? 'Subway' : 'LRT/SC'} L${platTier} 3×1 Platform (${existing.name})`
         )
       ) {
         return true;
       }
-      existing.aboveGroundPlatforms.push({
-        id: `ag_${Date.now()}_${platTier}_${railSys}`,
+      existing.platforms.push({
+        id: `plat_${Date.now()}_${platTier}_${railSys}`,
         tier: platTier,
         railSystem: railSys,
         layout,
+        anchorX: sug.anchorX,
+        anchorY: sug.anchorY,
+        orientation: sug.orientation,
+        slide: sug.slide,
+        tiles: buildPlatformTiles(sug.anchorX, sug.anchorY, sug.orientation, sug.slide),
         ...draftFields,
       });
       if (!existing.tiers.includes(platTier)) {
@@ -1096,7 +1140,17 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
       showToast(
         `Attached ${railSys === 'subway' ? 'Subway' : 'LRT/SC'} Tier ${
           platTier > 0 ? '+1' : '0'
-        } (${layout === 'island' ? 'Island' : 'Side'}) platform to ${existing.name}.`
+        } 3×1 (${layout === 'island' ? 'Island' : 'Side'}) platform to ${existing.name}.`
+      );
+      return true;
+    }
+
+    const sugNew = findSuggestedPlatformPlacement(st, null, tx, ty, [], [], platTier);
+    if (!sugNew) {
+      const probeH = validatePlatformPlacement(st, null, tx, ty, [], [], platTier, tx, ty, 'H', 0);
+      showToast(
+        probeH.reason ||
+          `Cannot fit 3×1 Tier ${platTier > 0 ? '+1' : '0'} platform at (${tx}, ${ty}).`
       );
       return true;
     }
@@ -1107,27 +1161,32 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
         st,
         newHubCost,
         'infra',
-        `Station + ${railSys === 'subway' ? 'Subway' : 'LRT/SC'} L${platTier} Platform`
+        `Station + ${railSys === 'subway' ? 'Subway' : 'LRT/SC'} L${platTier} 3×1 Platform`
       )
     ) {
       return true;
     }
+    const newName = getStreetIntersectionName(st, tx, ty);
     st.stations.push({
       id: `stn_${Date.now()}_${tx}_${ty}`,
       x: tx,
       y: ty,
-      name: getStreetIntersectionName(st, tx, ty),
+      name: newName,
       tiers: [platTier],
-      aboveGroundPlatforms: [
+      platforms: [
         {
-          id: `ag_${Date.now()}_${platTier}_${railSys}`,
+          id: `plat_${Date.now()}_${platTier}_${railSys}`,
           tier: platTier,
           railSystem: railSys,
           layout,
+          anchorX: sugNew.anchorX,
+          anchorY: sugNew.anchorY,
+          orientation: sugNew.orientation,
+          slide: sugNew.slide,
+          tiles: buildPlatformTiles(sugNew.anchorX, sugNew.anchorY, sugNew.orientation, sugNew.slide),
           ...draftFields,
         },
       ],
-      platforms: [],
       shaftTiers: [],
       retailSpaces: [],
       washrooms: [],
@@ -1135,6 +1194,11 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
     });
     if (!isDraft) recomputeAccessibilityAndDemand(st);
     syncHud();
+    showToast(
+      `Built ${newName} Tier ${platTier > 0 ? '+1' : '0'} 3×1 (${
+        layout === 'island' ? 'Island' : 'Side'
+      }) station. Tap station to move/rotate.`
+    );
     return true;
   }
 
@@ -1284,12 +1348,15 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
     if (stIdx >= 0) {
       const stn = st.stations[stIdx];
       if (isPaidInfra(stn)) {
-        const surfCost = stn.tiers.some((t) => t >= 0) ? (INFRA_SPECS.station_hub.cost || 2.4) : 0;
+        const hasLegacySurf =
+          (stn.aboveGroundPlatforms?.length ?? 0) > 0 ||
+          (stn.tiers.some((t) => t >= 0) && !(stn.platforms || []).some((p) => p.tier >= 0));
+        const surfCost = hasLegacySurf ? (INFRA_SPECS.station_hub.cost || 2.0) : 0;
         const ugCost =
           stn.platforms?.length || stn.shaftTiers?.length
             ? computeStationBoxDeltaCost(null, stn.platforms || [], stn.shaftTiers || [])
             : 0;
-        refundedM += Math.max(2.4, surfCost + ugCost) * 0.5;
+        refundedM += Math.max(2.0, surfCost + ugCost) * 0.5;
       }
       st.stations.splice(stIdx, 1);
     }

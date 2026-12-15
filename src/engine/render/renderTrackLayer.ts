@@ -12,6 +12,7 @@ import {
   CameraState,
   RenderBounds,
   RenderOptions,
+  getPortalOverlayGhostTier,
   tileToWorldCenter,
 } from './renderUtils';
 import {
@@ -137,8 +138,18 @@ export function renderRailTrackAndLoopLayers(
     }
   }
 
+  const portalGhostTier = getPortalOverlayGhostTier(opts);
+
   for (const corr of gameState.trackCorridors || []) {
-    if (opts.activeElevationView !== 'all' && String(corr.tier) !== opts.activeElevationView) {
+    const isPortalGhostCorr =
+      portalGhostTier !== null &&
+      corr.tier === portalGhostTier &&
+      String(corr.tier) !== opts.activeElevationView;
+    if (
+      opts.activeElevationView !== 'all' &&
+      String(corr.tier) !== opts.activeElevationView &&
+      !isPortalGhostCorr
+    ) {
       continue;
     }
     const corrState = getItemConstructionState(corr);
@@ -197,6 +208,7 @@ export function renderRailTrackAndLoopLayers(
 
     ctx.save();
     if (corrState === 'draft') ctx.globalAlpha = 0.56;
+    if (isPortalGhostCorr) ctx.globalAlpha *= 0.42;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
@@ -341,11 +353,11 @@ export function renderRailTrackAndLoopLayers(
     ctx.restore();
   }
 
-  // 5. Render User-Built Tracks Filtered by Elevation Layer Switcher
+  // 5. Render User-Built Tracks Filtered by Elevation Layer Switcher (+ Portal Target-Tier Ghost)
   const visibleTracks = gameState.tracks.filter((tr) => {
     if (tr.x < minX - 2 || tr.x > maxX + 2 || tr.y < minY - 2 || tr.y > maxY + 2) return false;
     if (opts.activeElevationView === 'all') return true;
-    return String(tr.tier) === opts.activeElevationView;
+    return String(tr.tier) === opts.activeElevationView || tr.tier === portalGhostTier;
   });
 
   const trackByKey = new Map<string, TrackSegment>();
@@ -1035,8 +1047,14 @@ export function renderRailTrackAndLoopLayers(
     const coveredByLoop = skipTrackKeysForLoop.has(tk);
     const coveredByArterialJunc = arterialJunctionHandled.has(tk);
 
+    const isPortalGhostTrack =
+      portalGhostTier !== null &&
+      tr.tier === portalGhostTier &&
+      opts.activeElevationView !== 'all' &&
+      String(tr.tier) !== opts.activeElevationView;
     ctx.save();
     if (trState === 'draft') ctx.globalAlpha = 0.54;
+    if (isPortalGhostTrack) ctx.globalAlpha *= 0.42;
 
     const effectiveTrackCount = Math.max(
       tr.trackCount ?? 2,
@@ -1387,9 +1405,16 @@ export function renderRailTrackAndLoopLayers(
     ctx.restore();
   }
 
-  // 6. Render Tunnel Portals & Elevated Ramps
+  // 6. Render Tunnel Portals & Elevated Ramps with Twin Steel Rails + Directional Mouth
   for (const por of gameState.portals) {
-    if (por.x < minX - 2 || por.x > maxX + 2 || por.y < minY - 2 || por.y > maxY + 2) continue;
+    if (
+      Math.max(por.x, por.x2) < minX - 2 ||
+      Math.min(por.x, por.x2) > maxX + 2 ||
+      Math.max(por.y, por.y2) < minY - 2 ||
+      Math.min(por.y, por.y2) > maxY + 2
+    ) {
+      continue;
+    }
     if (
       opts.activeElevationView !== 'all' &&
       String(por.fromTier) !== opts.activeElevationView &&
@@ -1400,26 +1425,83 @@ export function renderRailTrackAndLoopLayers(
     const p1 = tileToWorldCenter(por.x, por.y);
     const p2 = tileToWorldCenter(por.x2, por.y2);
     const porState = getItemConstructionState(por);
+    const dx = p2.x - p1.x;
+    const dy = p2.y - p1.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len;
+    const uy = dy / len;
+    const nx = -uy;
+    const ny = ux;
+    const isRamp = por.kind === 'ramp';
+    const accent =
+      porState === 'under_construction'
+        ? '#f97316'
+        : isRamp
+        ? '#fb923c'
+        : '#38bdf8';
 
     ctx.save();
     if (porState === 'draft') ctx.globalAlpha = 0.56;
-    ctx.strokeStyle =
-      porState === 'under_construction'
-        ? '#f97316'
-        : por.kind === 'ramp'
-        ? '#fb923c'
-        : '#38bdf8';
-    ctx.lineWidth = 7;
+
+    // Concrete ramp/portal deck sleeve
+    ctx.lineCap = 'butt';
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 10.5;
     ctx.beginPath();
-    ctx.moveTo(p1.x, p1.y);
-    ctx.lineTo(p2.x, p2.y);
+    ctx.moveTo(p1.x - ux * 6, p1.y - uy * 6);
+    ctx.lineTo(p2.x + ux * 6, p2.y + uy * 6);
     ctx.stroke();
 
+    ctx.strokeStyle = isRamp ? '#334155' : '#18181b';
+    ctx.lineWidth = 7.6;
+    ctx.beginPath();
+    ctx.moveTo(p1.x - ux * 5, p1.y - uy * 5);
+    ctx.lineTo(p2.x + ux * 5, p2.y + uy * 5);
+    ctx.stroke();
+
+    // Cross sleepers / grade bars along transition
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.52)';
+    ctx.lineWidth = 1.1;
+    for (let s = 0.12; s <= 0.88; s += 0.19) {
+      const sx = p1.x + dx * s;
+      const sy = p1.y + dy * s;
+      ctx.beginPath();
+      ctx.moveTo(sx - nx * 3.1, sy - ny * 3.1);
+      ctx.lineTo(sx + nx * 3.1, sy + ny * 3.1);
+      ctx.stroke();
+    }
+
+    // Twin steel running rails
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1.3;
+    for (const off of [-2.0, 2.0]) {
+      ctx.beginPath();
+      ctx.moveTo(p1.x - ux * 5 + nx * off, p1.y - uy * 5 + ny * off);
+      ctx.lineTo(p2.x + ux * 5 + nx * off, p2.y + uy * 5 + ny * off);
+      ctx.stroke();
+    }
+
+    // Portal mouth frame on p1 (fromTier side) + small directional chevron toward p2 (toTier)
     ctx.fillStyle = '#0f172a';
-    ctx.strokeStyle = porState === 'under_construction' ? '#fb923c' : '#ffffff';
+    ctx.strokeStyle = porState === 'under_construction' ? '#fb923c' : accent;
+    ctx.lineWidth = 1.6;
+    ctx.save();
+    ctx.translate(p1.x, p1.y);
+    ctx.rotate(Math.atan2(dy, dx));
+    ctx.fillRect(-5, -5.5, 9, 11);
+    ctx.strokeRect(-5, -5.5, 9, 11);
+    ctx.restore();
+
+    const midX = (p1.x + p2.x) * 0.5;
+    const midY = (p1.y + p2.y) * 0.5;
+    ctx.strokeStyle = '#fde047';
     ctx.lineWidth = 1.5;
-    ctx.fillRect(p1.x - 6, p1.y - 6, 12, 12);
-    ctx.strokeRect(p1.x - 6, p1.y - 6, 12, 12);
+    ctx.beginPath();
+    ctx.moveTo(midX - ux * 2.2 - nx * 2.6, midY - uy * 2.2 - ny * 2.6);
+    ctx.lineTo(midX + ux * 2.4, midY + uy * 2.4);
+    ctx.lineTo(midX - ux * 2.2 + nx * 2.6, midY - uy * 2.2 + ny * 2.6);
+    ctx.stroke();
+
     if (porState === 'under_construction') {
       drawOrangeHatchRect(
         ctx,
@@ -1432,10 +1514,16 @@ export function renderRailTrackAndLoopLayers(
     }
 
     if (cam.zoom >= 0.7) {
-      ctx.fillStyle = '#f8fafc';
-      ctx.font = 'bold 8px sans-serif';
+      const fromLbl = por.fromTier > 0 ? `+${por.fromTier}` : `${por.fromTier}`;
+      const toLbl = por.toTier > 0 ? `+${por.toTier}` : `${por.toTier}`;
+      ctx.font = '800 8px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`${por.fromTier}→${por.toTier}`, (p1.x + p2.x) / 2, (p1.y + p2.y) / 2 - 7);
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.strokeText(`${fromLbl}→${toLbl}`, midX, midY - 9);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(`${fromLbl}→${toLbl}`, midX, midY - 9);
     }
     ctx.restore();
   }

@@ -514,6 +514,7 @@ interface StationOverlaysProps {
   stationPopover: StationOverlayData | null;
   washroomFee: number;
   buskerPermitFee: 0 | 75 | 250;
+  isSandbox?: boolean;
   onClose: () => void;
   onBuyStationWashroom: (stationId: string, tier: number) => void;
   onBuyStationRetail: (stationId: string, slot: StationRetailSlotSpec) => void;
@@ -528,6 +529,7 @@ export const StationOverlays: React.FC<StationOverlaysProps> = ({
   stationPopover,
   washroomFee,
   buskerPermitFee,
+  isSandbox = false,
   onClose,
   onBuyStationWashroom,
   onBuyStationRetail,
@@ -641,12 +643,23 @@ export const StationOverlays: React.FC<StationOverlaysProps> = ({
                   className="px-2 py-1 rounded bg-slate-900 border border-slate-800 flex items-center justify-between gap-2 text-[10px]"
                 >
                   <span className="font-bold text-slate-200 truncate">
-                    Tier {up.tier} (3×1 {up.orientation}) ·{' '}
+                    Tier {up.tier > 0 ? `+${up.tier}` : up.tier} (3×1 {up.orientation}) ·{' '}
                     <span className={up.railSystem === 'light_rail' ? 'text-orange-300' : 'text-rose-300'}>
                       {up.railSystem === 'light_rail' ? 'LRT/SC' : 'Subway'}
                     </span>
                   </span>
-                  <span className="font-mono text-[9.5px] text-slate-400">Underground</span>
+                  {up.tier >= 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => onToggleAboveGroundPlatformLayout(station.id, up.id)}
+                      className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[9.5px] font-bold text-sky-300 shrink-0"
+                      title="Click to switch between Centre Island and Outer Side Platforms"
+                    >
+                      {up.layout === 'side' ? 'Side Plats' : 'Centre Island'}
+                    </button>
+                  ) : (
+                    <span className="font-mono text-[9.5px] text-slate-400">Underground</span>
+                  )}
                 </div>
               ))}
             </div>
@@ -687,7 +700,9 @@ export const StationOverlays: React.FC<StationOverlaysProps> = ({
                 className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-slate-200 flex items-center justify-center gap-1"
               >
                 <Toilet className="w-3 h-3 text-sky-300" />
-                <span>+ L0 WC (${(INFRA_SPECS.public_washroom.cost ?? 0.45).toFixed(2)}M)</span>
+                <span>
+                  + L0 WC{isSandbox ? '' : ` ($${(INFRA_SPECS.public_washroom.cost ?? 0.45).toFixed(2)}M)`}
+                </span>
               </button>
             )}
 
@@ -699,7 +714,9 @@ export const StationOverlays: React.FC<StationOverlaysProps> = ({
                 className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-amber-200 flex items-center justify-center gap-1"
               >
                 <Store className="w-3 h-3 text-amber-400" />
-                <span>+ L0 Retail (${(INFRA_SPECS.retail_bay.cost ?? 1.25).toFixed(2)}M)</span>
+                <span>
+                  + L0 Retail{isSandbox ? '' : ` ($${(INFRA_SPECS.retail_bay.cost ?? 1.25).toFixed(2)}M)`}
+                </span>
               </button>
             ) : nextAvailableSlot ? (
               <button
@@ -739,7 +756,7 @@ export const StationOverlays: React.FC<StationOverlaysProps> = ({
                 className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-emerald-200 flex items-center justify-center gap-1"
               >
                 <Bike className="w-3 h-3 text-emerald-400" />
-                <span>+ Racks ($0.08M)</span>
+                <span>+ Racks{isSandbox ? '' : ' ($0.08M)'}</span>
               </button>
             )}
 
@@ -756,7 +773,7 @@ export const StationOverlays: React.FC<StationOverlaysProps> = ({
                 className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-teal-200 flex items-center justify-center gap-1"
               >
                 <Bike className="w-3 h-3 text-teal-400" />
-                <span>+ 1×1 Hub ($0.45M)</span>
+                <span>+ 1×1 Hub{isSandbox ? '' : ' ($0.45M)'}</span>
               </button>
             )}
           </div>

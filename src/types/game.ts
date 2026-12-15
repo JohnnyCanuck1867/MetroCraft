@@ -304,6 +304,7 @@ export interface PortComplex {
 }
 
 export type UndergroundTier = -1 | -2 | -3;
+export type PlatformTier = 1 | 0 | -1 | -2 | -3;
 
 export type RailSystemType = 'light_rail' | 'subway';
 export type PlatformLayoutType = 'island' | 'side';
@@ -321,8 +322,9 @@ export interface SurfaceElevPlatform {
 
 export interface StationPlatform {
   id: string;
-  tier: UndergroundTier;
+  tier: PlatformTier;
   railSystem?: RailSystemType;
+  layout?: PlatformLayoutType;
   anchorX: number;
   anchorY: number;
   orientation: 'H' | 'V';
@@ -694,8 +696,8 @@ export type ActiveTool =
         costPaid: number;
       }[];
     }
-  | { kind: 'build_portal'; specId: string }
-  | { kind: 'build_ramp'; specId: string }
+  | { kind: 'build_portal'; specId: string; ghostX?: number; ghostY?: number }
+  | { kind: 'build_ramp'; specId: string; ghostX?: number; ghostY?: number }
   | { kind: 'build_island'; islandType?: 'side_pills' | 'centre_island'; tier?: 0 | 1 }
   | { kind: 'build_station_shell' }
   | {
@@ -730,7 +732,7 @@ export type ActiveTool =
       selectedPlatId?: string | null;
       sx: number;
       sy: number;
-      activeTier: UndergroundTier;
+      activeTier: PlatformTier;
       anchorX: number;
       anchorY: number;
       orientation: 'H' | 'V';

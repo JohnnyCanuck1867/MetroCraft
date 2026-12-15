@@ -5,6 +5,12 @@ import { formatSimClock, getAvgDailyRiders } from '../utils/format';
 import { GovernanceTab } from './GovernanceModal';
 import { BarChart3, ListChecks, Save, Settings, X } from 'lucide-react';
 import { RidershipChart } from './RidershipChart';
+import { ConsolePlate, LcdWell, SegmentedLedBar } from './console/ConsolePrimitives';
+import {
+  ENGRAVED_ON_GUNMETAL_STYLE,
+  ENGRAVED_ON_SILVER_STYLE,
+  SANDBOX_LIT_BG,
+} from './console/consoleTokens';
 
 interface TopHeaderProps {
   gameState: GameState;
@@ -50,42 +56,76 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
       ? gameState.dailyRevToday!
       : gameState.lastDailyRev ?? 0;
 
+  const isSandbox = gameState.gameMode === 'sandbox';
+  const isNegativeTreasury = !isSandbox && gameState.treasury < 0;
+  const treasuryFormatted = isNegativeTreasury
+    ? `-$${Math.abs(gameState.treasury).toFixed(2)}M`
+    : `$${gameState.treasury.toFixed(2)}M`;
+
   return (
     <header
       ref={headerRef}
-      className="fixed top-0 left-0 right-0 z-30 pointer-events-none px-2.5 pt-2 sm:px-4 sm:pt-2.5"
+      className="fixed top-0 left-0 right-0 z-30 pointer-events-none px-2 pt-1.5 sm:px-4 sm:pt-2"
     >
-      <div className="pointer-events-auto relative mx-auto max-w-screen-2xl bg-slate-900/90 backdrop-blur-md border border-slate-700/70 rounded-xl shadow-lg px-3 py-2 flex items-center justify-between gap-2.5 sm:gap-4">
-        {/* Left: Agency Name, Finances & Byline */}
-        <div className="min-w-0 flex-1">
+      <ConsolePlate
+        surface="silver"
+        className="pointer-events-auto relative mx-auto max-w-screen-2xl px-2.5 py-1.5 sm:px-3.5 sm:py-2 flex items-center justify-between gap-2 sm:gap-3.5"
+      >
+        {/* Left: Agency Plate, Treasury/Sandbox & LCD Telemetry Strip */}
+        <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-xs sm:text-sm font-extrabold text-white truncate max-w-[215px] sm:max-w-[270px]">
+              <span
+                className="text-xs sm:text-sm font-extrabold tracking-tight truncate max-w-[195px] sm:max-w-[270px]"
+                style={{
+                  color: 'var(--mc-title-navy)',
+                  textShadow: '0 1px 0 rgba(255, 255, 255, 0.44)',
+                }}
+              >
                 {gameState.agencyName}
               </span>
-              <span className="text-[10px] font-semibold text-slate-400 hidden sm:inline">
+              <span
+                className="text-[10px] font-bold uppercase tracking-wider hidden sm:inline opacity-80"
+                style={ENGRAVED_ON_SILVER_STYLE}
+              >
                 ({gameState.cityName})
               </span>
             </div>
 
-            <button
-              type="button"
-              onClick={onOpenLedgerModal}
-              className="px-2.5 py-0.5 rounded-md bg-emerald-950/80 hover:bg-emerald-900/70 border border-emerald-500/40 text-xs font-mono font-bold text-emerald-300 tabular-nums transition whitespace-nowrap"
-              title="Open Finances"
-            >
-              {gameState.gameMode === 'sandbox'
-                ? 'SANDBOX'
-                : `$${gameState.treasury.toFixed(2)}M`}
-            </button>
+            {isSandbox ? (
+              <button
+                type="button"
+                onClick={onOpenLedgerModal}
+                className="px-2 py-0.5 rounded-md border border-zinc-900/80 border-b-[2px] border-b-[#784f04] text-[10.5px] font-extrabold tracking-wider uppercase shadow-[0_1px_2px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.5)] active:translate-y-[0.5px] transition cursor-pointer whitespace-nowrap"
+                style={{ background: SANDBOX_LIT_BG, color: 'var(--mc-sandbox-lit-text)' }}
+                title="Open Overview"
+              >
+                SANDBOX
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenLedgerModal}
+                className="cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
+                title="Open Finances"
+              >
+                <LcdWell
+                  tone={isNegativeTreasury ? 'red' : 'green'}
+                  className="px-2 py-0.5 text-xs font-bold whitespace-nowrap hover:brightness-110 transition"
+                >
+                  {treasuryFormatted}
+                </LcdWell>
+              </button>
+            )}
+
             {gameState.activeRedevelopment && (
               <button
                 type="button"
                 onClick={onOpenRedevelopmentModal}
-                className={`px-2 py-0.5 rounded-md border text-[10.5px] font-bold tabular-nums transition whitespace-nowrap ${
+                className={`px-2 py-0.5 rounded-md border text-[10px] font-bold tabular-nums transition whitespace-nowrap cursor-pointer ${
                   gameState.activeRedevelopment.status === 'phase2'
-                    ? 'bg-emerald-950/80 hover:bg-emerald-900/70 border-emerald-500/45 text-emerald-300'
-                    : 'bg-amber-950/80 hover:bg-amber-900/70 border-amber-500/50 text-amber-300'
+                    ? 'bg-[#0f261b] hover:bg-[#143324] border-emerald-400/50 text-[#7dff9b]'
+                    : 'bg-[#2a170b] hover:bg-[#381e0e] border-orange-500/60 text-[#ff9f43]'
                 }`}
                 title="View Neighbourhood Redevelopment Plan"
               >
@@ -98,132 +138,199 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             )}
           </div>
 
-          {/* Byline beneath Agency Name */}
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 sm:gap-x-2.5 gap-y-0.5 text-[11px] font-medium text-slate-300 tabular-nums">
-            <span className="font-mono font-semibold text-sky-300">
+          {/* Recessed Telemetry Strip */}
+          <div className="flex flex-wrap items-center gap-x-1.5 sm:gap-x-2 gap-y-0.5 text-[10.5px] sm:text-[11px] tabular-nums">
+            <LcdWell
+              tone="green"
+              className="px-1.5 py-[1px] text-[10.5px] sm:text-[11px] font-bold tracking-tight"
+            >
               {formatSimClock(gameState.day, gameState.hour, gameState.settings?.clockFormat)}
-            </span>
-            <span className="text-slate-500 hidden md:inline">•</span>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 hidden md:inline">
+            </LcdWell>
+
+            <span
+              className="text-[9.5px] font-extrabold uppercase tracking-wider hidden md:inline"
+              style={ENGRAVED_ON_SILVER_STYLE}
+            >
               {period.label}
             </span>
-            <span className="text-slate-500">•</span>
-            <span>
-              Rep <strong className="text-amber-300">{gameState.reputation.toFixed(1)}%</strong>
+
+            <span className="inline-flex items-center gap-1">
+              <span
+                className="text-[9.5px] font-extrabold uppercase tracking-wider"
+                style={ENGRAVED_ON_SILVER_STYLE}
+              >
+                REP
+              </span>
+              <SegmentedLedBar value={gameState.reputation} segments={6} />
+              <LcdWell
+                tone={gameState.reputation >= 55 ? 'green' : 'amber'}
+                className="px-1 py-[1px] text-[10.5px] font-bold"
+              >
+                {gameState.reputation.toFixed(1)}%
+              </LcdWell>
             </span>
-            <span className="text-slate-500">•</span>
-            <span>
-              Pop{' '}
-              <strong className="text-slate-100">
+
+            <span className="inline-flex items-center gap-1">
+              <span
+                className="text-[9.5px] font-extrabold uppercase tracking-wider"
+                style={ENGRAVED_ON_SILVER_STYLE}
+              >
+                POP
+              </span>
+              <LcdWell tone="neutral" className="px-1.5 py-[1px] text-[10.5px] font-bold">
                 {gameState.cityPopulation.toLocaleString()}
-              </strong>
+              </LcdWell>
             </span>
-            <span className="text-slate-500">•</span>
+
             <button
               type="button"
               onClick={() => setShowCurvePopover((v) => !v)}
-              className="inline-flex items-center gap-1 hover:text-white transition"
+              className="inline-flex items-center gap-1 hover:brightness-110 transition cursor-pointer"
               title="Toggle 24h Ridership & Farebox Curve"
             >
-              <span>
-                Avg Daily{' '}
-                <strong className="text-emerald-300 font-mono">
-                  {avgDailyRiders.toLocaleString()}
-                </strong>
+              <span
+                className="text-[9.5px] font-extrabold uppercase tracking-wider"
+                style={ENGRAVED_ON_SILVER_STYLE}
+              >
+                AVG
               </span>
-              <span className="sm:hidden text-slate-500">•</span>
-              <span className="sm:hidden">
-                Rev{' '}
-                <strong className="text-emerald-400 font-mono">
+              <LcdWell tone="green" className="px-1.5 py-[1px] text-[10.5px] font-bold">
+                {avgDailyRiders.toLocaleString()}
+              </LcdWell>
+              {!isSandbox && (
+                <LcdWell tone="green" className="sm:hidden px-1.5 py-[1px] text-[10.5px] font-bold">
                   ${Math.round(dailyRevDollars).toLocaleString()}
-                </strong>
-              </span>
-              <BarChart3 className="w-3 h-3 text-sky-400 sm:hidden" />
+                </LcdWell>
+              )}
+              <BarChart3
+                className="w-3.5 h-3.5 sm:hidden shrink-0"
+                style={{ color: 'var(--mc-title-navy)' }}
+              />
             </button>
           </div>
         </div>
 
-        {/* Right: Vertical Mobile / Horizontal Desktop Admin Pill + Daily Ridership Metrics */}
+        {/* Right: Muted-Teal Utility Console Key & Desktop LCD Metrics */}
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => onOpenGovernanceModal('operations')}
-            className="px-1.5 py-1.5 sm:px-3 sm:py-1 sm:min-h-[30px] rounded-full bg-slate-800/95 hover:bg-slate-700 border border-slate-600/80 text-slate-200 flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2 transition shadow-sm"
+            className="px-1.5 py-1.5 sm:px-2.5 sm:py-1.5 min-h-[44px] sm:min-h-[34px] rounded-xl border border-[#3d8b91]/45 border-b-[3px] border-b-[#12373b] shadow-[0_2px_4px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.18)] active:translate-y-[1px] active:border-b-[1.5px] flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
+            style={{
+              background:
+                'linear-gradient(180deg, var(--mc-teal-key-top) 0%, var(--mc-teal-key-bottom) 100%)',
+              color: 'var(--mc-teal-legend-dim)',
+            }}
             title="Operations, Fares, Master Schedule, Settings & Save"
             aria-label="Open Operations, Fares, Schedule, Settings & Save"
           >
-            <ListChecks className="w-3.5 h-3.5 text-sky-400" />
-            <Settings className="w-3.5 h-3.5 text-slate-300" />
-            <Save className="w-3.5 h-3.5 text-emerald-400" />
+            <ListChecks className="w-3.5 h-3.5" style={{ color: 'var(--mc-cream-white)' }} />
+            <Settings className="w-3.5 h-3.5" />
+            <Save className="w-3.5 h-3.5" style={{ color: 'var(--mc-lcd-text)' }} />
           </button>
 
           <button
             type="button"
             onClick={() => setShowCurvePopover((v) => !v)}
-            className={`hidden sm:flex items-center gap-2.5 px-2.5 py-1 rounded-lg border text-[11px] tabular-nums transition ${
+            className={`hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-lg border transition cursor-pointer ${
               showCurvePopover
-                ? 'bg-sky-950/80 border-sky-400/70'
-                : 'bg-slate-950/70 hover:bg-slate-900 border-slate-800 hover:border-slate-700'
-            }`}
+                ? 'border-sky-300/80 shadow-[0_0_10px_rgba(137,201,248,0.3)]'
+                : 'border-zinc-950 hover:border-slate-600'
+            } bg-[#0b1410] shadow-[inset_0_2px_5px_rgba(0,0,0,0.9)]`}
             title="Click to inspect 24-hour operational ridership curve"
           >
             <div>
-              <span className="text-slate-400 mr-1">Riders</span>
-              <strong className="text-white font-mono">
+              <span
+                className="text-[9px] font-extrabold uppercase mr-1"
+                style={ENGRAVED_ON_GUNMETAL_STYLE}
+              >
+                RIDERS
+              </span>
+              <strong className="font-lcd text-[11px] text-[#fff1d0]">
                 {gameState.dailyRidership.toLocaleString()}
               </strong>
             </div>
-            <div className="h-3 w-px bg-slate-800" />
+            {!isSandbox && (
+              <>
+                <div className="h-3 w-px bg-zinc-800" />
+                <div>
+                  <span
+                    className="text-[9px] font-extrabold uppercase mr-1"
+                    style={ENGRAVED_ON_GUNMETAL_STYLE}
+                  >
+                    REV/D
+                  </span>
+                  <strong className="font-lcd text-[11px] text-[#7dff9b]">
+                    ${Math.round(dailyRevDollars).toLocaleString()}
+                  </strong>
+                </div>
+              </>
+            )}
+            <div className="h-3 w-px bg-zinc-800" />
             <div>
-              <span className="text-slate-400 mr-1">Rev/d</span>
-              <strong className="text-emerald-400 font-mono">
-                ${Math.round(dailyRevDollars).toLocaleString()}
-              </strong>
+              <span
+                className="text-[9px] font-extrabold uppercase mr-1"
+                style={ENGRAVED_ON_GUNMETAL_STYLE}
+              >
+                SHARE
+              </span>
+              <strong className="font-lcd text-[11px] text-[#9bc9ec]">{modeShare}%</strong>
             </div>
-            <div className="h-3 w-px bg-slate-800" />
-            <div>
-              <span className="text-slate-400 mr-1">Share</span>
-              <strong className="text-sky-300 font-mono">{modeShare}%</strong>
-            </div>
-            <BarChart3 className="w-3.5 h-3.5 text-sky-400 ml-0.5" />
+            <BarChart3
+              className="w-3.5 h-3.5 ml-0.5"
+              style={{ color: showCurvePopover ? '#bfe3ff' : 'var(--mc-teal-legend-dim)' }}
+            />
           </button>
         </div>
 
-        {/* System-Wide 24-Hour Operational Ridership & Revenue Popover */}
+        {/* System-Wide 24-Hour Operational Ridership & Revenue Popover (Opaque Gunmetal) */}
         {showCurvePopover && (
-          <div className="absolute right-0 top-[calc(100%+8px)] w-full sm:w-[368px] rounded-2xl bg-slate-900/98 border border-sky-500/60 shadow-2xl p-3 space-y-2 backdrop-blur-md z-50">
+          <ConsolePlate className="absolute right-0 top-[calc(100%+8px)] w-full sm:w-[368px] p-3 space-y-2 z-50">
             <div className="flex items-center justify-between gap-2">
-              <div className="text-xs font-extrabold text-white">
+              <div
+                className="text-xs font-extrabold uppercase tracking-wider"
+                style={ENGRAVED_ON_GUNMETAL_STYLE}
+              >
                 System Daily Ridership &amp; Farebox
               </div>
               <button
                 type="button"
                 onClick={() => setShowCurvePopover(false)}
-                className="w-6 h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center"
+                className="w-7 h-7 rounded-lg border border-[#3d8b91]/40 border-b-[2px] border-b-[#12373b] text-[#cfe8e8] hover:text-[#fff1d0] flex items-center justify-center cursor-pointer"
+                style={{
+                  background:
+                    'linear-gradient(180deg, var(--mc-teal-key-top) 0%, var(--mc-teal-key-bottom) 100%)',
+                }}
                 aria-label="Close Ridership Chart"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
-            <div className="grid grid-cols-3 gap-1.5 text-center font-mono tabular-nums text-[10.5px]">
-              <div className="p-1.5 rounded-lg bg-slate-950/90 border border-slate-800">
-                <div className="text-[9px] uppercase text-slate-400">Today Pax</div>
-                <div className="font-bold text-emerald-300">
+            <div className="grid grid-cols-3 gap-1.5 text-center text-[10.5px]">
+              <LcdWell tone="green" className="p-1.5">
+                <div className="text-[8.5px] font-sans font-bold uppercase text-slate-400">
+                  Today Pax
+                </div>
+                <div className="font-bold">
                   {Math.round(gameState.dailyBoardingsToday || 0).toLocaleString()}
                 </div>
-              </div>
-              <div className="p-1.5 rounded-lg bg-slate-950/90 border border-slate-800">
-                <div className="text-[9px] uppercase text-slate-400">Today Rev</div>
-                <div className="font-bold text-emerald-400">
+              </LcdWell>
+              <LcdWell tone="green" className="p-1.5">
+                <div className="text-[8.5px] font-sans font-bold uppercase text-slate-400">
+                  Today Rev
+                </div>
+                <div className="font-bold">
                   ${Math.round(gameState.dailyRevToday || 0).toLocaleString()}
                 </div>
-              </div>
-              <div className="p-1.5 rounded-lg bg-slate-950/90 border border-slate-800">
-                <div className="text-[9px] uppercase text-slate-400">Prev Day Rev</div>
-                <div className="font-bold text-sky-300">
+              </LcdWell>
+              <LcdWell tone="neutral" className="p-1.5">
+                <div className="text-[8.5px] font-sans font-bold uppercase text-slate-400">
+                  Prev Day Rev
+                </div>
+                <div className="font-bold text-[#9bc9ec]">
                   ${Math.round(gameState.lastDailyRev || 0).toLocaleString()}
                 </div>
-              </div>
+              </LcdWell>
             </div>
             <RidershipChart
               today={gameState.hourlyBoardingsToday || []}
@@ -235,9 +342,10 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               clockFormat={gameState.settings?.clockFormat}
               title={`Operational Day (${formatSimClock(gameState.day, gameState.serviceDayStartHour ?? 5.5, gameState.settings?.clockFormat).split('•').pop()?.trim() || 'Start'} →)`}
             />
-          </div>
+          </ConsolePlate>
         )}
-      </div>
+      </ConsolePlate>
     </header>
   );
 };
+

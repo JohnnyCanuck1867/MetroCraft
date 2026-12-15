@@ -1,4 +1,4 @@
-import type { AgencySettings, DefaultRouteColors, TransitMode, UndergroundTier } from './game';
+import type { AgencySettings, DefaultRouteColors, PlatformTier, TransitMode } from './game';
 
 export const GRID_W = 256;
 export const GRID_H = 192;
@@ -572,7 +572,7 @@ export const WALK_CATCHMENT_TILES = {
 } as const;
 
 export const STATION_TIER_COSTS: Record<
-  UndergroundTier,
+  PlatformTier,
   {
     label: string;
     firstPlatformCost: number;
@@ -581,6 +581,20 @@ export const STATION_TIER_COSTS: Record<
     upgradeShaftCost: number; // 60% of second-platform cost
   }
 > = {
+  [1]: {
+    label: 'Elevated (+1)',
+    firstPlatformCost: 1.8,
+    secondPlatformCost: 1.5,
+    shaftCost: 0,
+    upgradeShaftCost: 0,
+  },
+  [0]: {
+    label: 'Surface (0)',
+    firstPlatformCost: 1.1,
+    secondPlatformCost: 0.9,
+    shaftCost: 0,
+    upgradeShaftCost: 0,
+  },
   [-1]: {
     label: 'Shallow (-1)',
     firstPlatformCost: 6.5,

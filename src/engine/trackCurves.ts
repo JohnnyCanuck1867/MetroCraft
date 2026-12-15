@@ -5,6 +5,7 @@ export {
   computeCivilCurveSpeed,
   getVehicleCurveCompatibility,
   getAnchorConstraint,
+  snapCurvedWaypointTile,
   sampleSubLegPolyline,
 } from './tracks/trackCurveGeometry';
 

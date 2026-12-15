@@ -9,6 +9,7 @@ import {
   GameState,
   GRID_H,
   GRID_W,
+  INFRA_SPECS,
   OverlayMode,
   RouteScheduleByDay,
   SysMapFilter,
@@ -160,6 +161,7 @@ export default function App() {
     selectedRouteId,
     highlightRouteStopsId,
     showAllStops,
+    rampDirIdx,
     setActiveTool,
   });
 
@@ -468,6 +470,7 @@ export default function App() {
     handleSpawnDepotGhost,
     handleRotateDepotGhost,
     handleConfirmDepotGhost,
+    handleConfirmPortalGhost,
     handleUndoBusTerminalTile,
     handleConfirmBusTerminal,
     handleStartExpandTerminal,
@@ -506,6 +509,7 @@ export default function App() {
     camRef,
     activeElevationView,
     activeDraftPhaseIdx,
+    rampDirIdx,
     setActiveDrawer,
     setActiveTool,
     setDragBuildEnabled,
@@ -543,6 +547,7 @@ export default function App() {
         onPointerDown={handleCanvasPointerDown}
         onPointerMove={handleCanvasPointerMove}
         onPointerUp={handleCanvasPointerUp}
+        onPointerCancel={handleCanvasPointerUp}
         onPointerLeave={() => {
           setHoveredStopCluster(null);
           setHoveredTerminal(null);
@@ -582,8 +587,31 @@ export default function App() {
         hudPulse={hudPulse}
         activeTool={activeTool}
         onSelectTool={(t) => {
-          setActiveTool(t);
-          if (t && ((gameState.settings?.autoCloseDrawerOnTool ?? true) || window.innerWidth < 640)) {
+          let nextTool = t;
+          if (t && (t.kind === 'build_portal' || t.kind === 'build_ramp')) {
+            const gx =
+              t.ghostX ??
+              Math.max(1, Math.min(GRID_W - 2, Math.floor(camRef.current.x / TILE_SIZE)));
+            const gy =
+              t.ghostY ??
+              Math.max(1, Math.min(GRID_H - 2, Math.floor(camRef.current.y / TILE_SIZE)));
+            nextTool = { ...t, ghostX: gx, ghostY: gy };
+            const spec = INFRA_SPECS[t.specId];
+            if (
+              spec?.fromTier !== undefined &&
+              spec?.toTier !== undefined &&
+              activeElevationView !== 'all' &&
+              Number(activeElevationView) !== spec.fromTier &&
+              Number(activeElevationView) !== spec.toTier
+            ) {
+              setActiveElevationView(String(spec.fromTier) as ElevationKey);
+            }
+            showToast(
+              `Drag or tap ghost to aim ${spec?.name || 'Portal'}, Rotate Dir to turn, then Confirm.`
+            );
+          }
+          setActiveTool(nextTool);
+          if (nextTool && ((gameState.settings?.autoCloseDrawerOnTool ?? true) || window.innerWidth < 640)) {
             setActiveDrawer(null);
           }
         }}
@@ -636,6 +664,7 @@ export default function App() {
       <PlacementControls
         gameState={gameState}
         activeTool={activeTool}
+        inlineToast={toastMsg}
         rampDirIdx={rampDirIdx}
         dragBuildEnabled={dragBuildEnabled}
         onRotateRampDir={() => setRampDirIdx((i) => (i + 1) % 4)}
@@ -650,6 +679,7 @@ export default function App() {
         onCancelTool={handleCancelTool}
         onRotateDepotGhost={handleRotateDepotGhost}
         onConfirmDepotGhost={handleConfirmDepotGhost}
+        onConfirmPortalGhost={handleConfirmPortalGhost}
         onUpdateStationBox={(nextTool) => setActiveTool(nextTool)}
         onConfirmStationBox={handleConfirmStationBox}
         onUpdateBusTerminal={(nextTool) => setActiveTool(nextTool)}
@@ -698,8 +728,10 @@ export default function App() {
         }}
       />
 
-      {/* Bottom Navigation Bar */}
-      <BottomNav activeDrawer={activeDrawer} onSelectDrawer={handleSelectDrawer} />
+      {/* Bottom Navigation Bar (hidden while placing/editing tools are active) */}
+      {!activeTool && (
+        <BottomNav activeDrawer={activeDrawer} onSelectDrawer={handleSelectDrawer} />
+      )}
 
       {/* Interactive Tutorial Tracker Overlay */}
       {tutorialSession && (
@@ -750,6 +782,7 @@ export default function App() {
         stationPopover={stationPopover}
         washroomFee={gameState.washroomFee ?? 0}
         buskerPermitFee={gameState.buskerPermitFee ?? 75}
+        isSandbox={gameState.gameMode === 'sandbox'}
         onClose={() => setStationPopover(null)}
         onBuyStationWashroom={handleBuyStationWashroom}
         onBuyStationRetail={handleBuyStationRetail}
@@ -766,9 +799,15 @@ export default function App() {
         onClose={() => setTrackPopover(null)}
       />
 
-      {/* Toast Notification Pill */}
-      {toastMsg && (
-        <div className="fixed top-[72px] left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-xl bg-slate-900/95 border border-sky-500/50 text-xs font-bold text-white shadow-xl pointer-events-none max-w-[90vw] truncate">
+      {/* Toast Notification Pill (suppressed while build bar renders inline toast) */}
+      {toastMsg && (!activeTool || activeTool.kind === 'edit_station_box') && (
+        <div
+          className="fixed top-[78px] left-1/2 -translate-x-1/2 z-40 px-3.5 py-2 rounded-xl border border-zinc-950/90 text-xs font-bold text-[#fff1d0] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_6px_16px_rgba(0,0,0,0.65)] pointer-events-none max-w-[92vw] truncate"
+          style={{
+            background:
+              'linear-gradient(160deg, var(--mc-gunmetal-top) 0%, var(--mc-gunmetal-bottom) 100%)',
+          }}
+        >
           {toastMsg}
         </div>
       )}

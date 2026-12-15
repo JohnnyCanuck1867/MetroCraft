@@ -47,6 +47,8 @@ export const CONSOLE_TOKENS = {
   },
   signals: {
     amberWarn: 'var(--mc-amber-warn)',
+    amberText: 'var(--mc-amber-text)',
+    redText: 'var(--mc-red-text)',
     leverHold: 'var(--mc-lever-hold)',
     leverReady: 'var(--mc-lever-ready)',
     leverRun: 'var(--mc-lever-run)',
@@ -56,7 +58,11 @@ export const CONSOLE_TOKENS = {
 export const GUNMETAL_PLATE_BG =
   'repeating-linear-gradient(180deg, rgba(255,255,255,0.024) 0px, rgba(255,255,255,0.024) 1px, rgba(0,0,0,0.04) 1px, rgba(0,0,0,0.04) 3px), linear-gradient(160deg, var(--mc-gunmetal-top) 0%, var(--mc-gunmetal-mid) 52%, var(--mc-gunmetal-bottom) 100%)';
 
+export const SILVER_PLATE_BG =
+  'repeating-linear-gradient(180deg, rgba(255,255,255,0.035) 0px, rgba(255,255,255,0.035) 1px, rgba(0,0,0,0.025) 1px, rgba(0,0,0,0.025) 3px), linear-gradient(160deg, var(--mc-hud-silver-top) 0%, var(--mc-hud-silver-mid) 52%, var(--mc-hud-silver-bottom) 100%)';
+
 export const ENGRAVED_ON_SILVER_STYLE = {
+  color: 'var(--mc-metal-pill-text)',
   textShadow: '0 1px 0 rgba(255, 255, 255, 0.44)',
 } as const;
 
@@ -64,3 +70,22 @@ export const ENGRAVED_ON_GUNMETAL_STYLE = {
   color: 'var(--mc-gunmetal-text)',
   textShadow: '0 -1px 0 rgba(0, 0, 0, 0.78), 0 1px 0 rgba(255, 255, 255, 0.09)',
 } as const;
+
+export const FROST_LIT_BG =
+  'linear-gradient(180deg, var(--mc-frost-lit-top) 0%, var(--mc-frost-lit-bottom) 100%)';
+
+export const FROST_DIM_BG =
+  'linear-gradient(180deg, var(--mc-frost-dim-top) 0%, var(--mc-frost-dim-bottom) 100%)';
+
+export const CHERRY_LIT_BG =
+  'linear-gradient(180deg, var(--mc-cherry-lit-top) 0%, var(--mc-cherry-lit-bottom) 100%)';
+
+export const CHERRY_DIM_BG =
+  'linear-gradient(180deg, var(--mc-cherry-dim-top) 0%, var(--mc-cherry-dim-bottom) 100%)';
+
+export const SANDBOX_LIT_BG =
+  'linear-gradient(180deg, var(--mc-sandbox-lit-top) 0%, var(--mc-sandbox-lit-bottom) 100%)';
+
+export const DARK_KEY_BG =
+  'linear-gradient(180deg, #272e38 0%, #1a2028 100%)';
+

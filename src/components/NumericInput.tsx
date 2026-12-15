@@ -115,7 +115,10 @@ export const NumericInput: React.FC<NumericInputProps> = ({
           e.currentTarget.blur();
         }
       }}
-      className={className}
+      className={`font-lcd tabular-nums ${
+        className ||
+        'rounded-lg border border-zinc-950 bg-[#0b1410] px-2 py-1 text-[#7dff9b] shadow-[inset_0_2px_5px_rgba(0,0,0,0.9)] focus:outline-none focus:bg-[#0f2119] focus:border-emerald-400/70'
+      }`}
     />
   );
 };

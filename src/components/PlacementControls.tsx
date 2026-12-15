@@ -9,6 +9,7 @@ import {
   TransitMode,
 } from '../types/game';
 import { canPlaceDepotAt } from '../engine/simulation';
+import { inBounds } from '../engine/cityGenerator';
 import { isRouteClosedLoop } from '../engine/pathfinding';
 import {
   areTiles8Contiguous,
@@ -29,6 +30,7 @@ import {
 interface PlacementControlsProps {
   gameState: GameState;
   activeTool: ActiveTool;
+  inlineToast?: string | null;
   rampDirIdx: number;
   dragBuildEnabled: boolean;
   onRotateRampDir: () => void;
@@ -43,6 +45,7 @@ interface PlacementControlsProps {
   onCancelTool: () => void;
   onRotateDepotGhost: () => void;
   onConfirmDepotGhost: () => void;
+  onConfirmPortalGhost?: () => void;
   onUpdateStationBox: (next: Extract<ActiveTool, { kind: 'edit_station_box' }>) => void;
   onConfirmStationBox: () => void;
   onUpdateBusTerminal: (next: Extract<ActiveTool, { kind: 'build_bus_terminal' }>) => void;
@@ -102,6 +105,7 @@ function resolveToolBuildMode(
 export const PlacementControls: React.FC<PlacementControlsProps> = ({
   gameState,
   activeTool,
+  inlineToast,
   rampDirIdx,
   dragBuildEnabled,
   onRotateRampDir,
@@ -116,6 +120,7 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
   onCancelTool,
   onRotateDepotGhost,
   onConfirmDepotGhost,
+  onConfirmPortalGhost,
   onUpdateStationBox,
   onConfirmStationBox,
   onUpdateBusTerminal,
@@ -133,12 +138,20 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
   onConfirmCorridorTrack,
   onConfirmTrackWidening,
 }) => {
+  const isSandbox = gameState.gameMode === 'sandbox';
   const buildMode = resolveToolBuildMode(gameState, activeTool);
   const modeColor = buildMode ? getModeBuildColor(gameState.settings, buildMode) : '#38bdf8';
   const cardModeStyle: React.CSSProperties = {
+    background:
+      'linear-gradient(160deg, var(--mc-gunmetal-top) 0%, var(--mc-gunmetal-bottom) 100%)',
     borderColor: hexToRgba(modeColor, 0.72),
-    boxShadow: `0 18px 40px rgba(0,0,0,0.55), inset 0 1px 0 ${hexToRgba(modeColor, 0.35)}`,
+    boxShadow: `0 18px 40px rgba(0,0,0,0.65), inset 0 1px 0 ${hexToRgba(modeColor, 0.35)}`,
   };
+  const inlineToastBanner = inlineToast ? (
+    <div className="px-2.5 py-1 rounded-lg bg-amber-950/80 border border-amber-500/45 text-[11px] font-bold text-[#fff1d0] leading-snug">
+      {inlineToast}
+    </div>
+  ) : null;
   // 0. 3D Jenga Underground Station Box Editor
   if (activeTool?.kind === 'edit_station_box') {
     return (
@@ -189,19 +202,20 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
     const canConfirm = readyForThresholds && hasBothThresholds;
 
     return (
-      <div className="fixed bottom-[76px] left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.25rem)] max-w-2xl pointer-events-auto">
+      <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.25rem)] max-w-2xl pointer-events-auto">
         <div
           style={cardModeStyle}
-          className="bg-slate-900/95 backdrop-blur-md border rounded-2xl shadow-2xl px-3 py-2 flex flex-col gap-1.5"
+          className="border rounded-2xl px-3 py-2 flex flex-col gap-1.5"
         >
+          {inlineToastBanner}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-xs font-extrabold text-white truncate flex items-center gap-1.5">
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-extrabold text-white flex items-center gap-1.5 flex-wrap">
                 <span
                   className="w-2 h-2 rounded-full shrink-0"
                   style={{ backgroundColor: modeColor }}
                 />
-                <span className="truncate">
+                <span>
                   {existingTerm
                     ? `Expanding ${existingTerm.name}`
                     : isStreetcarTerm
@@ -231,7 +245,7 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
                   </span>
                 )}
               </div>
-              <div className="text-[11px] text-sky-300">
+              <div className="text-[11px] text-sky-300 leading-snug">
                 {activeTool.step === 'draw_tiles'
                   ? isStreetcarTerm
                     ? 'Tap off-road parcels touching streets/tracks, or abut a Bus Terminal / Station to unify.'
@@ -246,9 +260,11 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
               </div>
             </div>
 
-            <div className="text-xs font-mono font-bold tabular-nums text-emerald-400 shrink-0">
-              {addedCost > 0 ? `+$${addedCost.toFixed(2)}M` : '$0.00M'}
-            </div>
+            {!isSandbox && (
+              <div className="text-xs font-mono font-bold tabular-nums text-emerald-400 shrink-0">
+                {addedCost > 0 ? `+$${addedCost.toFixed(2)}M` : '$0.00M'}
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -268,7 +284,11 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
                   }`}
                 >
                   {isStreetcarTerm
-                    ? 'Streetcar Bay (+2 slots · $1.85M)'
+                    ? isSandbox
+                      ? 'Streetcar Bay (+2 slots)'
+                      : 'Streetcar Bay (+2 slots · $1.85M)'
+                    : isSandbox
+                    ? 'Bus Bay (+4 slots)'
                     : 'Bus Bay (+4 slots · $1.35M)'}
                 </button>
                 <button
@@ -283,7 +303,7 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
                   }`}
                   title="Kiss-and-Ride must touch a surface road (tiers 1–4)"
                 >
-                  K&amp;R Drop-Off (+0 · Road adj · $0.75M)
+                  {isSandbox ? 'K&R Drop-Off (Road adj)' : 'K&R Drop-Off (Road adj · $0.75M)'}
                 </button>
               </div>
             ) : (
@@ -384,13 +404,15 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
     );
 
     return (
-      <div className="fixed bottom-[78px] left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.25rem)] max-w-lg pointer-events-auto">
+      <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.25rem)] max-w-lg pointer-events-auto">
         <div
           style={cardModeStyle}
-          className="bg-slate-900/95 backdrop-blur-md border rounded-2xl shadow-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
+          className="border rounded-2xl px-3.5 py-2.5 flex flex-col gap-2"
         >
-          <div className="min-w-0">
-            <div className="text-xs font-extrabold text-white truncate">
+          {inlineToastBanner}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-extrabold text-white">
               {spec?.name}
             </div>
             <div
@@ -399,7 +421,9 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
               }`}
             >
               {check.valid
-                ? `Drag footprint to move · $${spec?.cost}M`
+                ? isSandbox
+                  ? 'Drag footprint to move'
+                  : `Drag footprint to move · $${spec?.cost}M`
                 : 'Invalid placement. Please move.'}
             </div>
           </div>
@@ -434,6 +458,7 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
               <X className="w-4 h-4" />
             </button>
           </div>
+          </div>
         </div>
       </div>
     );
@@ -450,14 +475,15 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
         : null;
 
     return (
-      <div className="fixed bottom-[78px] left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.25rem)] max-w-2xl pointer-events-auto">
+      <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.25rem)] max-w-2xl pointer-events-auto">
         <div
           style={cardModeStyle}
-          className="bg-slate-900/95 backdrop-blur-md border rounded-2xl shadow-2xl px-3.5 py-2.5 flex flex-col gap-2"
+          className="border rounded-2xl px-3.5 py-2.5 flex flex-col gap-2"
         >
+          {inlineToastBanner}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 flex-1">
-              <div className="text-xs font-extrabold text-white truncate">
+              <div className="text-xs font-extrabold text-white">
                 {s?.name || 'Curved Track Corridor'} ·{' '}
                 <span className="font-mono tabular-nums text-sky-300">
                   {waypoints.length === 0
@@ -469,7 +495,7 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
               </div>
               {plan ? (
                 plan.valid ? (
-                  <div className="text-[11px] text-emerald-300 font-medium truncate">
+                  <div className="text-[11px] text-emerald-300 font-medium leading-snug">
                     {plan.minRadiusM ? `Tightest R ${Math.round(plan.minRadiusM)} m` : 'Straight alignment'} ·{' '}
                     Civil Max {plan.civilMaxSpeed} km/h
                     {plan.rrCrossingCount > 0
@@ -486,18 +512,18 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
                       : ''}
                   </div>
                 ) : (
-                  <div className="text-[11px] font-semibold text-rose-400 truncate">
+                  <div className="text-[11px] font-semibold text-rose-400 leading-snug">
                     Blocked: {plan.reason || 'Alignment violates track clearance or obstacle rules'}
                   </div>
                 )
               ) : (
-                <div className="text-[11px] text-slate-300 truncate">
-                  Tap stations, open stubs, or terrain waypoints for tangential smooth curves (min 1-tile clearance).
+                <div className="text-[11px] text-slate-300 leading-snug">
+                  Tap stations, open stubs, or terrain waypoints for tangential smooth curves (min 1-tile clearance). Drag any pin to adjust.
                 </div>
               )}
             </div>
 
-            {plan && (
+            {plan && !isSandbox && (
               <div className="text-right shrink-0">
                 <div className="text-xs font-mono font-extrabold tabular-nums text-emerald-400">
                   ${plan.costBreakdown.total.toFixed(2)}M
@@ -535,7 +561,7 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
                       : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
                   }`}
                 >
-                  Overpass ($5.2M/ea)
+                  {isSandbox ? 'Overpass' : 'Overpass ($5.2M/ea)'}
                 </button>
                 <button
                   type="button"
@@ -551,40 +577,40 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
                       : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
                   }`}
                 >
-                  Underpass ($9.6M/ea)
+                  {isSandbox ? 'Underpass' : 'Underpass ($9.6M/ea)'}
                 </button>
               </div>
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-end gap-1.5">
+          <div className="flex items-center justify-end gap-1.5 flex-nowrap">
             <button
               type="button"
               onClick={onUndoCorridorWaypoint}
               disabled={waypoints.length === 0}
-              className="min-h-[36px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-bold text-slate-200 flex items-center gap-1"
+              className="min-h-[36px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-bold text-slate-200 flex items-center gap-1 whitespace-nowrap"
             >
               <Undo2 className="w-3.5 h-3.5" />
-              <span>Undo Point</span>
+              <span>Undo</span>
             </button>
 
             <button
               type="button"
               onClick={onConfirmCorridorTrack}
               disabled={!plan || !plan.valid}
-              className="min-h-[36px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-extrabold text-white flex items-center gap-1"
+              className="min-h-[36px] px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-extrabold text-white flex items-center gap-1 whitespace-nowrap"
             >
               <Check className="w-4 h-4" />
-              <span>Confirm Build</span>
+              <span>Confirm</span>
             </button>
 
             <button
               type="button"
               onClick={onCancelTool}
-              className="min-h-[36px] px-2.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-500/40 text-xs font-bold text-rose-200 flex items-center gap-1"
+              className="min-h-[36px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-200 flex items-center gap-1 whitespace-nowrap"
             >
-              <X className="w-3.5 h-3.5" />
-              <span>Cancel</span>
+              <Check className="w-3.5 h-3.5" />
+              <span>Done</span>
             </button>
           </div>
         </div>
@@ -610,15 +636,19 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
         : null;
 
     return (
-      <div className="fixed bottom-[78px] left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.25rem)] max-w-xl pointer-events-auto">
-        <div className="bg-slate-900/95 backdrop-blur-md border border-amber-500/55 rounded-2xl shadow-2xl px-3.5 py-2.5 flex flex-col gap-2">
+      <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.25rem)] max-w-xl pointer-events-auto">
+        <div
+          style={cardModeStyle}
+          className="border rounded-2xl px-3.5 py-2.5 flex flex-col gap-2"
+        >
+          {inlineToastBanner}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 flex-1">
-              <div className="text-xs font-extrabold text-white truncate">
+              <div className="text-xs font-extrabold text-white">
                 {INFRA_SPECS[activeTool.specId]?.name || `${targetCount}-Track Widening`}
               </div>
               <div
-                className={`text-[11px] truncate ${
+                className={`text-[11px] leading-snug ${
                   span && !span.valid ? 'text-rose-400 font-semibold' : 'text-sky-300'
                 }`}
               >
@@ -632,7 +662,7 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
               </div>
             </div>
 
-            {span?.valid && (
+            {span?.valid && !isSandbox && (
               <div className="text-right shrink-0">
                 <div className="text-xs font-mono font-extrabold tabular-nums text-emerald-400">
                   ${span.costBreakdown.total.toFixed(2)}M
@@ -691,14 +721,15 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
     const unitCost = INFRA_SPECS.streetcar_island.cost || 0.35;
     const estCost = +(activeTool.candidates.length * unitCost).toFixed(2);
     return (
-      <div className="fixed bottom-[78px] left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.25rem)] max-w-2xl pointer-events-auto">
+      <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.25rem)] max-w-2xl pointer-events-auto">
         <div
           style={cardModeStyle}
-          className="bg-slate-900/95 backdrop-blur-md border rounded-2xl shadow-2xl px-3.5 py-2.5 flex flex-col gap-2"
+          className="border rounded-2xl px-3.5 py-2.5 flex flex-col gap-2"
         >
+          {inlineToastBanner}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 flex-1">
-              <div className="text-xs font-extrabold text-white truncate flex items-center gap-1.5">
+              <div className="text-xs font-extrabold text-white flex items-center gap-1.5 flex-wrap">
                 <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: modeColor }} />
                 <span>
                   ROW Stop Recommender · Tier {activeTool.tier === 1 ? '+1 Elevated' : '0 Surface'} ·{' '}
@@ -707,13 +738,15 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
                   </span>
                 </span>
               </div>
-              <div className="text-[11px] text-sky-300 truncate">
+              <div className="text-[11px] text-sky-300 leading-snug">
                 Tap any pin to swap Centre Island (I) / Side Curbs (S) · Double-tap pin to delete · Tap ROW track to add
               </div>
             </div>
-            <div className="text-xs font-mono font-extrabold tabular-nums text-emerald-400 shrink-0">
-              ${estCost.toFixed(2)}M
-            </div>
+            {!isSandbox && (
+              <div className="text-xs font-mono font-extrabold tabular-nums text-emerald-400 shrink-0">
+                ${estCost.toFixed(2)}M
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -831,14 +864,33 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
       }
     } else if (activeTool.kind === 'build_portal' || activeTool.kind === 'build_ramp') {
       const s = INFRA_SPECS[activeTool.specId];
+      const dirSpec = DIRS_4[rampDirIdx];
+      const fmtT = (t: number | undefined) => (t === undefined ? '?' : t > 0 ? `+${t}` : `${t}`);
+      const gx = activeTool.ghostX;
+      const gy = activeTool.ghostY;
+      const portalInBounds =
+        gx !== undefined &&
+        gy !== undefined &&
+        inBounds(gx, gy) &&
+        inBounds(gx + dirSpec.dx, gy + dirSpec.dy);
       title = s?.name || 'Portal / Ramp';
-      subtitle = `Facing ${DIRS_4[rampDirIdx].label}`;
+      subtitle = `${fmtT(s?.fromTier)} → ${fmtT(s?.toTier)} · Facing ${dirSpec.label}${
+        gx !== undefined && gy !== undefined
+          ? portalInBounds
+            ? ' · Drag/tap ghost to move'
+            : ' · Out of map bounds — move ghost inward'
+          : ' · Tap map to position ghost'
+      }`;
     } else if (activeTool.kind === 'build_station_shell') {
-      title = 'Mode-Neutral Station Entrance Shell ($2.0M)';
+      title = isSandbox
+        ? 'Mode-Neutral Station Entrance Shell'
+        : 'Mode-Neutral Station Entrance Shell ($2.0M)';
       subtitle = 'Place 1×1 street-level entrance shell; attach LRT/SC or Subway platforms from Rail Build or Upgrade Station';
     } else if (activeTool.kind === 'build_bike_hub') {
       const parentStn = gameState.stations.find((s) => s.id === activeTool.stationId);
-      title = `1×1 Bike Locker Hub ($0.45M · +2t)${parentStn ? ` — ${parentStn.name}` : ''}`;
+      title = `${isSandbox ? '1×1 Bike Locker Hub (+2t)' : '1×1 Bike Locker Hub ($0.45M · +2t)'}${
+        parentStn ? ` — ${parentStn.name}` : ''
+      }`;
       subtitle = 'Tap an empty land parcel directly North, South, East, or West of the station entrance';
     } else if (activeTool.kind === 'build_station') {
       const sysLabel =
@@ -901,7 +953,7 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
       title = 'Kiss-and-Ride Drop-Off Square';
       subtitle = 'Place on non-road parcel touching a surface road (tiers 1–4) · +0 bus slots';
     } else if (activeTool.kind === 'demolish') {
-      title = 'Demolish (50% Salvage)';
+      title = isSandbox ? 'Demolish / Remove Item' : 'Demolish (50% Salvage)';
       subtitle = 'Tap transit tracks, stations, portals, or depots';
     } else if (activeTool.kind === 'place_stops') {
       title = 'Add / Remove Curb Stops';
@@ -954,33 +1006,50 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
     const isSweepingTool =
       (isTrackSingleMode && !activeTool.stretchMode) ||
       activeTool.kind === 'place_stops';
-    const isDirectionalPortal =
-      activeTool.kind === 'build_portal' || activeTool.kind === 'build_ramp';
+    const isDoneStyleTool =
+      activeTool.kind === 'build_track' ||
+      activeTool.kind === 'build_portal' ||
+      activeTool.kind === 'build_ramp' ||
+      activeTool.kind === 'build_station' ||
+      activeTool.kind === 'build_station_shell' ||
+      activeTool.kind === 'build_underground_station' ||
+      activeTool.kind === 'build_island' ||
+      activeTool.kind === 'build_loop' ||
+      activeTool.kind === 'build_parkride' ||
+      activeTool.kind === 'build_kiss_ride' ||
+      activeTool.kind === 'build_bike_hub' ||
+      activeTool.kind === 'upgrade_track' ||
+      activeTool.kind === 'demolish' ||
+      activeTool.kind === 'place_stops';
 
     const showSurfaceServiceSelector =
       activeTool.kind === 'draw_route' &&
       (activeTool.mode === 'bus' || activeTool.mode === 'streetcar');
 
     return (
-      <div className="fixed bottom-[76px] left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.25rem)] max-w-xl pointer-events-auto">
+      <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.25rem)] max-w-xl pointer-events-auto">
         <div
           style={cardModeStyle}
-          className={`bg-slate-900/95 backdrop-blur-md border rounded-2xl shadow-2xl px-3 py-2 flex gap-1.5 ${
-            isRouteDrawing
-              ? 'flex-col items-stretch'
-              : 'flex-wrap items-center justify-between'
-          }`}
+          className="border rounded-2xl px-3 py-2 flex flex-col gap-1.5"
         >
+          {inlineToastBanner}
+          <div
+            className={`flex gap-1.5 ${
+              isRouteDrawing
+                ? 'flex-col items-stretch'
+                : 'flex-wrap items-center justify-between'
+            }`}
+          >
           <div className="min-w-0 flex-1">
-            <div className="text-xs font-extrabold text-white truncate flex items-center gap-1.5">
+            <div className="text-xs font-extrabold text-white flex items-center gap-1.5">
               <span
                 className="w-2 h-2 rounded-full shrink-0"
                 style={{ backgroundColor: modeColor }}
               />
-              <span className="truncate">{title}</span>
+              <span>{title}</span>
             </div>
             <div
-              className={`text-[11px] truncate ${
+              className={`text-[11px] leading-snug ${
                 hasClosingPreview ? 'text-amber-300 font-semibold' : 'text-sky-300'
               }`}
             >
@@ -1116,16 +1185,35 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
                 : 'justify-end'
             }`}
           >
-            {isDirectionalPortal && (
-              <button
-                type="button"
-                onClick={onRotateRampDir}
-                className="min-h-[38px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-amber-300 flex items-center gap-1"
-              >
-                <RotateCw className="w-3.5 h-3.5" />
-                <span>Rotate Dir</span>
-              </button>
-            )}
+            {(activeTool.kind === 'build_portal' || activeTool.kind === 'build_ramp') && (() => {
+              const dirSpec = DIRS_4[rampDirIdx];
+              const portalReady =
+                activeTool.ghostX !== undefined &&
+                activeTool.ghostY !== undefined &&
+                inBounds(activeTool.ghostX, activeTool.ghostY) &&
+                inBounds(activeTool.ghostX + dirSpec.dx, activeTool.ghostY + dirSpec.dy);
+              return (
+                <>
+                  <button
+                    type="button"
+                    onClick={onRotateRampDir}
+                    className="min-h-[38px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-amber-300 flex items-center gap-1 whitespace-nowrap"
+                  >
+                    <RotateCw className="w-3.5 h-3.5" />
+                    <span>Rotate Dir</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!portalReady || !onConfirmPortalGhost}
+                    onClick={onConfirmPortalGhost}
+                    className="min-h-[38px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-extrabold text-white flex items-center gap-1 whitespace-nowrap"
+                  >
+                    <Check className="w-4 h-4" />
+                    <span>Confirm</span>
+                  </button>
+                </>
+              );
+            })()}
 
             {activeTool.kind === 'build_loop' && (activeTool.shape || '1x1') === '1x2' && (
               <button
@@ -1295,11 +1383,20 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
             <button
               type="button"
               onClick={onCancelTool}
-              className="min-h-[34px] px-2.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-500/40 text-xs font-bold text-rose-200 flex items-center gap-1"
+              className={`min-h-[34px] px-2.5 rounded-xl border text-xs font-bold flex items-center gap-1 whitespace-nowrap ${
+                isDoneStyleTool
+                  ? 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-slate-200'
+                  : 'bg-rose-950/80 hover:bg-rose-900 border-rose-500/40 text-rose-200'
+              }`}
             >
-              <X className="w-3.5 h-3.5" />
-              <span>Cancel</span>
+              {isDoneStyleTool ? (
+                <Check className="w-3.5 h-3.5" />
+              ) : (
+                <X className="w-3.5 h-3.5" />
+              )}
+              <span>{isDoneStyleTool ? 'Done' : 'Cancel'}</span>
             </button>
+          </div>
           </div>
         </div>
       </div>

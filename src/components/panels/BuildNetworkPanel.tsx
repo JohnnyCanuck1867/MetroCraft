@@ -90,6 +90,7 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
   const [stationDepth, setStationDepth] = React.useState<'elev' | 'surface' | 'ug' | 'shell'>('ug');
   const [platformLayout, setPlatformLayout] = React.useState<'island' | 'side'>('island');
 
+  const isSandbox = gameState.gameMode === 'sandbox';
   const projects = gameState.projects || [];
   const activeDraftProject: CapitalProject | null = gameState.activeDraftProjectId
     ? projects.find(
@@ -166,13 +167,13 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
         : ([] as const);
 
     return (
-      <div className="space-y-4">
+      <div className="space-y-3">
         {/* Active Draft Header & Phase Selector */}
         <div
-          className="p-3 rounded-xl border space-y-2.5"
+          className="p-2.5 rounded-xl border space-y-2"
           style={{
             borderColor: hexToRgba(modeColor, 0.68),
-            background: `linear-gradient(135deg, ${hexToRgba(modeColor, 0.2)}, rgba(2, 6, 23, 0.85))`,
+            background: `linear-gradient(135deg, ${hexToRgba(modeColor, 0.2)}, rgba(14, 18, 24, 0.92))`,
           }}
         >
           <div className="flex items-center justify-between gap-2">
@@ -198,11 +199,11 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
             value={activeDraftProject.name}
             maxLength={48}
             onChange={(e) => onRenameProject(activeDraftProject.id, e.target.value)}
-            className="w-full min-h-[34px] px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-extrabold text-white"
+            className="w-full min-h-[32px] px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-extrabold text-white"
             aria-label="Project Name"
           />
 
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 Active Build Phase
@@ -242,8 +243,13 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
 
           <div className="flex items-center justify-between text-[11px] font-mono tabular-nums pt-1 border-t border-slate-800/80">
             <span className="text-slate-300">
-              {stats.itemCount} items ·{' '}
-              <strong className="text-emerald-400">${stats.totalCost.toFixed(2)}M</strong>
+              {stats.itemCount} items
+              {!isSandbox && (
+                <>
+                  {' '}
+                  · <strong className="text-emerald-400">${stats.totalCost.toFixed(2)}M</strong>
+                </>
+              )}
             </span>
             <span className="text-amber-300">
               {(
@@ -259,16 +265,16 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
               type="button"
               disabled={stats.itemCount === 0}
               onClick={() => onFinalizeProject(activeDraftProject.id)}
-              className="flex-1 min-h-[36px] px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-xs font-extrabold text-white flex items-center justify-center gap-1.5"
+              className="flex-1 min-h-[34px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-xs font-extrabold text-white flex items-center justify-center gap-1.5"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>Finalize &amp; Start Construction</span>
+              <span>Finalize &amp; Start</span>
             </button>
             {stats.itemCount >= 2 && activeDraftProject.phases.length < 2 && (
               <button
                 type="button"
                 onClick={() => onSplitProjectIntoPhases(activeDraftProject.id)}
-                className="min-h-[36px] px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-bold text-amber-300 flex items-center gap-1"
+                className="min-h-[34px] px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-bold text-amber-300 flex items-center gap-1"
                 title="Split draft items into 2 sequential phases"
               >
                 <Split className="w-3.5 h-3.5" />
@@ -278,7 +284,7 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
             <button
               type="button"
               onClick={() => onDiscardProject(activeDraftProject.id)}
-              className="min-h-[36px] px-2.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 border border-rose-500/40 text-xs font-bold text-rose-200"
+              className="min-h-[34px] px-2 rounded-lg bg-rose-950/70 hover:bg-rose-900 border border-rose-500/40 text-xs font-bold text-rose-200"
               title="Discard Draft"
             >
               <X className="w-4 h-4" />
@@ -288,11 +294,11 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
 
         {/* Mode-Filtered Infrastructure Tools */}
         {mode === 'bus' && (
-          <div className="space-y-2">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="space-y-1.5">
+            <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
               Bus Facilities &amp; Feeder Hubs
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
                 onClick={() =>
@@ -307,65 +313,69 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
                     drawPaintMode: 'bay',
                   })
                 }
-                className={`col-span-1 sm:col-span-2 min-h-[48px] p-2.5 rounded-xl border text-left transition flex items-center justify-between gap-2 ${
+                className={`col-span-2 min-h-[44px] px-2.5 py-2 rounded-xl border text-left transition flex items-center justify-between gap-2 ${
                   isSelected('build_bus_terminal')
                     ? 'bg-emerald-600/25 border-emerald-400 text-white'
                     : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-200'
                 }`}
               >
                 <div className="min-w-0">
-                  <div className="text-xs font-extrabold">Surface Bus Terminal (Freeform)</div>
-                  <div className="text-[10.5px] text-slate-400">
-                    Can snap to active/under-construction stations · Bus bays open once built
+                  <div className="text-[11.5px] font-extrabold leading-tight">
+                    Surface Bus Terminal
+                  </div>
+                  <div className="text-[10px] text-slate-400 leading-tight mt-0.5">
+                    Freeform bays · Snaps to stations
                   </div>
                 </div>
-                <span className="text-xs font-mono font-bold text-emerald-400 shrink-0">
-                  ${INFRA_SPECS.bus_terminal.costPerTile}M/bay
-                </span>
+                {!isSandbox && (
+                  <span className="text-[11px] font-mono font-bold text-emerald-400 shrink-0">
+                    ${INFRA_SPECS.bus_terminal.costPerTile}M/bay
+                  </span>
+                )}
               </button>
 
               <button
                 type="button"
                 onClick={() => onSelectTool({ kind: 'build_loop', tier: 0 })}
-                className={`min-h-[46px] p-2.5 rounded-xl border text-left transition ${
+                className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-left transition ${
                   isSelected('build_loop', undefined, 0)
                     ? 'bg-emerald-600/25 border-emerald-400 text-white'
                     : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-200'
                 }`}
               >
-                <div className="text-xs font-bold">Bus Turnaround Loop</div>
-                <div className="text-[11px] font-mono text-emerald-400">
-                  ${INFRA_SPECS.loop_turn.cost}M · Non-road tile
+                <div className="text-[11.5px] font-bold leading-tight">Bus Loop</div>
+                <div className="text-[10px] font-mono text-emerald-400 mt-0.5">
+                  {isSandbox ? 'Non-road tile' : `$${INFRA_SPECS.loop_turn.cost}M · Off-road`}
                 </div>
               </button>
 
               <button
                 type="button"
                 onClick={() => onSelectTool({ kind: 'build_kiss_ride' })}
-                className={`min-h-[46px] p-2.5 rounded-xl border text-left transition ${
+                className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-left transition ${
                   isSelected('build_kiss_ride')
                     ? 'bg-sky-600/25 border-sky-400 text-white'
                     : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-200'
                 }`}
               >
-                <div className="text-xs font-bold">Kiss-and-Ride Square</div>
-                <div className="text-[11px] font-mono text-emerald-400">
-                  ${INFRA_SPECS.kiss_ride.cost}M · Must touch road
+                <div className="text-[11.5px] font-bold leading-tight">Kiss &amp; Ride</div>
+                <div className="text-[10px] font-mono text-emerald-400 mt-0.5">
+                  {isSandbox ? 'Touches road' : `$${INFRA_SPECS.kiss_ride.cost}M · Road adj`}
                 </div>
               </button>
 
               <button
                 type="button"
                 onClick={() => onSelectTool({ kind: 'build_parkride' })}
-                className={`col-span-1 sm:col-span-2 min-h-[46px] p-2.5 rounded-xl border text-left transition ${
+                className={`col-span-2 min-h-[42px] px-2.5 py-2 rounded-xl border text-left transition flex items-center justify-between gap-2 ${
                   isSelected('build_parkride')
                     ? 'bg-sky-600/25 border-sky-400 text-white'
                     : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-200'
                 }`}
               >
-                <div className="text-xs font-bold">Park-and-Ride Lot</div>
-                <div className="text-[11px] font-mono text-emerald-400">
-                  ${INFRA_SPECS.park_ride.cost}M · Non-road tile
+                <div className="text-[11.5px] font-bold leading-tight">Park-and-Ride Lot</div>
+                <div className="text-[10.5px] font-mono text-emerald-400 shrink-0">
+                  {isSandbox ? 'Non-road tile' : `$${INFRA_SPECS.park_ride.cost}M · Off-road`}
                 </div>
               </button>
             </div>
@@ -376,10 +386,10 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
           <>
             {/* Mode Tracks */}
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
-                {mode.toUpperCase()} Tracks (Tap or Drag)
+              <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                {mode.toUpperCase()} Tracks (Tap or Curve)
               </div>
-              <div className="grid grid-cols-1 gap-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
                 {trackIds.map((id) => {
                   const spec = INFRA_SPECS[id];
                   const selected = isSelected('build_track', id);
@@ -395,21 +405,23 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
                           stretchStart: null,
                         })
                       }
-                      className={`min-h-[44px] px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-left transition ${
+                      className={`min-h-[44px] px-2.5 py-1.5 rounded-xl border flex flex-col justify-between gap-0.5 text-left transition ${
                         selected
                           ? 'bg-sky-600/25 border-sky-400 text-white'
                           : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-200'
                       }`}
                     >
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold truncate">{spec.name}</div>
-                        <div className="text-[10px] text-slate-400 uppercase font-semibold">
-                          Tier {spec.tier! > 0 ? `+${spec.tier}` : spec.tier} · {spec.speed} km/h
-                        </div>
+                      <div className="text-[11px] font-bold leading-tight">{spec.name}</div>
+                      <div className="flex items-center justify-between gap-1 text-[10px]">
+                        <span className="text-slate-400 font-semibold">
+                          T{spec.tier! > 0 ? `+${spec.tier}` : spec.tier} · {spec.speed}k
+                        </span>
+                        {!isSandbox && (
+                          <span className="font-mono font-bold text-emerald-400 shrink-0">
+                            ${spec.costPerTile}M
+                          </span>
+                        )}
                       </div>
-                      <span className="text-xs font-mono font-bold text-emerald-400 shrink-0">
-                        ${spec.costPerTile}M/tile
-                      </span>
                     </button>
                   );
                 })}
@@ -417,24 +429,24 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
             </div>
 
             {/* Mode Stations */}
-            <div className="space-y-2">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                {mode === 'subway' ? 'Heavy Rail Stations & Shell' : 'LRT & Streetcar Stations & Shell'}
+            <div className="space-y-1.5">
+              <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
+                {mode === 'subway' ? 'Heavy Rail Stations' : 'LRT & Streetcar Stations'}
               </div>
               <div
-                className={`p-2.5 rounded-xl border space-y-2 transition ${
+                className={`p-2 rounded-xl border space-y-1.5 transition ${
                   isRailStationToolActive
                     ? 'bg-sky-950/40 border-sky-400/80'
                     : 'bg-slate-950/70 border-slate-800'
                 }`}
               >
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                <div className="grid grid-cols-2 gap-1.5">
                   {(
                     [
-                      { id: 'shell', label: 'Station Shell', cost: '$2.0M · Hub' },
-                      { id: 'elev', label: 'Elevated (+1)', cost: '$3.2M · Plat' },
-                      { id: 'surface', label: 'Surface (0)', cost: '$2.4M · Plat' },
-                      { id: 'ug', label: 'Underground', cost: 'From $8M · 3D' },
+                      { id: 'shell', label: 'Station Shell', cost: '$2.0M · Hub', freeSub: '1×1 Hub' },
+                      { id: 'elev', label: 'Elevated (+1)', cost: '$3.2M · Plat', freeSub: '3×1 Plat' },
+                      { id: 'surface', label: 'Surface (0)', cost: '$2.4M · Plat', freeSub: '3×1 Plat' },
+                      { id: 'ug', label: 'Underground', cost: 'From $8M · 3D', freeSub: '3D Box' },
                     ] as const
                   ).map((d) => {
                     const active = stationDepth === d.id && isRailStationToolActive;
@@ -443,14 +455,16 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
                         key={d.id}
                         type="button"
                         onClick={() => selectStationDepth(d.id)}
-                        className={`min-h-[44px] px-2 py-1.5 rounded-lg border text-left transition ${
+                        className={`min-h-[42px] px-2 py-1.5 rounded-lg border text-left transition ${
                           active
                             ? 'bg-emerald-600/30 border-emerald-400 text-white'
                             : 'bg-slate-900/90 border-slate-700 text-slate-300 hover:border-slate-600'
                         }`}
                       >
-                        <div className="text-[10.5px] font-bold leading-tight">{d.label}</div>
-                        <div className="text-[9.5px] font-mono text-emerald-400 mt-0.5">{d.cost}</div>
+                        <div className="text-[11px] font-bold leading-tight">{d.label}</div>
+                        <div className="text-[9.5px] font-mono text-emerald-400 mt-0.5">
+                          {isSandbox ? d.freeSub : d.cost}
+                        </div>
                       </button>
                     );
                   })}
@@ -458,8 +472,8 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
 
                 {(stationDepth === 'elev' || stationDepth === 'surface') && (
                   <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
-                    <span className="text-[10px] font-bold text-slate-400">Platform Layout:</span>
-                    <div className="grid grid-cols-2 gap-1">
+                    <span className="text-[10px] font-bold text-slate-400">Layout:</span>
+                    <div className="grid grid-cols-2 gap-1 flex-1">
                       {(
                         [
                           { id: 'island', label: 'Centre Island' },
@@ -492,10 +506,10 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
 
             {/* Transitions, Loops, Islands & Feeder Lots */}
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
-                Transitions, Loops &amp; Station Ancillaries
+              <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                Transitions, Loops &amp; Ancillaries
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-1.5">
                 {transitionIds.map((id) => {
                   const spec = INFRA_SPECS[id];
                   const kind = spec.kind === 'ramp' ? 'build_ramp' : 'build_portal';
@@ -511,14 +525,16 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
                             : { kind: 'build_portal', specId: id }
                         )
                       }
-                      className={`min-h-[46px] p-2.5 rounded-xl border text-left transition ${
+                      className={`min-h-[42px] px-2.5 py-1.5 rounded-xl border text-left transition ${
                         selected
                           ? 'bg-sky-600/25 border-sky-400 text-white'
                           : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-200'
                       }`}
                     >
-                      <div className="text-xs font-bold leading-snug">{spec.name}</div>
-                      <div className="text-[11px] font-mono text-emerald-400">${spec.cost}M (2 tiles)</div>
+                      <div className="text-[11px] font-bold leading-tight">{spec.name}</div>
+                      <div className="text-[10px] font-mono text-emerald-400 mt-0.5">
+                        {isSandbox ? '2 tiles' : `$${spec.cost}M · 2 tiles`}
+                      </div>
                     </button>
                   );
                 })}
@@ -534,45 +550,47 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
                           tier: 0,
                         })
                       }
-                      className={`min-h-[46px] p-2.5 rounded-xl border text-left transition ${
+                      className={`min-h-[42px] px-2.5 py-1.5 rounded-xl border text-left transition ${
                         isSelected('build_island')
                           ? 'bg-sky-600/25 border-sky-400 text-white'
                           : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-200'
                       }`}
                     >
-                      <div className="text-xs font-bold">ROW Stop / Safety Island</div>
-                      <div className="text-[11px] font-mono text-emerald-400">
-                        ${INFRA_SPECS.streetcar_island.cost}M · Side / Centre (0 &amp; +1)
+                      <div className="text-[11px] font-bold leading-tight">ROW Stop / Island</div>
+                      <div className="text-[10px] font-mono text-emerald-400 mt-0.5">
+                        {isSandbox
+                          ? '0 & +1 stops'
+                          : `$${INFRA_SPECS.streetcar_island.cost}M · 0 & +1`}
                       </div>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => onStartSuggestRowStops(mode, 0)}
-                      className={`min-h-[46px] p-2.5 rounded-xl border text-left transition ${
+                      className={`min-h-[42px] px-2.5 py-1.5 rounded-xl border text-left transition ${
                         isSelected('suggest_row_stops', undefined, 0)
                           ? 'bg-emerald-600/25 border-emerald-400 text-white'
                           : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-200'
                       }`}
                     >
-                      <div className="text-xs font-bold">Suggest Surface ROW Stops</div>
-                      <div className="text-[11px] font-mono text-sky-300">
-                        Auto-spacing · Tier 0
+                      <div className="text-[11px] font-bold leading-tight">Auto Surface Stops</div>
+                      <div className="text-[10px] font-mono text-sky-300 mt-0.5">
+                        Spacing · Tier 0
                       </div>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => onStartSuggestRowStops(mode, 1)}
-                      className={`min-h-[46px] p-2.5 rounded-xl border text-left transition ${
+                      className={`min-h-[42px] px-2.5 py-1.5 rounded-xl border text-left transition ${
                         isSelected('suggest_row_stops', undefined, 1)
                           ? 'bg-emerald-600/25 border-emerald-400 text-white'
                           : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-200'
                       }`}
                     >
-                      <div className="text-xs font-bold">Suggest Elevated Stops</div>
-                      <div className="text-[11px] font-mono text-sky-300">
-                        Auto-spacing · Tier +1
+                      <div className="text-[11px] font-bold leading-tight">Auto Elev Stops</div>
+                      <div className="text-[10px] font-mono text-sky-300 mt-0.5">
+                        Spacing · Tier +1
                       </div>
                     </button>
                   </>
@@ -593,15 +611,17 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
                         drawPaintMode: 'bay',
                       })
                     }
-                    className={`min-h-[46px] p-2.5 rounded-xl border text-left transition ${
+                    className={`min-h-[42px] px-2.5 py-1.5 rounded-xl border text-left transition ${
                       isSelected('build_bus_terminal')
                         ? 'bg-amber-600/25 border-amber-400 text-white'
                         : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-200'
                     }`}
                   >
-                    <div className="text-xs font-bold">Streetcar Terminal</div>
-                    <div className="text-[11px] font-mono text-emerald-400">
-                      ${INFRA_SPECS.streetcar_terminal.costPerTile}M/bay · Freeform
+                    <div className="text-[11px] font-bold leading-tight">Streetcar Terminal</div>
+                    <div className="text-[10px] font-mono text-emerald-400 mt-0.5">
+                      {isSandbox
+                        ? 'Freeform bays'
+                        : `$${INFRA_SPECS.streetcar_terminal.costPerTile}M/bay`}
                     </div>
                   </button>
                 )}
@@ -617,7 +637,7 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
                         orientation: 'H',
                       })
                     }
-                    className={`min-h-[46px] p-2.5 rounded-xl border text-left transition ${
+                    className={`min-h-[42px] px-2.5 py-1.5 rounded-xl border text-left transition ${
                       isSelected('build_loop', undefined, 0) &&
                       activeTool?.kind === 'build_loop' &&
                       (activeTool.shape || '1x1') === '1x1'
@@ -625,9 +645,9 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
                         : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-200'
                     }`}
                   >
-                    <div className="text-xs font-bold">Streetcar Loop (1×1)</div>
-                    <div className="text-[11px] font-mono text-emerald-400">
-                      ${INFRA_SPECS.loop_turn.cost}M · Streetcar only
+                    <div className="text-[11px] font-bold leading-tight">Loop (1×1)</div>
+                    <div className="text-[10px] font-mono text-emerald-400 mt-0.5">
+                      {isSandbox ? 'Streetcar' : `$${INFRA_SPECS.loop_turn.cost}M · SC`}
                     </div>
                   </button>
                 )}
@@ -644,7 +664,7 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
                           orientation: 'H',
                         })
                       }
-                      className={`min-h-[46px] p-2.5 rounded-xl border text-left transition ${
+                      className={`min-h-[42px] px-2.5 py-1.5 rounded-xl border text-left transition ${
                         isSelected('build_loop', undefined, 0) &&
                         activeTool?.kind === 'build_loop' &&
                         activeTool.shape === '1x2'
@@ -652,9 +672,11 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
                           : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-200'
                       }`}
                     >
-                      <div className="text-xs font-bold">Compact Loop (1×2)</div>
-                      <div className="text-[11px] font-mono text-emerald-400">
-                        ${(INFRA_SPECS.loop_turn.cost! * 1.4).toFixed(2)}M · SC / LRT
+                      <div className="text-[11px] font-bold leading-tight">Compact Loop (1×2)</div>
+                      <div className="text-[10px] font-mono text-emerald-400 mt-0.5">
+                        {isSandbox
+                          ? 'SC / LRT'
+                          : `$${(INFRA_SPECS.loop_turn.cost! * 1.4).toFixed(2)}M · SC/LRT`}
                       </div>
                     </button>
 
@@ -668,14 +690,16 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
                           orientation: 'H',
                         })
                       }
-                      className={`min-h-[46px] p-2.5 rounded-xl border text-left transition ${
+                      className={`min-h-[42px] px-2.5 py-1.5 rounded-xl border text-left transition ${
                         isSelected('build_loop', undefined, 1)
                           ? 'bg-sky-600/25 border-sky-400 text-white'
                           : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-200'
                       }`}
                     >
-                      <div className="text-xs font-bold">Elevated Loop (+1)</div>
-                      <div className="text-[11px] font-mono text-emerald-400">$1.45M</div>
+                      <div className="text-[11px] font-bold leading-tight">Elev Loop (+1)</div>
+                      <div className="text-[10px] font-mono text-emerald-400 mt-0.5">
+                        {isSandbox ? 'Tier +1' : '$1.45M · Tier +1'}
+                      </div>
                     </button>
                   </>
                 )}
@@ -685,30 +709,30 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectTool({ kind: 'build_parkride' })}
-                      className={`min-h-[46px] p-2.5 rounded-xl border text-left transition ${
+                      className={`min-h-[42px] px-2.5 py-1.5 rounded-xl border text-left transition ${
                         isSelected('build_parkride')
                           ? 'bg-sky-600/25 border-sky-400 text-white'
                           : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-200'
                       }`}
                     >
-                      <div className="text-xs font-bold">Park-and-Ride Lot</div>
-                      <div className="text-[11px] font-mono text-emerald-400">
-                        ${INFRA_SPECS.park_ride.cost}M
+                      <div className="text-[11px] font-bold leading-tight">Park &amp; Ride</div>
+                      <div className="text-[10px] font-mono text-emerald-400 mt-0.5">
+                        {isSandbox ? 'Feeder lot' : `$${INFRA_SPECS.park_ride.cost}M`}
                       </div>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => onSelectTool({ kind: 'build_kiss_ride' })}
-                      className={`min-h-[46px] p-2.5 rounded-xl border text-left transition ${
+                      className={`min-h-[42px] px-2.5 py-1.5 rounded-xl border text-left transition ${
                         isSelected('build_kiss_ride')
                           ? 'bg-sky-600/25 border-sky-400 text-white'
                           : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-200'
                       }`}
                     >
-                      <div className="text-xs font-bold">Kiss-and-Ride Square</div>
-                      <div className="text-[11px] font-mono text-emerald-400">
-                        ${INFRA_SPECS.kiss_ride.cost}M
+                      <div className="text-[11px] font-bold leading-tight">Kiss &amp; Ride</div>
+                      <div className="text-[10px] font-mono text-emerald-400 mt-0.5">
+                        {isSandbox ? 'Road adj' : `$${INFRA_SPECS.kiss_ride.cost}M`}
                       </div>
                     </button>
                   </>
@@ -718,34 +742,38 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
 
             {/* Track Upgrades */}
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
-                Track Upgrades &amp; Express Corridors
+              <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                Track Upgrades &amp; Express
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
                   onClick={() => onSelectTool({ kind: 'upgrade_track', specId: 'upgrade_crossover' })}
-                  className={`min-h-[46px] p-2.5 rounded-xl border text-left transition ${
+                  className={`min-h-[42px] px-2.5 py-1.5 rounded-xl border text-left transition ${
                     isSelected('upgrade_track', 'upgrade_crossover')
                       ? 'bg-sky-600/25 border-sky-400 text-white'
                       : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-200'
                   }`}
                 >
-                  <div className="text-xs font-bold">Crossover Switch (✕)</div>
-                  <div className="text-[11px] font-mono text-emerald-400">$0.95M · Rail turnback</div>
+                  <div className="text-[11px] font-bold leading-tight">Crossover (✕)</div>
+                  <div className="text-[10px] font-mono text-emerald-400 mt-0.5">
+                    {isSandbox ? 'Rail turnback' : '$0.95M · Turnback'}
+                  </div>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => onSelectTool({ kind: 'upgrade_track', specId: 'upgrade_tail_track' })}
-                  className={`min-h-[46px] p-2.5 rounded-xl border text-left transition ${
+                  className={`min-h-[42px] px-2.5 py-1.5 rounded-xl border text-left transition ${
                     isSelected('upgrade_track', 'upgrade_tail_track')
                       ? 'bg-sky-600/25 border-sky-400 text-white'
                       : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-200'
                   }`}
                 >
-                  <div className="text-xs font-bold">Tail / Pocket Track Stub</div>
-                  <div className="text-[11px] font-mono text-emerald-400">$1.65M · Auto-✕</div>
+                  <div className="text-[11px] font-bold leading-tight">Tail Track Stub</div>
+                  <div className="text-[10px] font-mono text-emerald-400 mt-0.5">
+                    {isSandbox ? 'Auto-✕' : '$1.65M · Auto-✕'}
+                  </div>
                 </button>
 
                 {(mode === 'lrt' || mode === 'subway') && (
@@ -753,27 +781,31 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectTool({ kind: 'upgrade_track', specId: 'upgrade_3track' })}
-                      className={`min-h-[46px] p-2.5 rounded-xl border text-left transition ${
+                      className={`min-h-[42px] px-2.5 py-1.5 rounded-xl border text-left transition ${
                         isSelected('upgrade_track', 'upgrade_3track')
                           ? 'bg-sky-600/25 border-sky-400 text-white'
                           : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-200'
                       }`}
                     >
-                      <div className="text-xs font-bold">3-Track Express</div>
-                      <div className="text-[11px] font-mono text-emerald-400">$1.8M/tile</div>
+                      <div className="text-[11px] font-bold leading-tight">3-Track Express</div>
+                      <div className="text-[10px] font-mono text-emerald-400 mt-0.5">
+                        {isSandbox ? 'Widen corridor' : '$1.8M/tile'}
+                      </div>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => onSelectTool({ kind: 'upgrade_track', specId: 'upgrade_4track' })}
-                      className={`min-h-[46px] p-2.5 rounded-xl border text-left transition ${
+                      className={`min-h-[42px] px-2.5 py-1.5 rounded-xl border text-left transition ${
                         isSelected('upgrade_track', 'upgrade_4track')
                           ? 'bg-sky-600/25 border-sky-400 text-white'
                           : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-200'
                       }`}
                     >
-                      <div className="text-xs font-bold">4-Track Express</div>
-                      <div className="text-[11px] font-mono text-emerald-400">$3.4M/tile</div>
+                      <div className="text-[11px] font-bold leading-tight">4-Track Express</div>
+                      <div className="text-[10px] font-mono text-emerald-400 mt-0.5">
+                        {isSandbox ? 'Widen corridor' : '$3.4M/tile'}
+                      </div>
                     </button>
                   </>
                 )}
@@ -785,7 +817,7 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
         <button
           type="button"
           onClick={() => onSelectTool({ kind: 'demolish' })}
-          className={`w-full min-h-[42px] px-3 py-2 rounded-xl border text-left transition flex items-center justify-between gap-2 ${
+          className={`w-full min-h-[40px] px-3 py-1.5 rounded-xl border text-left transition flex items-center justify-between gap-2 ${
             isSelected('demolish')
               ? 'bg-rose-600/30 border-rose-400 text-white'
               : 'bg-rose-950/30 border-rose-900/50 hover:border-rose-700 text-rose-200'
@@ -793,7 +825,9 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
         >
           <div>
             <div className="text-xs font-extrabold">Demolish / Remove Draft Item</div>
-            <div className="text-[10.5px] font-mono text-amber-300">50% Salvage on built assets</div>
+            <div className="text-[10px] font-mono text-amber-300">
+              {isSandbox ? 'Clear built assets or draft items' : '50% Salvage on built assets'}
+            </div>
           </div>
           <Trash2 className="w-4 h-4 text-rose-400 shrink-0" />
         </button>
@@ -806,16 +840,16 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
   const completedProjects = projects.filter((p) => p.status === 'complete').slice(-4).reverse();
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <div>
-        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+        <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 mb-1">
           Start Capital Construction Project
         </div>
-        <p className="text-[11px] text-slate-400 mb-2.5 leading-snug">
-          Draft infrastructure by mode, split into phases if desired, then finalize to begin construction (1h test build time). Depots &amp; curb-stop bus routes remain instant.
+        <p className="text-[10.5px] text-slate-400 mb-2 leading-snug">
+          Draft infrastructure by mode, split phases, then finalize to build. Depots &amp; curb bus routes remain instant.
         </p>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-1.5">
           {(['bus', 'streetcar', 'lrt', 'subway'] as TransitMode[]).map((m) => {
             const meta = MODE_META[m];
             const mColor = getModeBuildColor(gameState.settings, m);
@@ -827,20 +861,22 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
                 onClick={() => onStartDraftProject(m)}
                 style={{
                   borderColor: hexToRgba(mColor, 0.6),
-                  background: `linear-gradient(135deg, ${hexToRgba(mColor, 0.14)}, rgba(2, 6, 23, 0.9))`,
+                  background: `linear-gradient(135deg, ${hexToRgba(mColor, 0.14)}, rgba(14, 18, 24, 0.94))`,
                 }}
-                className="min-h-[54px] p-2.5 rounded-xl border text-left transition flex items-start gap-2.5 hover:brightness-110"
+                className="min-h-[52px] p-2 rounded-xl border text-left transition flex items-start gap-2 hover:brightness-110"
               >
                 <div className="mt-0.5 shrink-0">{meta.icon}</div>
                 <div className="min-w-0">
-                  <div className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                  <div className="text-[11px] font-extrabold text-white flex items-center gap-1 leading-tight">
                     <span
                       className="w-2 h-2 rounded-full shrink-0"
                       style={{ backgroundColor: mColor }}
                     />
-                    <span>{existingDraft ? `Resume ${m.toUpperCase()} Draft` : meta.label}</span>
+                    <span>{existingDraft ? `Resume ${m.toUpperCase()}` : meta.label.replace(' Project', '')}</span>
                   </div>
-                  <div className="text-[10.5px] text-slate-400 leading-snug">{meta.desc}</div>
+                  <div className="text-[9.5px] text-slate-400 leading-tight mt-0.5 line-clamp-2">
+                    {meta.desc}
+                  </div>
                 </div>
               </button>
             );
@@ -851,41 +887,45 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
         <button
           type="button"
           onClick={() => onSelectTool({ kind: 'build_station_shell' })}
-          className={`mt-2 w-full min-h-[46px] px-3 py-2 rounded-xl border text-left transition flex items-center justify-between gap-2 ${
+          className={`mt-1.5 w-full min-h-[42px] px-2.5 py-1.5 rounded-xl border text-left transition flex items-center justify-between gap-2 ${
             isSelected('build_station_shell')
               ? 'bg-sky-600/25 border-sky-400 text-white'
               : 'bg-slate-950/75 border-slate-800 hover:border-sky-500/60 text-slate-200'
           }`}
         >
           <div className="min-w-0">
-            <div className="text-xs font-extrabold">Place Mode-Neutral Station Shell (1×1)</div>
-            <div className="text-[10.5px] text-slate-400">
-              Street-level entrance box ready for LRT, Streetcar, or Subway platforms
+            <div className="text-[11.5px] font-extrabold leading-tight">
+              Station Entrance Shell (1×1)
+            </div>
+            <div className="text-[10px] text-slate-400 leading-tight mt-0.5">
+              Street entrance ready for LRT, SC, or Subway platforms
             </div>
           </div>
-          <span className="text-xs font-mono font-bold text-emerald-400 shrink-0">$2.00M</span>
+          {!isSandbox && (
+            <span className="text-[11px] font-mono font-bold text-emerald-400 shrink-0">$2.00M</span>
+          )}
         </button>
       </div>
 
       {/* Active Construction & Saved Drafts */}
-      <div className="space-y-2">
-        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+      <div className="space-y-1.5">
+        <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
           Active Construction &amp; Drafts ({draftAndActive.length})
         </div>
 
         {draftAndActive.length === 0 ? (
-          <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800 text-xs text-slate-400">
-            No projects drafted or under construction. Pick one of the 4 mode project buttons above to plan new lines or terminals.
+          <div className="p-2.5 rounded-xl bg-slate-950/60 border border-slate-800 text-[11px] text-slate-400">
+            No projects drafted or under construction. Pick one of the 4 mode buttons above to start planning.
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             {draftAndActive.map((proj) => {
               const stats = computeProjectStats(gameState, proj.id);
               const isDraft = proj.status === 'drafting';
               return (
                 <div
                   key={proj.id}
-                  className={`p-3 rounded-xl border space-y-2 ${
+                  className={`p-2.5 rounded-xl border space-y-1.5 ${
                     isDraft
                       ? 'bg-sky-950/25 border-sky-500/45'
                       : 'bg-orange-950/20 border-orange-500/45'
@@ -902,9 +942,11 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
                         className="w-full min-w-0 bg-slate-900/90 border border-slate-700 rounded px-2 py-1 text-xs font-extrabold text-white"
                       />
                     </div>
-                    <span className="text-[11px] font-mono font-bold text-emerald-400 shrink-0">
-                      ${(isDraft ? stats.totalCost : proj.estimatedCost).toFixed(2)}M
-                    </span>
+                    {!isSandbox && (
+                      <span className="text-[11px] font-mono font-bold text-emerald-400 shrink-0">
+                        ${(isDraft ? stats.totalCost : proj.estimatedCost).toFixed(2)}M
+                      </span>
+                    )}
                   </div>
 
                   {/* Phase Progress Rows */}
@@ -1021,7 +1063,7 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
             >
               <span className="font-bold text-emerald-300 truncate">{proj.name}</span>
               <span className="font-mono text-slate-400 shrink-0">
-                ${proj.estimatedCost.toFixed(2)}M · Open
+                {isSandbox ? 'Open' : `$${proj.estimatedCost.toFixed(2)}M · Open`}
               </span>
             </div>
           ))}
@@ -1032,7 +1074,7 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
       <button
         type="button"
         onClick={() => onSelectTool({ kind: 'demolish' })}
-        className={`w-full min-h-[44px] px-3 py-2 rounded-xl border text-left transition flex items-center justify-between gap-2 ${
+        className={`w-full min-h-[42px] px-3 py-2 rounded-xl border text-left transition flex items-center justify-between gap-2 ${
           isSelected('demolish')
             ? 'bg-rose-600/30 border-rose-400 text-white'
             : 'bg-rose-950/30 border-rose-900/50 hover:border-rose-700 text-rose-200'
@@ -1040,7 +1082,9 @@ export const BuildNetworkPanel: React.FC<BuildNetworkPanelProps> = ({
       >
         <div>
           <div className="text-xs font-extrabold">Demolish</div>
-          <div className="text-[11px] font-mono text-amber-300">50% Salvage</div>
+          <div className="text-[10.5px] font-mono text-amber-300">
+            {isSandbox ? 'Remove built assets' : '50% Salvage'}
+          </div>
         </div>
         <Trash2 className="w-4 h-4 text-rose-400 shrink-0" />
       </button>

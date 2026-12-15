@@ -550,17 +550,14 @@ export function buildRouteStopsList(
       if (s.isUnion || !s.mode) return true;
       return m === 'subway' ? s.mode === 'subway' : s.mode === 'streetcar' || s.mode === 'lrt';
     };
-    if (t >= 0) {
-      if (s.aboveGroundPlatforms !== undefined) {
-        return s.aboveGroundPlatforms.some(
-          (ag) => isInfraOperational(ag) && ag.tier === t && compatSys(ag.railSystem)
-        );
-      }
-      return s.tiers.includes(t) && compatSys(undefined);
+    const boxPlats = (s.platforms || []).filter((p) => isInfraOperational(p) && p.tier === t);
+    if (boxPlats.length > 0) {
+      return boxPlats.some((p) => compatSys(p.railSystem));
     }
-    const ugPlats = (s.platforms || []).filter((p) => isInfraOperational(p) && p.tier === t);
-    if (ugPlats.length > 0) {
-      return ugPlats.some((p) => compatSys(p.railSystem));
+    if (t >= 0 && s.aboveGroundPlatforms !== undefined) {
+      return s.aboveGroundPlatforms.some(
+        (ag) => isInfraOperational(ag) && ag.tier === t && compatSys(ag.railSystem)
+      );
     }
     return s.tiers.includes(t) && compatSys(undefined);
   };

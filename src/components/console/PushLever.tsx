@@ -50,6 +50,7 @@ export const PushLever: React.FC<PushLeverProps> = ({ cityName, onLaunch }) => {
   const startTimeRef = useRef(0);
   const activePointerIdRef = useRef<number | null>(null);
   const passedReadyHapticRef = useRef(false);
+  const passedRunHapticRef = useRef(false);
 
   // Idle peek hint refs
   const hasNudgedRef = useRef(false);
@@ -402,6 +403,7 @@ export const PushLever: React.FC<PushLeverProps> = ({ cityName, onLaunch }) => {
     isDraggingRef.current = false;
     holdActiveRef.current = false;
     passedReadyHapticRef.current = pRef.current >= 0.47;
+    passedRunHapticRef.current = pRef.current >= 0.97;
 
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -451,11 +453,14 @@ export const PushLever: React.FC<PushLeverProps> = ({ cityName, onLaunch }) => {
       passedReadyHapticRef.current = false;
     }
 
-    applyVisualP(nextP);
-    if (nextP >= 0.97) {
-      activePointerIdRef.current = null;
-      triggerRun();
+    if (!passedRunHapticRef.current && nextP >= 0.97) {
+      passedRunHapticRef.current = true;
+      vibrate(14);
+    } else if (passedRunHapticRef.current && nextP < 0.9) {
+      passedRunHapticRef.current = false;
     }
+
+    applyVisualP(nextP);
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -490,7 +495,7 @@ export const PushLever: React.FC<PushLeverProps> = ({ cityName, onLaunch }) => {
     if (activePointerIdRef.current !== e.pointerId) return;
     activePointerIdRef.current = null;
     isDraggingRef.current = false;
-    snapFromRelease(pRef.current);
+    snapFromRelease(Math.min(pRef.current, 0.9));
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {

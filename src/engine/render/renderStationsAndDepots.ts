@@ -6,7 +6,14 @@ import {
   isInfraOperational,
 } from '../../types/game';
 import { drawOrangeHatchRect, getItemConstructionState } from './constructionOverlay';
-import { CameraState, RenderBounds, RenderOptions, tileToWorldCenter } from './renderUtils';
+import {
+  CameraState,
+  RenderBounds,
+  RenderOptions,
+  getPortalOverlayGhostTier,
+  hexToRgba,
+  tileToWorldCenter,
+} from './renderUtils';
 
 export function renderStationsAndDepots(
   ctx: CanvasRenderingContext2D,
@@ -125,16 +132,34 @@ export function renderStationsAndDepots(
     ctx.restore();
   }
 
-  // 10. Render 3x1 Underground Station Platforms, 1x1 Express Shafts & Surface Markers
+  // 10. Render 3x1 Station Platforms (+1 to -3), 1x1 Express Shafts & Surface Markers
   const tierColor = (tier: number) =>
-    tier === -1 ? '#ef4444' : tier === -2 ? '#ec4899' : tier === -3 ? '#8b5cf6' : '#38bdf8';
+    tier === 1
+      ? '#38bdf8'
+      : tier === 0
+      ? '#10b981'
+      : tier === -1
+      ? '#ef4444'
+      : tier === -2
+      ? '#ec4899'
+      : '#8b5cf6';
+
+  const portalGhostTier = getPortalOverlayGhostTier(opts);
 
   for (const st of gameState.stations) {
     if (st.x < minX - 4 || st.x > maxX + 4 || st.y < minY - 4 || st.y > maxY + 4) continue;
     const stState = getItemConstructionState(st);
 
     for (const plat of st.platforms || []) {
-      if (opts.activeElevationView !== 'all' && String(plat.tier) !== opts.activeElevationView) {
+      const isPortalGhostPlat =
+        portalGhostTier !== null &&
+        plat.tier === portalGhostTier &&
+        String(plat.tier) !== opts.activeElevationView;
+      if (
+        opts.activeElevationView !== 'all' &&
+        String(plat.tier) !== opts.activeElevationView &&
+        !isPortalGhostPlat
+      ) {
         continue;
       }
       const xs = plat.tiles.map((t) => t.x);
@@ -149,6 +174,10 @@ export function renderStationsAndDepots(
 
       ctx.save();
       if (platState === 'draft') ctx.globalAlpha = 0.56;
+      if (isPortalGhostPlat) {
+        ctx.globalAlpha *= 0.44;
+        ctx.setLineDash([4, 3]);
+      }
       const col = tierColor(plat.tier);
       ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
       ctx.strokeStyle = platState === 'under_construction' ? '#f97316' : col;
@@ -157,6 +186,7 @@ export function renderStationsAndDepots(
       ctx.roundRect(minPx + 2.5 + stackShift, minPy + 2.5 + stackShift, boxW - 5, boxH - 5, 5);
       ctx.fill();
       ctx.stroke();
+      ctx.setLineDash([]);
 
       if (platState === 'under_construction') {
         drawOrangeHatchRect(
@@ -167,6 +197,26 @@ export function renderStationsAndDepots(
           boxH - 5,
           5
         );
+      }
+
+      // Visual island vs side platform cue on +1/0 platforms
+      if (plat.tier >= 0) {
+        ctx.fillStyle = hexToRgba(col, plat.layout === 'side' ? 0.25 : 0.16);
+        if (plat.layout === 'side') {
+          if (plat.orientation === 'H') {
+            ctx.fillRect(minPx + 6 + stackShift, minPy + 4 + stackShift, boxW - 12, 2.5);
+            ctx.fillRect(minPx + 6 + stackShift, minPy + boxH - 6.5 + stackShift, boxW - 12, 2.5);
+          } else {
+            ctx.fillRect(minPx + 4 + stackShift, minPy + 6 + stackShift, 2.5, boxH - 12);
+            ctx.fillRect(minPx + boxW - 6.5 + stackShift, minPy + 6 + stackShift, 2.5, boxH - 12);
+          }
+        } else {
+          if (plat.orientation === 'H') {
+            ctx.fillRect(minPx + 8 + stackShift, minPy + boxH / 2 - 2 + stackShift, boxW - 16, 4);
+          } else {
+            ctx.fillRect(minPx + boxW / 2 - 2 + stackShift, minPy + 8 + stackShift, 4, boxH - 16);
+          }
+        }
       }
 
       ctx.fillStyle = col;
@@ -184,7 +234,7 @@ export function renderStationsAndDepots(
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(
-          `${plat.tier}`,
+          `${plat.tier > 0 ? `+${plat.tier}` : plat.tier}`,
           minPx + boxW / 2 + stackShift,
           minPy + boxH / 2 + stackShift
         );

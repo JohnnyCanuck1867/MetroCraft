@@ -34,8 +34,8 @@ export const CompactStepper: React.FC<CompactStepperProps> = ({
   const incAllowed = !disabled && (canIncrease ?? value < max);
 
   return (
-    <div className="inline-flex items-center gap-0.5 shrink-0">
-      <div className="inline-flex items-center rounded border border-slate-700/80 bg-slate-950/90 overflow-hidden">
+    <div className="inline-flex items-center gap-1 shrink-0">
+      <div className="inline-flex items-center rounded-lg border border-zinc-950/95 bg-[#0b1410] shadow-[inset_0_2px_5px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.1)] overflow-hidden">
         <button
           type="button"
           onClick={() => {
@@ -44,7 +44,11 @@ export const CompactStepper: React.FC<CompactStepperProps> = ({
           }}
           disabled={!decAllowed}
           aria-label={ariaLabel ? `Decrease ${ariaLabel}` : 'Decrease'}
-          className="w-[22px] h-[24px] flex items-center justify-center text-[12px] font-bold leading-none text-slate-300 bg-slate-900 hover:bg-slate-800 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors border-r border-slate-800/80 select-none"
+          className="w-[24px] h-[26px] flex items-center justify-center text-[12px] font-bold leading-none text-[#d0dae5] hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-all border-r border-zinc-950 active:translate-y-[0.5px] active:brightness-90 select-none cursor-pointer"
+          style={{
+            background: 'linear-gradient(180deg, #2b323d 0%, #1b2028 100%)',
+            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.12)',
+          }}
         >
           −
         </button>
@@ -57,7 +61,7 @@ export const CompactStepper: React.FC<CompactStepperProps> = ({
             onChange(clamped);
           }}
           ariaLabel={ariaLabel}
-          className={`${inputWidthClass} h-[24px] bg-transparent px-0.5 text-center font-mono text-[11px] font-semibold text-white focus:outline-none focus:bg-slate-900/90`}
+          className={`${inputWidthClass} h-[26px] bg-transparent px-0.5 text-center text-[11.5px] font-bold text-[#7dff9b] focus:outline-none focus:bg-[#0f2119]`}
         />
         <button
           type="button"
@@ -67,7 +71,11 @@ export const CompactStepper: React.FC<CompactStepperProps> = ({
           }}
           disabled={!incAllowed}
           aria-label={ariaLabel ? `Increase ${ariaLabel}` : 'Increase'}
-          className="w-[22px] h-[24px] flex items-center justify-center text-[12px] font-bold leading-none text-slate-300 bg-slate-900 hover:bg-slate-800 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors border-l border-slate-800/80 select-none"
+          className="w-[24px] h-[26px] flex items-center justify-center text-[12px] font-bold leading-none text-[#d0dae5] hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-all border-l border-zinc-950 active:translate-y-[0.5px] active:brightness-90 select-none cursor-pointer"
+          style={{
+            background: 'linear-gradient(180deg, #2b323d 0%, #1b2028 100%)',
+            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.12)',
+          }}
         >
           +
         </button>
@@ -77,7 +85,12 @@ export const CompactStepper: React.FC<CompactStepperProps> = ({
           type="button"
           onClick={onMaxClick}
           disabled={!incAllowed}
-          className="h-[24px] px-1.5 rounded border border-slate-700/80 bg-slate-900 hover:bg-slate-800 text-[9px] font-semibold uppercase tracking-wide text-slate-300 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+          className="h-[26px] px-2 rounded-md border border-[#3d8b91]/40 border-b-[2px] border-b-[#12373b] text-[9.5px] font-bold uppercase tracking-wide text-[#cfe8e8] hover:text-[#fff1d0] disabled:opacity-30 disabled:cursor-not-allowed transition-all active:translate-y-[0.5px] cursor-pointer"
+          style={{
+            background:
+              'linear-gradient(180deg, var(--mc-teal-key-top) 0%, var(--mc-teal-key-bottom) 100%)',
+            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.18), 0 1px 2px rgba(0,0,0,0.45)',
+          }}
         >
           {maxButtonLabel || 'Max'}
         </button>

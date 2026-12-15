@@ -320,10 +320,32 @@ export function planCurvedCorridor(
       : null;
 
   const subLegs = buildSubLegsFromWaypoints(waypoints, startAnchor, endAnchor, spec.speed);
-  const { tiles, polyline } = rasterizeSubLegsToTiles(subLegs, tier, gameState);
+  const { tiles: rawTiles, polyline } = rasterizeSubLegsToTiles(subLegs, tier, gameState);
 
-  let valid = tiles.length >= 2;
+  // Exclude attached 3x1 platform interior end tiles when user started/ended on the abutting open tile
+  const affixedPlatSkipKeys = new Set<string>();
+  if (startAnchor?.isAbuttingStationShortEdge && startAnchor.attachedPlatTile) {
+    affixedPlatSkipKeys.add(`${startAnchor.attachedPlatTile.x},${startAnchor.attachedPlatTile.y}`);
+  }
+  if (endAnchor?.isAbuttingStationShortEdge && endAnchor.attachedPlatTile) {
+    affixedPlatSkipKeys.add(`${endAnchor.attachedPlatTile.x},${endAnchor.attachedPlatTile.y}`);
+  }
+  const tiles =
+    affixedPlatSkipKeys.size > 0
+      ? rawTiles.filter((t) => !affixedPlatSkipKeys.has(`${t.x},${t.y}`))
+      : rawTiles;
+
+  let valid =
+    tiles.length >= 2 ||
+    (tiles.length === 1 &&
+      Boolean(startAnchor?.isStationEnd) &&
+      Boolean(endAnchor?.isStationEnd));
   let reason: string | undefined = valid ? undefined : 'Select at least 2 distinct tiles';
+
+  if (valid && (startAnchor?.isPlatformSideBlocked || endAnchor?.isPlatformSideBlocked)) {
+    valid = false;
+    reason = 'Rail alignments must enter or exit 3×1 stations from a platform short-edge end';
+  }
 
   let trackBoring = 0;
   let demolition = 0;
@@ -365,21 +387,19 @@ export function planCurvedCorridor(
     }
   }
 
-  // Detect same-tier station interiors that may only be entered/exited via platform ends
+  // Detect same-tier 3x1 station platform interiors across ALL tiers (+1 to -3) that may only be entered/exited via short ends
   const stationBodyMap = new Map<string, StationPlatform>();
-  if (tier < 0) {
-    for (const stn of gameState.stations) {
-      for (const plat of stn.platforms || []) {
-        if (plat.tier === tier) {
-          for (const pt of plat.tiles) {
-            stationBodyMap.set(`${pt.x},${pt.y}`, plat);
-          }
+  for (const stn of gameState.stations) {
+    for (const plat of stn.platforms || []) {
+      if (plat.tier === tier) {
+        for (const pt of plat.tiles) {
+          stationBodyMap.set(`${pt.x},${pt.y}`, plat);
         }
       }
     }
   }
 
-  for (let i = 0; i < tiles.length; i++) {
+  if (valid) for (let i = 0; i < tiles.length; i++) {
     const t = tiles[i];
     if (!inBounds(t.x, t.y)) {
       valid = false;
@@ -388,7 +408,6 @@ export function planCurvedCorridor(
     }
     const ti = idxOf(t.x, t.y);
     const key = `${t.x},${t.y}`;
-    const isEndpoint = i <= 1 || i >= tiles.length - 2;
 
     // 1. Hard municipal obstacles / depots
     if (isHardObstacle(gameState, t.x, t.y, tier)) {
@@ -436,17 +455,18 @@ export function planCurvedCorridor(
       break;
     }
 
-    // 3. Station platform side-wall guard on underground tiers
+    // 3. Station platform side-wall guard across all tiles & tiers (+1 to -3)
     const hitPlat = stationBodyMap.get(key);
-    if (hitPlat && !isEndpoint) {
-      // Allow only if traversing along platform axis through all tiles cleanly
+    if (hitPlat) {
       const prev = i > 0 ? tiles[i - 1] : null;
       const next = i + 1 < tiles.length ? tiles[i + 1] : null;
-      const moveHoriz = (prev && prev.y === t.y && prev.x !== t.x) || (next && next.y === t.y && next.x !== t.x);
-      const moveVert = (prev && prev.x === t.x && prev.y !== t.y) || (next && next.x === t.x && next.y !== t.y);
+      const moveHoriz =
+        (prev && prev.y === t.y && prev.x !== t.x) || (next && next.y === t.y && next.x !== t.x);
+      const moveVert =
+        (prev && prev.x === t.x && prev.y !== t.y) || (next && next.x === t.x && next.y !== t.y);
       if ((hitPlat.orientation === 'H' && moveVert) || (hitPlat.orientation === 'V' && moveHoriz)) {
         valid = false;
-        reason = 'Underground alignment must enter stations tangentially from platform ends';
+        reason = 'Rail alignment must enter and exit stations tangentially from platform short ends';
         break;
       }
     }

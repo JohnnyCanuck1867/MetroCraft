@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActiveTool,
+  DIRS_4,
   GameState,
   GRID_H,
   GRID_W,
+  INFRA_SPECS,
   TILE_SIZE,
   TileCoord,
 } from '../types/game';
@@ -22,12 +24,13 @@ import {
   getBusTerminalAtTile,
   getStationAnchorAt,
 } from '../engine/terminals';
-import { isFreeformCurvedSpec } from '../engine/trackCurves';
+import { isFreeformCurvedSpec, snapCurvedWaypointTile } from '../engine/trackCurves';
 
 interface UseCanvasInteractionDeps {
   gameState: GameState | null;
   gameStateRef: React.MutableRefObject<GameState | null>;
   activeToolRef: React.MutableRefObject<ActiveTool>;
+  rampDirIdx: number;
   dragBuildEnabled: boolean;
   selectedRouteId: string | null;
   highlightRouteStopsId: string | null;
@@ -39,6 +42,7 @@ export function useCanvasInteraction({
   gameState,
   gameStateRef,
   activeToolRef,
+  rampDirIdx,
   dragBuildEnabled,
   selectedRouteId,
   highlightRouteStopsId,
@@ -60,9 +64,22 @@ export function useCanvasInteraction({
   const [hoveredTerminal, setHoveredTerminal] = useState<TerminalOverlayData | null>(null);
   const [terminalPopover, setTerminalPopover] = useState<TerminalOverlayData | null>(null);
 
+  const activePointersRef = useRef<Map<number, { clientX: number; clientY: number }>>(new Map());
+  const pinchStateRef = useRef<{ dist: number; midX: number; midY: number } | null>(null);
+  const holdSlideTimerRef = useRef<number | null>(null);
+
+  const clearHoldSlideTimer = useCallback(() => {
+    if (holdSlideTimerRef.current !== null) {
+      window.clearTimeout(holdSlideTimerRef.current);
+      holdSlideTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearHoldSlideTimer, [clearHoldSlideTimer]);
+
   const pointerStateRef = useRef<{
     isDown: boolean;
-    mode: 'none' | 'pan' | 'drag_depot' | 'sweep_build';
+    mode: 'none' | 'pan' | 'pinch' | 'drag_depot' | 'drag_portal' | 'drag_waypoint' | 'sweep_build';
     startX: number;
     startY: number;
     lastX: number;
@@ -71,6 +88,7 @@ export function useCanvasInteraction({
     pointerType: string;
     depotOffsetX: number;
     depotOffsetY: number;
+    waypointIdx: number;
     lastPaintedKey: string | null;
   }>({
     isDown: false,
@@ -83,6 +101,7 @@ export function useCanvasInteraction({
     pointerType: 'mouse',
     depotOffsetX: 0,
     depotOffsetY: 0,
+    waypointIdx: -1,
     lastPaintedKey: null,
   });
 
@@ -207,15 +226,52 @@ export function useCanvasInteraction({
     [activeToolRef, highlightRouteStopsId, selectedRouteId, showAllStops]
   );
 
+  const snapWaypointNearAnchor = useCallback(
+    (rawX: number, rawY: number, specId: string): { x: number; y: number } => {
+      const st = gameStateRef.current;
+      const spec = INFRA_SPECS[specId];
+      if (!st || !spec || spec.tier === undefined || !spec.mode) {
+        return { x: rawX, y: rawY };
+      }
+      return snapCurvedWaypointTile(st, rawX, rawY, spec.tier, spec.mode);
+    },
+    [gameStateRef]
+  );
+
   const handleCanvasPointerDown = useCallback(
     (e: React.PointerEvent<HTMLCanvasElement>) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
-      canvas.setPointerCapture(e.pointerId);
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore capture failure on synthetic pointer events
+      }
+
+      activePointersRef.current.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
 
       const tile = screenToTile(e.clientX, e.clientY);
       const tool = activeToolRef.current;
       const ps = pointerStateRef.current;
+
+      clearHoldSlideTimer();
+
+      // Two-finger pinch gesture supersedes single-pointer pan/drag immediately
+      if (activePointersRef.current.size >= 2) {
+        const pts = Array.from(activePointersRef.current.values());
+        const dist = Math.hypot(pts[1].clientX - pts[0].clientX, pts[1].clientY - pts[0].clientY);
+        pinchStateRef.current = {
+          dist: Math.max(8, dist),
+          midX: (pts[0].clientX + pts[1].clientX) * 0.5,
+          midY: (pts[0].clientY + pts[1].clientY) * 0.5,
+        };
+        ps.isDown = true;
+        ps.mode = 'pinch';
+        ps.moved = true;
+        ps.waypointIdx = -1;
+        camRef.current.hoverTile = null;
+        return;
+      }
 
       ps.isDown = true;
       ps.startX = e.clientX;
@@ -224,7 +280,41 @@ export function useCanvasInteraction({
       ps.lastY = e.clientY;
       ps.moved = false;
       ps.pointerType = e.pointerType || 'mouse';
+      ps.waypointIdx = -1;
       ps.lastPaintedKey = null;
+
+      // Drag existing curved corridor waypoint pin when grabbing near an anchor node
+      if (
+        tool?.kind === 'build_track' &&
+        isFreeformCurvedSpec(tool.specId) &&
+        tool.waypoints &&
+        tool.waypoints.length > 0
+      ) {
+        const world = screenToWorld(e.clientX, e.clientY);
+        if (world) {
+          const hitRadius = Math.max(
+            TILE_SIZE * 0.65,
+            (e.pointerType === 'touch' ? 28 : 18) / camRef.current.zoom
+          );
+          let bestIdx = -1;
+          let bestDist = hitRadius;
+          tool.waypoints.forEach((wp, idx) => {
+            const d = Math.hypot(
+              (wp.x + 0.5) * TILE_SIZE - world.wx,
+              (wp.y + 0.5) * TILE_SIZE - world.wy
+            );
+            if (d <= bestDist) {
+              bestDist = d;
+              bestIdx = idx;
+            }
+          });
+          if (bestIdx >= 0) {
+            ps.mode = 'drag_waypoint';
+            ps.waypointIdx = bestIdx;
+            return;
+          }
+        }
+      }
 
       // Direct Drag-to-Position Depot Placement: hitting inside footprint drags ghost; outside pans!
       if (tool?.kind === 'build_depot' && tile) {
@@ -236,6 +326,32 @@ export function useCanvasInteraction({
           tile.y < tool.ghostY + tool.h + margin;
         if (inFootprint) {
           ps.mode = 'drag_depot';
+          ps.depotOffsetX = tile.x - tool.ghostX;
+          ps.depotOffsetY = tile.y - tool.ghostY;
+          return;
+        }
+      }
+
+      // Direct Drag-to-Position Portal / Ramp Ghost
+      if (
+        (tool?.kind === 'build_portal' || tool?.kind === 'build_ramp') &&
+        tool.ghostX !== undefined &&
+        tool.ghostY !== undefined &&
+        tile
+      ) {
+        const dir = DIRS_4[rampDirIdx];
+        const minGx = Math.min(tool.ghostX, tool.ghostX + dir.dx);
+        const maxGx = Math.max(tool.ghostX, tool.ghostX + dir.dx);
+        const minGy = Math.min(tool.ghostY, tool.ghostY + dir.dy);
+        const maxGy = Math.max(tool.ghostY, tool.ghostY + dir.dy);
+        const margin = e.pointerType === 'touch' ? 1 : 0;
+        if (
+          tile.x >= minGx - margin &&
+          tile.x <= maxGx + margin &&
+          tile.y >= minGy - margin &&
+          tile.y <= maxGy + margin
+        ) {
+          ps.mode = 'drag_portal';
           ps.depotOffsetX = tile.x - tool.ghostX;
           ps.depotOffsetY = tile.y - tool.ghostY;
           return;
@@ -261,17 +377,110 @@ export function useCanvasInteraction({
       }
 
       ps.mode = 'pan';
+
+      // Hold ~200ms then slide to create & live-adjust a new waypoint (especially Pin #2 on mobile)
+      if (
+        tool?.kind === 'build_track' &&
+        isFreeformCurvedSpec(tool.specId) &&
+        tile
+      ) {
+        const holdTile = tile;
+        const touchClearanceY = ps.pointerType === 'touch' ? 2 : 0;
+        holdSlideTimerRef.current = window.setTimeout(() => {
+          holdSlideTimerRef.current = null;
+          const curPs = pointerStateRef.current;
+          const curTool = activeToolRef.current;
+          if (
+            !curPs.isDown ||
+            curPs.mode !== 'pan' ||
+            curPs.moved ||
+            activePointersRef.current.size !== 1 ||
+            !curTool ||
+            curTool.kind !== 'build_track' ||
+            !isFreeformCurvedSpec(curTool.specId)
+          ) {
+            return;
+          }
+          const rawX = Math.max(0, Math.min(GRID_W - 1, holdTile.x));
+          const rawY = Math.max(0, Math.min(GRID_H - 1, holdTile.y - touchClearanceY));
+          const snapped = snapWaypointNearAnchor(rawX, rawY, curTool.specId);
+          const prevWps = curTool.waypoints || [];
+          const lastWp = prevWps[prevWps.length - 1];
+          let nextWps: TileCoord[];
+          let targetIdx: number;
+          if (lastWp && lastWp.x === snapped.x && lastWp.y === snapped.y) {
+            nextWps = prevWps.slice();
+            targetIdx = prevWps.length - 1;
+          } else {
+            nextWps = [...prevWps, snapped];
+            targetIdx = nextWps.length - 1;
+          }
+          const nextTool = { ...curTool, waypoints: nextWps };
+          activeToolRef.current = nextTool;
+          setActiveTool(nextTool);
+          curPs.mode = 'drag_waypoint';
+          curPs.waypointIdx = targetIdx;
+          curPs.moved = true;
+        }, 200);
+      }
     },
-    [activeToolRef, dragBuildEnabled, screenToTile, screenToWorld]
+    [
+      activeToolRef,
+      clearHoldSlideTimer,
+      dragBuildEnabled,
+      rampDirIdx,
+      screenToTile,
+      screenToWorld,
+      setActiveTool,
+      snapWaypointNearAnchor,
+    ]
   );
 
   const handleCanvasPointerMove = useCallback(
     (e: React.PointerEvent<HTMLCanvasElement>) => {
       const ps = pointerStateRef.current;
+      if (activePointersRef.current.has(e.pointerId)) {
+        activePointersRef.current.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+      }
+
+      // Two-finger centered pinch-to-zoom + midpoint pan
+      if (activePointersRef.current.size >= 2 && ps.mode === 'pinch') {
+        const canvas = canvasRef.current;
+        const pts = Array.from(activePointersRef.current.values());
+        const dist = Math.max(
+          8,
+          Math.hypot(pts[1].clientX - pts[0].clientX, pts[1].clientY - pts[0].clientY)
+        );
+        const midX = (pts[0].clientX + pts[1].clientX) * 0.5;
+        const midY = (pts[0].clientY + pts[1].clientY) * 0.5;
+        const prev = pinchStateRef.current;
+        if (canvas && prev) {
+          const rect = canvas.getBoundingClientRect();
+          const halfW = canvas.width / 2;
+          const halfH = canvas.height / 2;
+          const cam = camRef.current;
+          const anchorWx = (prev.midX - rect.left - halfW) / cam.zoom + cam.x;
+          const anchorWy = (prev.midY - rect.top - halfH) / cam.zoom + cam.y;
+          const nextZoom = Math.max(0.28, Math.min(2.6, cam.zoom * (dist / prev.dist)));
+          cam.zoom = nextZoom;
+          cam.x = Math.max(
+            0,
+            Math.min(GRID_W * TILE_SIZE, anchorWx - (midX - rect.left - halfW) / nextZoom)
+          );
+          cam.y = Math.max(
+            0,
+            Math.min(GRID_H * TILE_SIZE, anchorWy - (midY - rect.top - halfH) / nextZoom)
+          );
+        }
+        pinchStateRef.current = { dist, midX, midY };
+        camRef.current.hoverTile = null;
+        return;
+      }
+
       const tile = screenToTile(e.clientX, e.clientY);
-      camRef.current.hoverTile = tile;
 
       if (!ps.isDown) {
+        camRef.current.hoverTile = e.pointerType === 'touch' ? null : tile;
         const st = gameStateRef.current;
         if (st && !activeToolRef.current && e.pointerType !== 'touch') {
           const world = screenToWorld(e.clientX, e.clientY);
@@ -317,9 +526,42 @@ export function useCanvasInteraction({
       const dyTotal = e.clientY - ps.startY;
       if (Math.hypot(dxTotal, dyTotal) > 6) {
         ps.moved = true;
+        clearHoldSlideTimer();
       }
 
-      if (ps.mode === 'drag_depot' && tile) {
+      if (ps.mode === 'pan' || ps.mode === 'pinch') {
+        camRef.current.hoverTile = null;
+      } else {
+        camRef.current.hoverTile = tile;
+      }
+
+      if (ps.mode === 'drag_waypoint' && tile && ps.moved) {
+        const touchClearanceY = ps.pointerType === 'touch' ? 2 : 0;
+        const rawX = Math.max(0, Math.min(GRID_W - 1, tile.x));
+        const rawY = Math.max(0, Math.min(GRID_H - 1, tile.y - touchClearanceY));
+        setActiveTool((prev) => {
+          if (!prev || prev.kind !== 'build_track' || !prev.waypoints) return prev;
+          const idx = ps.waypointIdx;
+          if (idx < 0 || idx >= prev.waypoints.length) return prev;
+          const isTerminalAnchor = idx === 0 || idx === prev.waypoints.length - 1;
+          const snapped = isTerminalAnchor
+            ? snapWaypointNearAnchor(rawX, rawY, prev.specId)
+            : { x: rawX, y: rawY };
+          const cur = prev.waypoints[idx];
+          if (cur.x === snapped.x && cur.y === snapped.y) return prev;
+          const prevWp = idx > 0 ? prev.waypoints[idx - 1] : null;
+          const nextWp = idx + 1 < prev.waypoints.length ? prev.waypoints[idx + 1] : null;
+          if (
+            (prevWp && prevWp.x === snapped.x && prevWp.y === snapped.y) ||
+            (nextWp && nextWp.x === snapped.x && nextWp.y === snapped.y)
+          ) {
+            return prev;
+          }
+          const nextWps = prev.waypoints.slice();
+          nextWps[idx] = snapped;
+          return { ...prev, waypoints: nextWps };
+        });
+      } else if (ps.mode === 'drag_depot' && tile) {
         // Mobile touch finger-clearance offset (-2 tiles vertically) so footprint stays visible above thumb
         const touchClearanceY = ps.pointerType === 'touch' ? 2 : 0;
         setActiveTool((prev) => {
@@ -329,6 +571,15 @@ export function useCanvasInteraction({
             0,
             Math.min(GRID_H - prev.h, tile.y - ps.depotOffsetY - touchClearanceY)
           );
+          if (nx === prev.ghostX && ny === prev.ghostY) return prev;
+          return { ...prev, ghostX: nx, ghostY: ny };
+        });
+      } else if (ps.mode === 'drag_portal' && tile) {
+        const touchClearanceY = ps.pointerType === 'touch' ? 2 : 0;
+        setActiveTool((prev) => {
+          if (!prev || (prev.kind !== 'build_portal' && prev.kind !== 'build_ramp')) return prev;
+          const nx = Math.max(0, Math.min(GRID_W - 1, tile.x - ps.depotOffsetX));
+          const ny = Math.max(0, Math.min(GRID_H - 1, tile.y - ps.depotOffsetY - touchClearanceY));
           if (nx === prev.ghostX && ny === prev.ghostY) return prev;
           return { ...prev, ghostX: nx, ghostY: ny };
         });
@@ -359,22 +610,48 @@ export function useCanvasInteraction({
       ps.lastX = e.clientX;
       ps.lastY = e.clientY;
     },
-    [activeToolRef, findCurbClusterAtWorld, gameStateRef, screenToTile, screenToWorld, setActiveTool]
+    [
+      activeToolRef,
+      clearHoldSlideTimer,
+      findCurbClusterAtWorld,
+      gameStateRef,
+      screenToTile,
+      screenToWorld,
+      setActiveTool,
+      snapWaypointNearAnchor,
+    ]
   );
 
   const handleCanvasPointerUp = useCallback(
     (e: React.PointerEvent<HTMLCanvasElement>) => {
+      clearHoldSlideTimer();
+      activePointersRef.current.delete(e.pointerId);
+      if (activePointersRef.current.size < 2) {
+        pinchStateRef.current = null;
+      }
+
       const ps = pointerStateRef.current;
       const wasMoved = ps.moved;
       const mode = ps.mode;
+
+      // Wait for all multi-touch fingers to lift before resetting pinch lock
+      if (activePointersRef.current.size > 0) {
+        ps.moved = true;
+        return;
+      }
+
       ps.isDown = false;
       ps.mode = 'none';
+      ps.waypointIdx = -1;
+      if (e.pointerType === 'touch') {
+        camRef.current.hoverTile = null;
+      }
 
-      if (!wasMoved && mode === 'pan') {
+      if (e.type !== 'pointercancel' && !wasMoved && mode === 'pan') {
         const tile = screenToTile(e.clientX, e.clientY);
         const world = screenToWorld(e.clientX, e.clientY);
         if (tile) {
-          // If dragging ghost wasn't hit directly, tapping a parcel also snaps depot ghost cleanly there
+          // If dragging ghost wasn't hit directly, tapping a parcel snaps depot/portal ghost cleanly there
           if (activeToolRef.current?.kind === 'build_depot') {
             setActiveTool((prev) => {
               if (!prev || prev.kind !== 'build_depot') return prev;
@@ -384,13 +661,21 @@ export function useCanvasInteraction({
                 ghostY: Math.max(0, Math.min(GRID_H - prev.h, tile.y)),
               };
             });
+          } else if (
+            activeToolRef.current?.kind === 'build_portal' ||
+            activeToolRef.current?.kind === 'build_ramp'
+          ) {
+            setActiveTool((prev) => {
+              if (!prev || (prev.kind !== 'build_portal' && prev.kind !== 'build_ramp')) return prev;
+              return { ...prev, ghostX: tile.x, ghostY: tile.y };
+            });
           } else {
             applyTileActionRef.current(tile.x, tile.y, world?.wx, world?.wy, false);
           }
         }
       }
     },
-    [activeToolRef, screenToTile, screenToWorld, setActiveTool]
+    [activeToolRef, clearHoldSlideTimer, screenToTile, screenToWorld, setActiveTool]
   );
 
   const handleWheelZoom = useCallback((e: React.WheelEvent<HTMLCanvasElement>) => {
