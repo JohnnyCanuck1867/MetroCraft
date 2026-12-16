@@ -27,6 +27,7 @@ export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
   autoCloseDrawerOnTool: true,
   showStreetLabels: true,
   enableRedevelopments: true,
+  sandboxInstantBuild: true,
 };
 
 // Zone Codes:

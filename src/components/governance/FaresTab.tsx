@@ -6,6 +6,13 @@ import {
   PaymentMethodsPolicy,
 } from '../../types/game';
 import { NumericInput } from '../NumericInput';
+import { HardSwitchKey, RockerSwitch } from '../console/ConsolePrimitives';
+import {
+  CONSOLE_MODULE_CLASS,
+  CONSOLE_MODULE_STYLE,
+  CONSOLE_SECTION_HEADER_STYLE,
+  CONSOLE_SUBWELL_CLASS,
+} from './governanceShared';
 
 export interface FaresPolicyPatch {
   baseFare?: number;
@@ -50,15 +57,18 @@ export const FaresTab: React.FC<FaresTabProps> = ({ gameState, onUpdatePolicies 
   return (
     <>
       {/* Base Fare & Transfer Rules */}
-      <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3">
-        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+      <div className={`${CONSOLE_MODULE_CLASS} space-y-3`} style={CONSOLE_MODULE_STYLE}>
+        <div
+          className="text-[11px] font-extrabold uppercase tracking-wider"
+          style={CONSOLE_SECTION_HEADER_STYLE}
+        >
           Single-Ride Fare &amp; Transfers
         </div>
 
-        <div className="flex items-center justify-between gap-3">
+        <div className={`${CONSOLE_SUBWELL_CLASS} flex items-center justify-between gap-3`}>
           <label className="text-xs font-bold text-slate-200">Adult Base Fare</label>
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs font-mono text-emerald-400">$</span>
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0b1410] border-2 border-zinc-950 shadow-[inset_0_2px_5px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.1)]">
+            <span className="text-xs font-lcd text-[#7dff9b]">$</span>
             <NumericInput
               value={gameState.baseFare}
               min={0.5}
@@ -68,50 +78,51 @@ export const FaresTab: React.FC<FaresTabProps> = ({ gameState, onUpdatePolicies 
               fixedDecimals
               ariaLabel="Adult Base Fare"
               onChange={(nextVal) => onUpdatePolicies({ baseFare: nextVal })}
-              className="w-20 min-h-[36px] px-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono font-bold text-white text-right tabular-nums"
+              className="w-16 min-h-[28px] bg-transparent text-xs font-lcd font-bold text-[#7dff9b] text-right tabular-nums focus:outline-none"
             />
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-1.5">
-          <button
-            type="button"
+          <HardSwitchKey
+            tone="frost"
+            active={gameState.transferPolicy === 'timed2h'}
             onClick={() => onUpdatePolicies({ transferPolicy: 'timed2h' })}
-            className={`min-h-[38px] px-2.5 py-1.5 rounded-lg border text-xs font-bold ${
-              gameState.transferPolicy === 'timed2h'
-                ? 'bg-sky-600 border-sky-400 text-white'
-                : 'bg-slate-900 border-slate-700 text-slate-300'
-            }`}
+            className="min-h-[38px]"
           >
             2-Hour Timed Unlimited
-          </button>
-          <button
-            type="button"
+          </HardSwitchKey>
+          <HardSwitchKey
+            tone="frost"
+            active={gameState.transferPolicy === 'per_board'}
             onClick={() => onUpdatePolicies({ transferPolicy: 'per_board' })}
-            className={`min-h-[38px] px-2.5 py-1.5 rounded-lg border text-xs font-bold ${
-              gameState.transferPolicy === 'per_board'
-                ? 'bg-sky-600 border-sky-400 text-white'
-                : 'bg-slate-900 border-slate-700 text-slate-300'
-            }`}
+            className="min-h-[38px]"
           >
             Pay-Per-Boarding
-          </button>
+          </HardSwitchKey>
         </div>
 
-        <label className="flex items-center justify-between gap-2 text-xs text-slate-300 cursor-pointer pt-1">
-          <span>Regional Rail Co-Fare Integration</span>
-          <input
-            type="checkbox"
+        <div className={`${CONSOLE_SUBWELL_CLASS} flex items-center justify-between gap-2`}>
+          <span className="text-xs font-semibold text-slate-200">
+            Regional Rail Co-Fare Integration
+          </span>
+          <RockerSwitch
+            compact
             checked={gameState.regionalCoFare}
-            onChange={(e) => onUpdatePolicies({ regionalCoFare: e.target.checked })}
-            className="accent-sky-500 w-4 h-4"
+            onToggle={() => onUpdatePolicies({ regionalCoFare: !gameState.regionalCoFare })}
+            onLabel="LINK"
+            offLabel="OFF"
+            ariaLabel="Toggle Regional Rail Co-Fare Integration"
           />
-        </label>
+        </div>
       </div>
 
       {/* Payment Acceptance Options */}
-      <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2.5">
-        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+      <div className={`${CONSOLE_MODULE_CLASS} space-y-2.5`} style={CONSOLE_MODULE_STYLE}>
+        <div
+          className="text-[11px] font-extrabold uppercase tracking-wider"
+          style={CONSOLE_SECTION_HEADER_STYLE}
+        >
           Accepted Payment Methods
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -133,57 +144,65 @@ export const FaresTab: React.FC<FaresTabProps> = ({ gameState, onUpdatePolicies 
                 desc: '+4% riders · 2.2% fee',
               },
             ] as const
-          ).map((opt) => (
-            <label
-              key={opt.key}
-              className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 flex items-start justify-between gap-2 cursor-pointer"
-            >
-              <div>
-                <div className="text-xs font-bold text-slate-200">{opt.label}</div>
-                <div className="text-[10px] text-slate-400">{opt.desc}</div>
+          ).map((opt) => {
+            const active = paymentMethods[opt.key];
+            return (
+              <div
+                key={opt.key}
+                className={`${CONSOLE_SUBWELL_CLASS} flex flex-col justify-between gap-2 ${
+                  active ? 'border-emerald-500/40' : ''
+                }`}
+              >
+                <div>
+                  <div className="text-xs font-bold text-slate-100">{opt.label}</div>
+                  <div className="text-[10px] text-slate-400 mt-0.5">{opt.desc}</div>
+                </div>
+                <div className="pt-1 border-t border-zinc-950/80 flex justify-end">
+                  <RockerSwitch
+                    compact
+                    checked={active}
+                    onToggle={() => {
+                      const next = { ...paymentMethods, [opt.key]: !active };
+                      if (!next.cash && !next.smartcard && !next.tapCard) {
+                        next.cash = true;
+                      }
+                      onUpdatePolicies({ paymentMethods: next });
+                    }}
+                    ariaLabel={`Toggle ${opt.label}`}
+                  />
+                </div>
               </div>
-              <input
-                type="checkbox"
-                checked={paymentMethods[opt.key]}
-                onChange={(e) => {
-                  const next = { ...paymentMethods, [opt.key]: e.target.checked };
-                  if (!next.cash && !next.smartcard && !next.tapCard) {
-                    next.cash = true;
-                  }
-                  onUpdatePolicies({ paymentMethods: next });
-                }}
-                className="accent-sky-500 w-4 h-4 mt-0.5 shrink-0"
-              />
-            </label>
-          ))}
+            );
+          })}
         </div>
       </div>
 
       {/* Passes & Fare Capping */}
-      <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3">
-        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+      <div className={`${CONSOLE_MODULE_CLASS} space-y-3`} style={CONSOLE_MODULE_STYLE}>
+        <div
+          className="text-[11px] font-extrabold uppercase tracking-wider"
+          style={CONSOLE_SECTION_HEADER_STYLE}
+        >
           Passes &amp; Fare Capping
         </div>
 
         <div>
-          <div className="text-[10px] font-bold uppercase text-slate-400 mb-1.5">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
             Unlimited Ride Passes
           </div>
           <div className="grid grid-cols-2 gap-2.5">
             {/* Weekly Pass */}
             <div
-              className={`min-w-0 p-2.5 rounded-lg border transition flex flex-col gap-2 ${
-                hasWeeklyPass
-                  ? 'bg-slate-900/90 border-sky-500/45'
-                  : 'bg-slate-900/45 border-slate-800'
+              className={`${CONSOLE_SUBWELL_CLASS} min-w-0 flex flex-col gap-2 ${
+                hasWeeklyPass ? 'border-emerald-500/45' : ''
               }`}
             >
               <div className="flex items-center justify-between gap-1.5 min-w-0">
-                <span className="text-xs font-bold text-slate-200 truncate">
+                <span className="text-xs font-bold text-slate-100 truncate">
                   Weekly
                 </span>
-                <div className="flex items-center gap-1 shrink-0">
-                  <span className="text-xs font-mono text-emerald-400">$</span>
+                <div className="flex items-center gap-1 shrink-0 px-1.5 py-0.5 rounded bg-[#0b1410] border border-zinc-950 shadow-[inset_0_1px_3px_rgba(0,0,0,0.85)]">
+                  <span className="text-xs font-lcd text-[#7dff9b]">$</span>
                   <NumericInput
                     value={gameState.weeklyPassPrice ?? 42}
                     min={10}
@@ -193,55 +212,39 @@ export const FaresTab: React.FC<FaresTabProps> = ({ gameState, onUpdatePolicies 
                     fixedDecimals
                     ariaLabel="Weekly Pass Price"
                     onChange={(nextVal) => onUpdatePolicies({ weeklyPassPrice: nextVal })}
-                    className="w-16 min-w-0 px-1.5 py-1 rounded bg-slate-950 border border-slate-700 text-xs font-mono font-bold text-white text-right tabular-nums"
+                    className="w-14 min-w-0 py-0.5 bg-transparent text-xs font-lcd font-bold text-[#7dff9b] text-right tabular-nums focus:outline-none"
                   />
                 </div>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={hasWeeklyPass}
-                aria-label="Toggle Weekly Pass"
-                onClick={() => updatePassToggles(!hasWeeklyPass, hasMonthlyPass)}
-                className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/80 cursor-pointer"
-              >
+              <div className="flex items-center justify-between gap-1 pt-1 border-t border-zinc-950/90">
                 <span
                   className={`text-[10.5px] font-bold ${
-                    hasWeeklyPass ? 'text-sky-300' : 'text-slate-500'
+                    hasWeeklyPass ? 'text-emerald-300' : 'text-slate-500'
                   }`}
                 >
                   {hasWeeklyPass ? 'Offered' : 'Off'}
                 </span>
-                <span
-                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
-                    hasWeeklyPass
-                      ? 'bg-sky-600 border-sky-400'
-                      : 'bg-slate-800 border-slate-600'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                      hasWeeklyPass ? 'translate-x-4' : 'translate-x-0.5'
-                    }`}
-                  />
-                </span>
-              </button>
+                <RockerSwitch
+                  compact
+                  checked={hasWeeklyPass}
+                  onToggle={() => updatePassToggles(!hasWeeklyPass, hasMonthlyPass)}
+                  ariaLabel="Toggle Weekly Pass"
+                />
+              </div>
             </div>
 
             {/* Monthly Pass */}
             <div
-              className={`min-w-0 p-2.5 rounded-lg border transition flex flex-col gap-2 ${
-                hasMonthlyPass
-                  ? 'bg-slate-900/90 border-sky-500/45'
-                  : 'bg-slate-900/45 border-slate-800'
+              className={`${CONSOLE_SUBWELL_CLASS} min-w-0 flex flex-col gap-2 ${
+                hasMonthlyPass ? 'border-emerald-500/45' : ''
               }`}
             >
               <div className="flex items-center justify-between gap-1.5 min-w-0">
-                <span className="text-xs font-bold text-slate-200 truncate">
+                <span className="text-xs font-bold text-slate-100 truncate">
                   Monthly
                 </span>
-                <div className="flex items-center gap-1 shrink-0">
-                  <span className="text-xs font-mono text-emerald-400">$</span>
+                <div className="flex items-center gap-1 shrink-0 px-1.5 py-0.5 rounded bg-[#0b1410] border border-zinc-950 shadow-[inset_0_1px_3px_rgba(0,0,0,0.85)]">
+                  <span className="text-xs font-lcd text-[#7dff9b]">$</span>
                   <NumericInput
                     value={gameState.monthlyPassPrice ?? 148}
                     min={40}
@@ -251,45 +254,31 @@ export const FaresTab: React.FC<FaresTabProps> = ({ gameState, onUpdatePolicies 
                     fixedDecimals
                     ariaLabel="Monthly Pass Price"
                     onChange={(nextVal) => onUpdatePolicies({ monthlyPassPrice: nextVal })}
-                    className="w-16 min-w-0 px-1.5 py-1 rounded bg-slate-950 border border-slate-700 text-xs font-mono font-bold text-white text-right tabular-nums"
+                    className="w-14 min-w-0 py-0.5 bg-transparent text-xs font-lcd font-bold text-[#7dff9b] text-right tabular-nums focus:outline-none"
                   />
                 </div>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={hasMonthlyPass}
-                aria-label="Toggle Monthly Pass"
-                onClick={() => updatePassToggles(hasWeeklyPass, !hasMonthlyPass)}
-                className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/80 cursor-pointer"
-              >
+              <div className="flex items-center justify-between gap-1 pt-1 border-t border-zinc-950/90">
                 <span
                   className={`text-[10.5px] font-bold ${
-                    hasMonthlyPass ? 'text-sky-300' : 'text-slate-500'
+                    hasMonthlyPass ? 'text-emerald-300' : 'text-slate-500'
                   }`}
                 >
                   {hasMonthlyPass ? 'Offered' : 'Off'}
                 </span>
-                <span
-                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
-                    hasMonthlyPass
-                      ? 'bg-sky-600 border-sky-400'
-                      : 'bg-slate-800 border-slate-600'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                      hasMonthlyPass ? 'translate-x-4' : 'translate-x-0.5'
-                    }`}
-                  />
-                </span>
-              </button>
+                <RockerSwitch
+                  compact
+                  checked={hasMonthlyPass}
+                  onToggle={() => updatePassToggles(hasWeeklyPass, !hasMonthlyPass)}
+                  ariaLabel="Toggle Monthly Pass"
+                />
+              </div>
             </div>
           </div>
         </div>
 
         <div>
-          <div className="text-[10px] font-bold uppercase text-slate-400 mb-1.5">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
             Automatic Fare Capping
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
@@ -301,29 +290,27 @@ export const FaresTab: React.FC<FaresTabProps> = ({ gameState, onUpdatePolicies 
                 { id: 'monthly_spend', label: 'Monthly $ Cap', defaultVal: 145 },
               ] as const
             ).map((c) => (
-              <button
+              <HardSwitchKey
                 key={c.id}
-                type="button"
+                compact
+                tone="emerald"
+                active={fareCapMode === c.id}
                 onClick={() =>
                   onUpdatePolicies({
                     fareCapMode: c.id as FareCapMode,
                     fareCapValue: c.id === fareCapMode ? gameState.fareCapValue : c.defaultVal,
                   })
                 }
-                className={`min-h-[34px] px-2 rounded-lg border text-[11px] font-bold ${
-                  fareCapMode === c.id
-                    ? 'bg-emerald-600 border-emerald-400 text-white'
-                    : 'bg-slate-900 border-slate-700 text-slate-300'
-                }`}
+                className="min-h-[34px] text-[11px]"
               >
                 {c.label}
-              </button>
+              </HardSwitchKey>
             ))}
           </div>
         </div>
 
         {fareCapMode !== 'none' && (
-          <div className="flex items-center justify-between gap-3 px-2.5 py-2 rounded-lg bg-slate-900/80 border border-slate-800">
+          <div className={`${CONSOLE_SUBWELL_CLASS} flex items-center justify-between gap-3`}>
             <span className="text-xs font-bold text-slate-200">
               {fareCapMode === 'weekly_rides'
                 ? 'Paid Rides per Week Before Free'
@@ -331,17 +318,22 @@ export const FaresTab: React.FC<FaresTabProps> = ({ gameState, onUpdatePolicies 
                 ? 'Maximum Weekly Spend ($)'
                 : 'Maximum Monthly Spend ($)'}
             </span>
-            <NumericInput
-              value={gameState.fareCapValue ?? 12}
-              min={fareCapMode === 'weekly_rides' ? 4 : 15}
-              max={fareCapMode === 'monthly_spend' ? 400 : 200}
-              allowDecimal={fareCapMode !== 'weekly_rides'}
-              decimals={2}
-              fixedDecimals={fareCapMode !== 'weekly_rides'}
-              ariaLabel="Fare Cap Value"
-              onChange={(nextVal) => onUpdatePolicies({ fareCapValue: nextVal })}
-              className="w-20 px-2 py-1 rounded bg-slate-950 border border-slate-700 text-xs font-mono font-bold text-white text-right tabular-nums"
-            />
+            <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#0b1410] border border-zinc-950 shadow-[inset_0_1px_3px_rgba(0,0,0,0.85)]">
+              {fareCapMode !== 'weekly_rides' && (
+                <span className="text-xs font-lcd text-[#7dff9b]">$</span>
+              )}
+              <NumericInput
+                value={gameState.fareCapValue ?? 12}
+                min={fareCapMode === 'weekly_rides' ? 4 : 15}
+                max={fareCapMode === 'monthly_spend' ? 400 : 200}
+                allowDecimal={fareCapMode !== 'weekly_rides'}
+                decimals={2}
+                fixedDecimals={fareCapMode !== 'weekly_rides'}
+                ariaLabel="Fare Cap Value"
+                onChange={(nextVal) => onUpdatePolicies({ fareCapValue: nextVal })}
+                className="w-16 bg-transparent text-xs font-lcd font-bold text-[#7dff9b] text-right tabular-nums focus:outline-none"
+              />
+            </div>
           </div>
         )}
       </div>

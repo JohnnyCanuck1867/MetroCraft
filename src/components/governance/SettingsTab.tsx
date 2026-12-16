@@ -1,12 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { Keyboard, RotateCcw } from 'lucide-react';
+import { Hammer, Keyboard, RotateCcw } from 'lucide-react';
 import {
   AgencySettings,
   DEFAULT_ROUTE_COLORS,
   DefaultRouteColors,
   GameState,
 } from '../../types/game';
-import { MODALITY_COLOR_FIELDS } from './governanceShared';
+import {
+  CONSOLE_MODULE_CLASS,
+  CONSOLE_MODULE_STYLE,
+  CONSOLE_SECTION_HEADER_STYLE,
+  CONSOLE_SUBWELL_CLASS,
+  MODALITY_COLOR_FIELDS,
+} from './governanceShared';
+import { HardSwitchKey, LcdWell, RockerSwitch, RubberKey } from '../console/ConsolePrimitives';
 import {
   formatBindingLabel,
   KEYBINDING_META,
@@ -69,51 +76,111 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
   const settings = gameState.settings;
   const units = settings?.units || 'metric';
+  const sandboxInstant = settings?.sandboxInstantBuild ?? true;
   const regColor =
     settings?.defaultRouteColors?.regionalRail || DEFAULT_ROUTE_COLORS.regionalRail;
 
   return (
     <>
       {/* Agency Name */}
-      <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
-        <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+      <div className={`${CONSOLE_MODULE_CLASS} space-y-2`} style={CONSOLE_MODULE_STYLE}>
+        <label
+          className="block text-[11px] font-extrabold uppercase tracking-wider"
+          style={CONSOLE_SECTION_HEADER_STYLE}
+        >
           Transit Agency Name
         </label>
-        <div className="flex gap-2">
+        <div className="flex gap-2 items-center">
           <input
             type="text"
             value={nameDraft}
             maxLength={48}
             onChange={(e) => setNameDraft(e.target.value)}
-            className="flex-1 min-h-[38px] px-3 rounded-lg bg-slate-900 border border-slate-700 text-xs font-bold text-white"
+            className="flex-1 min-h-[38px] px-3 rounded-lg bg-[#0b1410] border-2 border-zinc-950 shadow-[inset_0_2px_6px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.1)] font-lcd text-xs font-bold text-[#7dff9b] focus:outline-none focus:border-emerald-400/75"
           />
-          <button
-            type="button"
+          <RubberKey
+            compact
             onClick={() => {
               onRenameAgency(nameDraft.trim() || gameState.agencyName);
               onToast('Agency name updated.');
             }}
-            className="min-h-[38px] px-3.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white"
+            className="min-h-[38px] px-4 shrink-0"
           >
             Apply
-          </button>
+          </RubberKey>
         </div>
       </div>
 
+      {/* Sandbox Construction Pace (Sandbox mode only) */}
+      {gameState.gameMode === 'sandbox' && (
+        <div className={`${CONSOLE_MODULE_CLASS} space-y-2.5`} style={CONSOLE_MODULE_STYLE}>
+          <div className="flex items-center justify-between gap-2">
+            <div
+              className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider"
+              style={CONSOLE_SECTION_HEADER_STYLE}
+            >
+              <Hammer className="w-3.5 h-3.5 text-amber-300" />
+              <span>Sandbox Construction Pace</span>
+            </div>
+            <LcdWell
+              tone={sandboxInstant ? 'green' : 'amber'}
+              className="px-2 py-0.5 text-[10px] font-bold uppercase"
+            >
+              {sandboxInstant ? 'Instant' : 'Phased 1h/ea'}
+            </LcdWell>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <HardSwitchKey
+              tone="emerald"
+              active={sandboxInstant}
+              onClick={() => {
+                onUpdateSettings({ sandboxInstantBuild: true });
+                onToast('Sandbox Construction Pace: Instant Build enabled.');
+              }}
+              className="min-h-[40px]"
+            >
+              Instant Build
+            </HardSwitchKey>
+            <HardSwitchKey
+              tone="amber"
+              active={!sandboxInstant}
+              onClick={() => {
+                onUpdateSettings({ sandboxInstantBuild: false });
+                onToast('Sandbox Construction Pace: Realistic Timelines enabled.');
+              }}
+              className="min-h-[40px]"
+            >
+              Realistic Timelines
+            </HardSwitchKey>
+          </div>
+
+          <p className={`${CONSOLE_SUBWELL_CLASS} text-[11px] text-slate-300 leading-relaxed`}>
+            {sandboxInstant
+              ? 'Drafted Capital Projects complete and open immediately on launch. Unlimited funds stay active and fares continue shaping ridership.'
+              : 'Drafted Capital Projects progress through 1h/phase build timers so you can stage multi-phase openings while keeping unlimited Sandbox funds.'}
+          </p>
+        </div>
+      )}
+
       {/* Default Route Colours by Modality */}
-      <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2.5">
+      <div className={`${CONSOLE_MODULE_CLASS} space-y-2.5`} style={CONSOLE_MODULE_STYLE}>
         <div className="flex items-center justify-between gap-2">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          <div
+            className="text-[11px] font-extrabold uppercase tracking-wider"
+            style={CONSOLE_SECTION_HEADER_STYLE}
+          >
             Default Route Colours by Modality
           </div>
-          <button
-            type="button"
+          <HardSwitchKey
+            tone="dark"
+            compact
             onClick={onResetDefaultRouteColors}
-            className="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-300 flex items-center gap-1"
+            className="text-[10px]"
           >
             <RotateCcw className="w-3 h-3" />
             <span>Reset Defaults</span>
-          </button>
+          </HardSwitchKey>
         </div>
         <div className="grid grid-cols-2 gap-2">
           {MODALITY_COLOR_FIELDS.map(({ key, label }) => {
@@ -122,7 +189,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             return (
               <label
                 key={key}
-                className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-slate-900/90 border border-slate-800 cursor-pointer hover:border-slate-700 transition min-w-0"
+                className={`${CONSOLE_SUBWELL_CLASS} flex items-center gap-2 !py-1.5 cursor-pointer hover:border-slate-600 transition min-w-0`}
               >
                 <input
                   type="color"
@@ -137,7 +204,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               </label>
             );
           })}
-          <label className="col-span-2 flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg bg-slate-900/90 border border-slate-800 cursor-pointer hover:border-slate-700 transition">
+          <label
+            className={`${CONSOLE_SUBWELL_CLASS} col-span-2 flex items-center gap-2.5 !py-1.5 cursor-pointer hover:border-slate-600 transition`}
+          >
             <input
               type="color"
               value={regColor}
@@ -155,71 +224,72 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       </div>
 
       {/* Map & Display */}
-      <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3">
-        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+      <div className={`${CONSOLE_MODULE_CLASS} space-y-2.5`} style={CONSOLE_MODULE_STYLE}>
+        <div
+          className="text-[11px] font-extrabold uppercase tracking-wider"
+          style={CONSOLE_SECTION_HEADER_STYLE}
+        >
           Map &amp; Display
         </div>
 
-        <label className="flex items-center justify-between gap-2 text-xs text-slate-200 cursor-pointer">
-          <span>Show Route Number Boxes on Map</span>
-          <input
-            type="checkbox"
+        <div className={`${CONSOLE_SUBWELL_CLASS} flex items-center justify-between gap-2 text-xs text-slate-200`}>
+          <span className="font-semibold">Show Route Number Boxes on Map</span>
+          <RockerSwitch
+            compact
             checked={settings?.showRouteShields ?? true}
-            onChange={(e) => onUpdateSettings({ showRouteShields: e.target.checked })}
-            className="accent-sky-500 w-4 h-4"
+            onToggle={() =>
+              onUpdateSettings({ showRouteShields: !(settings?.showRouteShields ?? true) })
+            }
+            ariaLabel="Show Route Number Boxes on Map"
           />
-        </label>
+        </div>
 
-        <label className="flex items-center justify-between gap-2 text-xs text-slate-200 cursor-pointer">
-          <span>Show All Curb Stops</span>
-          <input
-            type="checkbox"
+        <div className={`${CONSOLE_SUBWELL_CLASS} flex items-center justify-between gap-2 text-xs text-slate-200`}>
+          <span className="font-semibold">Show All Curb Stops</span>
+          <RockerSwitch
+            compact
             checked={showAllStops}
-            onChange={onToggleShowAllStops}
-            className="accent-emerald-500 w-4 h-4"
+            onToggle={onToggleShowAllStops}
+            ariaLabel="Show All Curb Stops"
           />
-        </label>
+        </div>
 
         <div className="grid grid-cols-2 gap-2 pt-1">
-          <div>
-            <div className="text-[10px] font-bold uppercase text-slate-400 mb-1">
+          <div className={CONSOLE_SUBWELL_CLASS}>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
               Distance Units
             </div>
             <div className="grid grid-cols-2 gap-1">
               {(['metric', 'imperial'] as const).map((u) => (
-                <button
+                <HardSwitchKey
                   key={u}
-                  type="button"
+                  compact
+                  tone="frost"
+                  active={units === u}
                   onClick={() => onUpdateSettings({ units: u })}
-                  className={`min-h-[32px] px-2 rounded-md border text-[11px] font-bold ${
-                    units === u
-                      ? 'bg-sky-600 border-sky-400 text-white'
-                      : 'bg-slate-900 border-slate-700 text-slate-300'
-                  }`}
+                  className="text-[11px]"
                 >
                   {u === 'metric' ? 'Metric' : 'Imperial'}
-                </button>
+                </HardSwitchKey>
               ))}
             </div>
           </div>
-          <div>
-            <div className="text-[10px] font-bold uppercase text-slate-400 mb-1">
+          <div className={CONSOLE_SUBWELL_CLASS}>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
               Clock Format
             </div>
             <div className="grid grid-cols-2 gap-1">
               {(['24h', '12h'] as const).map((fmt) => (
-                <button
+                <HardSwitchKey
                   key={fmt}
-                  type="button"
+                  compact
+                  tone="frost"
+                  active={(settings?.clockFormat || '24h') === fmt}
                   onClick={() => onUpdateSettings({ clockFormat: fmt })}
-                  className={`min-h-[32px] px-2 rounded-md border text-[11px] font-bold ${
-                    (settings?.clockFormat || '24h') === fmt
-                      ? 'bg-sky-600 border-sky-400 text-white'
-                      : 'bg-slate-900 border-slate-700 text-slate-300'
-                  }`}
+                  className="text-[11px]"
                 >
                   {fmt === '24h' ? '24h' : '12h AM/PM'}
-                </button>
+                </HardSwitchKey>
               ))}
             </div>
           </div>
@@ -227,77 +297,87 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       </div>
 
       {/* Workflow Preferences */}
-      <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2.5">
-        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+      <div className={`${CONSOLE_MODULE_CLASS} space-y-2.5`} style={CONSOLE_MODULE_STYLE}>
+        <div
+          className="text-[11px] font-extrabold uppercase tracking-wider"
+          style={CONSOLE_SECTION_HEADER_STYLE}
+        >
           Workflow Preferences
         </div>
 
-        <label className="flex items-center justify-between gap-2 text-xs text-slate-200 cursor-pointer">
-          <span>Auto-generate stops when finishing a route</span>
-          <input
-            type="checkbox"
+        <div className={`${CONSOLE_SUBWELL_CLASS} flex items-center justify-between gap-2 text-xs text-slate-200`}>
+          <span className="font-semibold">Auto-generate stops when finishing a route</span>
+          <RockerSwitch
+            compact
             checked={settings?.autoGenerateStops ?? true}
-            onChange={(e) => onUpdateSettings({ autoGenerateStops: e.target.checked })}
-            className="accent-sky-500 w-4 h-4"
-          />
-        </label>
-
-        <label className="flex items-center justify-between gap-2 text-xs text-slate-200 cursor-pointer">
-          <span>Auto-close drawer when selecting a build tool</span>
-          <input
-            type="checkbox"
-            checked={settings?.autoCloseDrawerOnTool ?? true}
-            onChange={(e) =>
-              onUpdateSettings({ autoCloseDrawerOnTool: e.target.checked })
+            onToggle={() =>
+              onUpdateSettings({ autoGenerateStops: !(settings?.autoGenerateStops ?? true) })
             }
-            className="accent-sky-500 w-4 h-4"
+            ariaLabel="Auto-generate stops when finishing a route"
           />
-        </label>
+        </div>
 
-        <div className="flex items-center justify-between gap-2 text-xs text-slate-400 pt-1 border-t border-slate-800/80">
+        <div className={`${CONSOLE_SUBWELL_CLASS} flex items-center justify-between gap-2 text-xs text-slate-200`}>
+          <span className="font-semibold">Auto-close drawer when selecting a build tool</span>
+          <RockerSwitch
+            compact
+            checked={settings?.autoCloseDrawerOnTool ?? true}
+            onToggle={() =>
+              onUpdateSettings({
+                autoCloseDrawerOnTool: !(settings?.autoCloseDrawerOnTool ?? true),
+              })
+            }
+            ariaLabel="Auto-close drawer when selecting a build tool"
+          />
+        </div>
+
+        <div className={`${CONSOLE_SUBWELL_CLASS} flex items-center justify-between gap-2 text-xs text-slate-300`}>
           <span>Urban Evolution (Set at Launch)</span>
-          <span
-            className={`text-[11px] font-bold ${
-              settings?.enableRedevelopments === false ? 'text-amber-300' : 'text-emerald-300'
-            }`}
+          <LcdWell
+            tone={settings?.enableRedevelopments === false ? 'amber' : 'green'}
+            className="px-2 py-0.5 text-[10.5px] font-bold uppercase"
           >
             {settings?.enableRedevelopments === false ? 'Dormant' : 'Active'}
-          </span>
+          </LcdWell>
         </div>
       </div>
 
       {/* Keyboard & Mouse Controls (shown on Desktop / Trackpad / Bluetooth-Keyboard devices) */}
       {showDesktopControls && (
-        <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3">
+        <div className={`${CONSOLE_MODULE_CLASS} space-y-3`} style={CONSOLE_MODULE_STYLE}>
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              <Keyboard className="w-3.5 h-3.5 text-sky-400" />
+            <div
+              className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider"
+              style={CONSOLE_SECTION_HEADER_STYLE}
+            >
+              <Keyboard className="w-3.5 h-3.5 text-sky-300" />
               <span>Keyboard &amp; Mouse Controls</span>
             </div>
-            <button
-              type="button"
+            <HardSwitchKey
+              tone="dark"
+              compact
               onClick={() => {
                 setCapturingAction(null);
                 resetAllBindings();
                 onToast('Reset keyboard controls to defaults.');
               }}
-              className="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-300 flex items-center gap-1"
+              className="text-[10px]"
             >
               <RotateCcw className="w-3 h-3" />
               <span>Reset Defaults</span>
-            </button>
+            </HardSwitchKey>
           </div>
 
-          <p className="text-[11px] text-slate-400 leading-relaxed">
+          <p className="text-[11px] text-slate-300 leading-relaxed">
             Click any key badge below to rebind (press Esc to cancel). Hold{' '}
-            <span className="text-slate-200 font-semibold">Shift + Move</span> for fast pan and{' '}
-            <span className="text-slate-200 font-semibold">Ctrl + Arrows</span> to nudge an active
+            <span className="text-white font-semibold">Shift + Move</span> for fast pan and{' '}
+            <span className="text-white font-semibold">Ctrl + Arrows</span> to nudge an active
             station box, depot, or portal ghost.
           </p>
 
           {(['Navigation', 'Simulation', 'Panels & Save', 'Building'] as const).map((cat) => (
             <div key={cat} className="space-y-1.5">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-sky-400/90 pt-1 border-t border-slate-800/80">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-sky-300 pt-1.5 border-t border-zinc-950/80">
                 {cat}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -306,14 +386,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   return (
                     <div
                       key={meta.action}
-                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-900/90 border border-slate-800"
+                      className={`${CONSOLE_SUBWELL_CLASS} flex items-center justify-between gap-2 !py-1.5`}
                     >
                       <div className="min-w-0">
                         <div className="text-[11px] font-semibold text-slate-200 truncate">
                           {meta.label}
                         </div>
                         {meta.builtInNote && (
-                          <div className="text-[10px] text-slate-500 truncate">
+                          <div className="text-[10px] text-slate-400 truncate">
                             {meta.builtInNote}
                           </div>
                         )}
@@ -323,10 +403,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                         onClick={() =>
                           setCapturingAction((cur) => (cur === meta.action ? null : meta.action))
                         }
-                        className={`shrink-0 min-w-[74px] px-2 py-1 rounded border text-[10px] font-mono font-bold transition ${
+                        className={`shrink-0 min-w-[74px] px-2 py-1 rounded border text-[10px] font-lcd font-bold transition cursor-pointer ${
                           isCapturing
-                            ? 'bg-amber-500/20 border-amber-400 text-amber-200 animate-pulse'
-                            : 'bg-slate-950 border-slate-700 hover:border-sky-500 text-sky-300'
+                            ? 'bg-amber-950/70 border-amber-400 text-[#ff9f43] animate-pulse'
+                            : 'bg-[#0b1410] border-zinc-950 hover:border-sky-400/70 text-[#7dff9b] shadow-[inset_0_1px_3px_rgba(0,0,0,0.85)]'
                         }`}
                       >
                         {isCapturing ? 'Press key…' : formatBindingLabel(bindings[meta.action])}
@@ -338,13 +418,13 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             </div>
           ))}
 
-          <div className="text-[10px] text-slate-400 pt-2 border-t border-slate-800/80 leading-relaxed">
-            <span className="font-bold text-slate-300">Mouse Extras:</span> Drag canvas to pan ·
+          <div className="text-[10px] text-slate-300 pt-2 border-t border-zinc-950/80 leading-relaxed">
+            <span className="font-bold text-white">Mouse Extras:</span> Drag canvas to pan ·
             Scroll wheel to zoom · Right-click rotates CW (Shift + Right-click CCW) · Double-click
             confirms active placement. Tablets with a Bluetooth keyboard use touch for map taps plus{' '}
-            <span className="text-slate-200 font-semibold">R</span> /{' '}
-            <span className="text-slate-200 font-semibold">Enter</span> /{' '}
-            <span className="text-slate-200 font-semibold">Ctrl+Arrows</span>.
+            <span className="text-white font-semibold">R</span> /{' '}
+            <span className="text-white font-semibold">Enter</span> /{' '}
+            <span className="text-white font-semibold">Ctrl+Arrows</span>.
           </div>
         </div>
       )}

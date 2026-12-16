@@ -30,6 +30,7 @@ export interface AgencySettings {
   autoCloseDrawerOnTool: boolean;
   showStreetLabels?: boolean;
   enableRedevelopments?: boolean;
+  sandboxInstantBuild?: boolean;
 }
 
 export interface TileCoord {

@@ -1,6 +1,9 @@
 import React from 'react';
 import { AlertTriangle, CheckCircle2, Construction, MapPin, Trash2, X } from 'lucide-react';
 import { GameState } from '../types/game';
+import { ConsolePlate, HardSwitchKey, LcdWell, Screw } from './console/ConsolePrimitives';
+import { ENGRAVED_ON_GUNMETAL_STYLE, GUNMETAL_PLATE_BG } from './console/consoleTokens';
+import { CONSOLE_SUBWELL_CLASS } from './governance/governanceShared';
 
 interface RedevelopmentModalProps {
   gameState: GameState;
@@ -43,118 +46,142 @@ export const RedevelopmentModal: React.FC<RedevelopmentModalProps> = ({
       : Math.max(0, z.phase2EndDay - gameState.day);
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-lg rounded-2xl bg-slate-900 border border-slate-700/80 shadow-2xl overflow-hidden">
-        <div
-          className={`px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2 ${
-            z.status === 'phase2' ? 'bg-emerald-950/40' : 'bg-amber-950/40'
-          }`}
+    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="w-full max-w-lg">
+        <ConsolePlate
+          surface="gunmetal"
+          className="overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.8)]"
         >
-          <div className="flex items-center gap-2 min-w-0">
-            {z.status === 'phase2' ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            ) : (
-              <Construction className="w-4 h-4 text-amber-400 shrink-0" />
-            )}
-            <div className="min-w-0">
-              <div className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
-                {z.status === 'notice'
-                  ? `City Planning Notice · Starts in ${daysRemaining}d`
-                  : z.status === 'phase1'
-                  ? `Phase 1 Mandate Closure · ${daysRemaining}d remaining`
-                  : `Phase 2 Move-In · ${daysRemaining}d remaining`}
-              </div>
-              <h3 className="text-sm font-black text-white truncate">
-                {z.neighborhoodName} Redevelopment
-              </h3>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center"
-            aria-label="Close Redevelopment Details"
+          {/* Bolted Status Header */}
+          <div
+            className={`px-4 py-3 border-b border-zinc-950 flex items-center justify-between gap-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] ${
+              z.status === 'phase2' ? 'bg-emerald-950/35' : 'bg-amber-950/35'
+            }`}
+            style={{ backgroundImage: GUNMETAL_PLATE_BG }}
           >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="p-4 space-y-3 text-xs text-slate-200">
-          <div className="grid grid-cols-3 gap-2 text-center tabular-nums">
-            <div className="p-2 rounded-lg bg-slate-950 border border-slate-800">
-              <div className="text-[10px] uppercase text-slate-400">Footprint</div>
-              <div className="font-mono font-bold text-white">
-                {z.w}×{z.h} tiles
-              </div>
-            </div>
-            <div className="p-2 rounded-lg bg-slate-950 border border-slate-800">
-              <div className="text-[10px] uppercase text-slate-400">Road Reopen</div>
-              <div className="font-mono font-bold text-amber-300">Day {z.phase1EndDay}</div>
-            </div>
-            <div className="p-2 rounded-lg bg-slate-950 border border-slate-800">
-              <div className="text-[10px] uppercase text-slate-400">Full Finish</div>
-              <div className="font-mono font-bold text-emerald-300">Day {z.phase2EndDay}</div>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            {z.summaryBullets.map((line, idx) => (
-              <div
-                key={idx}
-                className="flex items-start gap-2 p-2 rounded-lg bg-slate-950/70 border border-slate-800/80 text-[11.5px] leading-relaxed"
-              >
-                <span className="text-amber-400 font-black mt-0.5">•</span>
-                <span>{line}</span>
-              </div>
-            ))}
-          </div>
-
-          {z.discountPct && z.discountExpiresDay && gameState.day < z.discountExpiresDay && (
-            <div className="p-2.5 rounded-lg bg-emerald-950/50 border border-emerald-500/40 text-[11px] font-semibold text-emerald-200">
-              Active Zone Track Discount: <strong>{z.discountPct}% off</strong> rebuild costs inside{' '}
-              {z.neighborhoodName} through Day {z.discountExpiresDay}.
-            </div>
-          )}
-
-          {z.status === 'phase1' && (
-            <div className="p-2.5 rounded-lg bg-amber-950/50 border border-amber-500/40 text-[11px] text-amber-200 flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-              <span>
-                Surface, +1 elevated, and -1 shallow routes intersecting this zone are suspended by
-                City of {gameState.cityName} mandate until Day {z.phase1EndDay}. Deep (-2/-3)
-                tunnels continue running at 28 km/h RSZ bypass.
-              </span>
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-800">
-            {canCooperateSalvage && (
-              <button
-                type="button"
-                onClick={onClearMixedTracks}
-                className="min-h-[36px] px-3 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-extrabold text-white flex items-center gap-1.5"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>
+            <div className="flex items-center gap-2 min-w-0">
+              <Screw angleDeg={-20} size="sm" className="hidden sm:inline-flex" />
+              {z.status === 'phase2' ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              ) : (
+                <Construction className="w-4 h-4 text-amber-400 shrink-0" />
+              )}
+              <div className="min-w-0">
+                <div
+                  className={`text-[11px] font-extrabold uppercase tracking-wider ${
+                    z.status === 'phase2' ? 'text-emerald-300' : 'text-amber-300'
+                  }`}
+                >
                   {z.status === 'notice'
-                    ? `Salvage Mixed Track (${currentMixedCount}t · 60–75% + Discount)`
-                    : `Clear Mixed Track (${currentMixedCount}t · +30d Phase 1)`}
-                </span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                onLocateZone();
-                onClose();
-              }}
-              className="min-h-[36px] px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-extrabold text-white flex items-center gap-1.5"
+                    ? `City Planning Notice · Starts in ${daysRemaining}d`
+                    : z.status === 'phase1'
+                    ? `Phase 1 Mandate Closure · ${daysRemaining}d remaining`
+                    : `Phase 2 Move-In · ${daysRemaining}d remaining`}
+                </div>
+                <h3
+                  className="text-sm font-black truncate"
+                  style={ENGRAVED_ON_GUNMETAL_STYLE}
+                >
+                  {z.neighborhoodName} Redevelopment
+                </h3>
+              </div>
+            </div>
+            <HardSwitchKey
+              tone="dark"
+              compact
+              onClick={onClose}
+              className="min-w-[34px] min-h-[34px] !px-2 shrink-0"
+              aria-label="Close Redevelopment Details"
             >
-              <MapPin className="w-3.5 h-3.5" />
-              <span>Locate Zone</span>
-            </button>
+              <X className="w-4 h-4" />
+            </HardSwitchKey>
           </div>
-        </div>
+
+          <div className="p-4 space-y-3 text-xs text-slate-200 bg-[#151a22]">
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <LcdWell tone="neutral" className="p-2">
+                <div className="text-[10px] uppercase tracking-wider text-slate-400 font-sans">
+                  Footprint
+                </div>
+                <div className="font-bold text-white mt-0.5">
+                  {z.w}×{z.h} tiles
+                </div>
+              </LcdWell>
+              <LcdWell tone="amber" className="p-2">
+                <div className="text-[10px] uppercase tracking-wider text-slate-400 font-sans">
+                  Road Reopen
+                </div>
+                <div className="font-bold mt-0.5">Day {z.phase1EndDay}</div>
+              </LcdWell>
+              <LcdWell tone="green" className="p-2">
+                <div className="text-[10px] uppercase tracking-wider text-slate-400 font-sans">
+                  Full Finish
+                </div>
+                <div className="font-bold mt-0.5">Day {z.phase2EndDay}</div>
+              </LcdWell>
+            </div>
+
+            <div className="space-y-1.5">
+              {z.summaryBullets.map((line, idx) => (
+                <div
+                  key={idx}
+                  className={`${CONSOLE_SUBWELL_CLASS} flex items-start gap-2 !p-2 text-[11.5px] leading-relaxed`}
+                >
+                  <span className="text-amber-400 font-black mt-0.5">•</span>
+                  <span>{line}</span>
+                </div>
+              ))}
+            </div>
+
+            {z.discountPct && z.discountExpiresDay && gameState.day < z.discountExpiresDay && (
+              <div className="p-2.5 rounded-lg bg-[#0b1f16] border border-emerald-500/45 text-[11px] font-semibold text-emerald-200 shadow-[inset_0_1px_4px_rgba(0,0,0,0.7)]">
+                Active Zone Track Discount: <strong>{z.discountPct}% off</strong> rebuild costs inside{' '}
+                {z.neighborhoodName} through Day {z.discountExpiresDay}.
+              </div>
+            )}
+
+            {z.status === 'phase1' && (
+              <div className="p-2.5 rounded-lg bg-[#24180b] border border-amber-500/45 text-[11px] text-amber-200 flex items-start gap-2 shadow-[inset_0_1px_4px_rgba(0,0,0,0.7)]">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <span>
+                  Surface, +1 elevated, and -1 shallow routes intersecting this zone are suspended by
+                  City of {gameState.cityName} mandate until Day {z.phase1EndDay}. Deep (-2/-3)
+                  tunnels continue running at 28 km/h RSZ bypass.
+                </span>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2.5 border-t border-zinc-950">
+              {canCooperateSalvage && (
+                <HardSwitchKey
+                  tone="amber"
+                  active
+                  onClick={onClearMixedTracks}
+                  className="min-h-[38px] px-3"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>
+                    {z.status === 'notice'
+                      ? `Salvage Mixed Track (${currentMixedCount}t · 60–75% + Discount)`
+                      : `Clear Mixed Track (${currentMixedCount}t · +30d Phase 1)`}
+                  </span>
+                </HardSwitchKey>
+              )}
+              <HardSwitchKey
+                tone="frost"
+                active
+                onClick={() => {
+                  onLocateZone();
+                  onClose();
+                }}
+                className="min-h-[38px] px-3"
+              >
+                <MapPin className="w-3.5 h-3.5" />
+                <span>Locate Zone</span>
+              </HardSwitchKey>
+            </div>
+          </div>
+        </ConsolePlate>
       </div>
     </div>
   );

@@ -9,6 +9,8 @@ import {
   isInfraOperational,
 } from '../types/game';
 import { ensureRouteSchedule, formatHourClock } from '../engine/schedule';
+import { HardSwitchKey, LcdWell } from './console/ConsolePrimitives';
+import { GUNMETAL_PLATE_BG } from './console/consoleTokens';
 
 interface ScheduleOverviewTabProps {
   gameState: GameState;
@@ -100,7 +102,7 @@ const HeadwayInput: React.FC<HeadwayInputProps> = ({
           e.currentTarget.blur();
         }
       }}
-      className="w-8 sm:w-10 px-0.5 sm:px-1 py-0.5 rounded bg-slate-950/85 border border-slate-600 text-center font-mono text-[10.5px] sm:text-[11px] font-bold text-white tabular-nums focus:outline-none focus:border-sky-400"
+      className="w-8 sm:w-10 px-0.5 sm:px-1 py-0.5 rounded bg-[#0b1410] border border-zinc-950 shadow-[inset_0_1px_3px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.08)] text-center font-lcd text-[10.5px] sm:text-[11px] font-bold text-[#7dff9b] tabular-nums focus:outline-none focus:border-emerald-400/75"
     />
   );
 };
@@ -176,8 +178,7 @@ export const ScheduleOverviewTab: React.FC<ScheduleOverviewTabProps> = ({
       const nightHw = sched.offPeakHeadway ?? route.nightHeadway ?? 30;
 
       return (
-        <td className={`px-1 sm:px-2 py-1.5 align-top border-l border-slate-700/70 ${bgClass}`}>
-          {/* Line 1: Headway */}
+        <td className={`px-1 sm:px-2 py-1.5 align-top border-l border-zinc-950/90 ${bgClass}`}>
           <div className="flex items-center justify-center sm:justify-start gap-1 text-[10px] sm:text-[11px] font-semibold text-slate-100">
             <span className="text-slate-300">N:</span>
             <HeadwayInput
@@ -192,7 +193,6 @@ export const ScheduleOverviewTab: React.FC<ScheduleOverviewTabProps> = ({
             <span className="hidden sm:inline text-[10px] text-slate-400">m</span>
           </div>
 
-          {/* Line 2: Runs on toggle */}
           <div className="mt-1 flex items-center justify-center sm:justify-start text-[10px] sm:text-[11px] text-slate-200">
             <label className="inline-flex items-center gap-1 cursor-pointer">
               <span>Run</span>
@@ -205,19 +205,18 @@ export const ScheduleOverviewTab: React.FC<ScheduleOverviewTabProps> = ({
                     runsOffPeak: e.target.checked,
                   })
                 }
-                className="accent-indigo-400 w-3.5 h-3.5"
+                className="accent-sky-400 w-3.5 h-3.5"
               />
             </label>
           </div>
 
-          {/* Line 3: Overnight Start / End Window */}
-          <div className="mt-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-0.5 sm:gap-1 text-[9.5px] font-mono tabular-nums">
+          <div className="mt-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-0.5 sm:gap-1 text-[9.5px] font-lcd tabular-nums">
             <select
               value={startH}
               onChange={(e) =>
                 handlePatchDayBlock(route, dayType, { nightStartHour: Number(e.target.value) })
               }
-              className="w-full sm:w-auto bg-slate-950/90 border border-slate-600 rounded px-0.5 py-0.5 text-[9.5px] text-indigo-200"
+              className="w-full sm:w-auto bg-[#0b1410] border border-zinc-950 rounded px-0.5 py-0.5 text-[9.5px] text-[#7dff9b]"
               aria-label={`${dayType} overnight start`}
             >
               {HOUR_OPTIONS.map((h) => (
@@ -232,7 +231,7 @@ export const ScheduleOverviewTab: React.FC<ScheduleOverviewTabProps> = ({
               onChange={(e) =>
                 handlePatchDayBlock(route, dayType, { nightEndHour: Number(e.target.value) })
               }
-              className="w-full sm:w-auto bg-slate-950/90 border border-slate-600 rounded px-0.5 py-0.5 text-[9.5px] text-indigo-200"
+              className="w-full sm:w-auto bg-[#0b1410] border border-zinc-950 rounded px-0.5 py-0.5 text-[9.5px] text-[#7dff9b]"
               aria-label={`${dayType} overnight end`}
             >
               {HOUR_OPTIONS.map((h) => (
@@ -247,9 +246,8 @@ export const ScheduleOverviewTab: React.FC<ScheduleOverviewTabProps> = ({
     }
 
     return (
-      <td className={`px-1 sm:px-2 py-1.5 align-top border-l border-slate-700/70 ${bgClass}`}>
-        {/* Line 1: Peak & Off-Peak headways */}
-        <div className="flex flex-col sm:flex-row sm:flex-wrap items-center sm:items-center gap-1 sm:gap-x-2 text-[10px] sm:text-[11px] font-semibold text-slate-100">
+      <td className={`px-1 sm:px-2 py-1.5 align-top border-l border-zinc-950/90 ${bgClass}`}>
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-center gap-1 sm:gap-x-2 text-[10px] sm:text-[11px] font-semibold text-slate-100">
           <label className="inline-flex items-center gap-1">
             <span className="text-slate-300 w-3 sm:w-auto">P:</span>
             <HeadwayInput
@@ -272,7 +270,6 @@ export const ScheduleOverviewTab: React.FC<ScheduleOverviewTabProps> = ({
           </label>
         </div>
 
-        {/* Line 2: Runs on P [x] O [x] */}
         <div className="mt-1.5 flex items-center justify-center sm:justify-start gap-2 sm:gap-3 text-[10px] sm:text-[11px] font-semibold text-slate-200">
           <label className="inline-flex items-center gap-0.5 sm:gap-1 cursor-pointer">
             <span>P</span>
@@ -301,59 +298,57 @@ export const ScheduleOverviewTab: React.FC<ScheduleOverviewTabProps> = ({
 
   return (
     <div className="space-y-2.5">
-      {/* Top Mode Switcher Tabs */}
+      {/* Top Mode Switcher Switch Bay */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="grid grid-cols-4 sm:flex sm:items-center gap-1 bg-slate-950/80 p-1 rounded-xl border border-slate-800 w-full sm:w-auto">
+        <div className="grid grid-cols-4 sm:flex sm:items-center gap-1.5 bg-[#0d1218] p-1 rounded-xl border border-zinc-950 shadow-[inset_0_2px_5px_rgba(0,0,0,0.75)] w-full sm:w-auto">
           {MODE_TABS.map((m) => {
             const count = gameState.routes.filter(
               (r) => isInfraOperational(r) && r.mode === m.id
             ).length;
             const active = selectedMode === m.id;
             return (
-              <button
+              <HardSwitchKey
                 key={m.id}
-                type="button"
+                compact
+                tone="frost"
+                active={active}
                 onClick={() => setSelectedMode(m.id)}
-                className={`min-h-[30px] px-1.5 sm:px-3 rounded-lg text-[10.5px] sm:text-xs font-bold transition truncate ${
-                  active
-                    ? 'bg-sky-600 text-white shadow-sm'
-                    : 'text-slate-300 hover:bg-slate-800'
-                }`}
+                className="min-h-[32px] !px-1.5 sm:!px-2.5 text-[10.5px] sm:text-xs truncate"
               >
                 {m.label} ({count})
-              </button>
+              </HardSwitchKey>
             );
           })}
         </div>
 
-        <div className="text-[10.5px] sm:text-[11px] text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-0.5">
-          <span>
-            Peak:{' '}
-            <strong className="font-mono text-sky-300">
-              {amPeakLabel} &amp; {pmPeakLabel}
-            </strong>
-          </span>
-          <span className="text-slate-500">P = Peak · O = Off-Peak · min</span>
+        <div className="text-[10.5px] sm:text-[11px] text-slate-300 flex flex-wrap items-center gap-2">
+          <LcdWell className="px-2 py-0.5 text-[10.5px] font-bold">
+            PEAK {amPeakLabel} &amp; {pmPeakLabel}
+          </LcdWell>
+          <span className="text-slate-400">P = Peak · O = Off-Peak · min</span>
         </div>
       </div>
 
-      {/* Single-Screen Color-Coded Master Schedule Table (No Horizontal Scroll) */}
-      <div className="rounded-xl border border-slate-700 overflow-hidden bg-slate-950/75">
+      {/* Single-Screen Color-Coded Master Schedule Matrix */}
+      <div className="rounded-xl border border-zinc-950 overflow-hidden bg-[#12171e] shadow-[inset_0_2px_6px_rgba(0,0,0,0.65),0_4px_12px_rgba(0,0,0,0.45)]">
         <table className="w-full table-fixed border-collapse text-left">
           <thead>
-            <tr className="border-b-2 border-slate-500 text-[10.5px] sm:text-xs font-extrabold uppercase tracking-wider">
-              <th className="px-1.5 sm:px-3 py-2 text-slate-300 bg-slate-900/90 w-[26%]">
+            <tr
+              className="border-b-2 border-zinc-950 text-[10.5px] sm:text-xs font-extrabold uppercase tracking-wider"
+              style={{ backgroundImage: GUNMETAL_PLATE_BG }}
+            >
+              <th className="px-1.5 sm:px-3 py-2 text-slate-200 w-[26%]">
                 Route
               </th>
-              <th className="px-1 sm:px-2 py-2 text-amber-200 bg-amber-500/20 border-l border-slate-700/70 text-center sm:text-left">
+              <th className="px-1 sm:px-2 py-2 text-amber-300 bg-amber-950/35 border-l border-zinc-950/90 text-center sm:text-left">
                 <span className="sm:hidden">Sun</span>
                 <span className="hidden sm:inline">Sunday</span>
               </th>
-              <th className="px-1 sm:px-2 py-2 text-slate-100 bg-slate-900/75 border-l border-slate-700/70 text-center sm:text-left">
+              <th className="px-1 sm:px-2 py-2 text-slate-100 bg-black/20 border-l border-zinc-950/90 text-center sm:text-left">
                 <span className="sm:hidden">Wkdy</span>
                 <span className="hidden sm:inline">Weekdays</span>
               </th>
-              <th className="px-1 sm:px-2 py-2 text-emerald-200 bg-emerald-500/20 border-l border-slate-700/70 text-center sm:text-left">
+              <th className="px-1 sm:px-2 py-2 text-emerald-300 bg-emerald-950/35 border-l border-zinc-950/90 text-center sm:text-left">
                 <span className="sm:hidden">Sat</span>
                 <span className="hidden sm:inline">Saturday</span>
               </th>
@@ -371,11 +366,11 @@ export const ScheduleOverviewTab: React.FC<ScheduleOverviewTabProps> = ({
               modeRoutes.map((route) => {
                 const isNight = route.serviceType === 'Night';
                 return (
-                  <tr key={route.id} className="border-b-2 border-slate-500/85 last:border-b-0">
-                    <td className="px-1.5 sm:px-3 py-1.5 align-top bg-slate-900/55">
+                  <tr key={route.id} className="border-b border-zinc-950/90 last:border-b-0">
+                    <td className="px-1.5 sm:px-3 py-1.5 align-top bg-[#1a2029]">
                       <div className="flex items-center gap-1 min-w-0">
                         <span
-                          className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full shrink-0"
+                          className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full shrink-0 border border-black/40"
                           style={{ backgroundColor: route.color }}
                         />
                         <span className="text-[11px] sm:text-xs font-extrabold text-white shrink-0">
@@ -390,14 +385,14 @@ export const ScheduleOverviewTab: React.FC<ScheduleOverviewTabProps> = ({
                         Runs on:
                       </div>
                       {isNight && (
-                        <div className="mt-1 text-[9.5px] font-semibold text-indigo-300 leading-tight">
+                        <div className="mt-1 text-[9.5px] font-semibold text-sky-300 leading-tight">
                           Window:
                         </div>
                       )}
                     </td>
-                    {renderDayCell(route, 'sunday', 'bg-amber-400/12')}
-                    {renderDayCell(route, 'weekday', 'bg-slate-900/35')}
-                    {renderDayCell(route, 'saturday', 'bg-emerald-500/12')}
+                    {renderDayCell(route, 'sunday', 'bg-amber-950/15')}
+                    {renderDayCell(route, 'weekday', 'bg-[#141a22]')}
+                    {renderDayCell(route, 'saturday', 'bg-emerald-950/15')}
                   </tr>
                 );
               })

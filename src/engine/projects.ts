@@ -15,6 +15,13 @@ export { isInfraOperational };
 
 export const BUILD_TIME_HOURS_TESTING = 1.0;
 
+export function isSandboxInstantBuild(gameState: GameState): boolean {
+  return (
+    gameState.gameMode === 'sandbox' &&
+    (gameState.settings?.sandboxInstantBuild ?? true)
+  );
+}
+
 export interface InfraConstructionLike {
   isBlueprint?: boolean;
   constructionState?: ProjectConstructionState;
@@ -363,6 +370,22 @@ export function transitionProjectToActiveConstruction(
 
   const summary = computeProjectStats(gameState, projectId);
   proj.estimatedCost = summary.totalCost;
+
+  if (isSandboxInstantBuild(gameState)) {
+    proj.phases.forEach((ph, idx) => {
+      ph.totalHours = 0;
+      ph.remainingHours = 0;
+      ph.status = 'complete';
+      commitPhaseCompletion(gameState, projectId, idx);
+    });
+    proj.status = 'complete';
+    archiveMajorCapitalProject(gameState, proj);
+    if (gameState.activeDraftProjectId === projectId) {
+      gameState.activeDraftProjectId = null;
+    }
+    return;
+  }
+
   proj.status = 'active';
 
   // Ensure phases with items start building; Phase 1 starts building immediately
@@ -648,6 +671,32 @@ export interface ProjectTickResult {
   messages: string[];
 }
 
+export function completeActiveProjectsNow(gameState: GameState): string[] {
+  const messages: string[] = [];
+  if (!gameState.projects || gameState.projects.length === 0) return messages;
+  for (const proj of gameState.projects) {
+    if (proj.status !== 'active') continue;
+    let hadBusTerminal = false;
+    proj.phases.forEach((ph, i) => {
+      if (ph.status !== 'complete') {
+        ph.status = 'complete';
+        ph.remainingHours = 0;
+        if (commitPhaseCompletion(gameState, proj.id, i)) {
+          hadBusTerminal = true;
+        }
+      }
+    });
+    proj.status = 'complete';
+    archiveMajorCapitalProject(gameState, proj);
+    messages.push(
+      hadBusTerminal
+        ? `${proj.name} complete — Bus Terminal is now open for service.`
+        : `${proj.name} construction complete and open for service!`
+    );
+  }
+  return messages;
+}
+
 export function tickActiveProjects(
   gameState: GameState,
   dtHours: number
@@ -656,6 +705,13 @@ export function tickActiveProjects(
   let anyCompleted = false;
   if (!gameState.projects || gameState.projects.length === 0) {
     return { anyCompleted: false, messages };
+  }
+
+  if (isSandboxInstantBuild(gameState)) {
+    const flushed = completeActiveProjectsNow(gameState);
+    if (flushed.length > 0) {
+      return { anyCompleted: true, messages: flushed };
+    }
   }
 
   for (const proj of gameState.projects) {

@@ -28,6 +28,7 @@ import {
   stepSimulationTick,
 } from './engine/simulation';
 import { clearRemainingMixedTracksDuringNotice } from './engine/redevelopment';
+import { completeActiveProjectsNow } from './engine/projects';
 import { ensureRouteSchedule } from './engine/schedule';
 import { renderMapCanvas } from './engine/renderer';
 import { TitleScreen } from './components/TitleScreen';
@@ -942,6 +943,14 @@ export default function App() {
               ...gameState.settings,
               ...patch,
             });
+            if (patch.sandboxInstantBuild && gameState.gameMode === 'sandbox') {
+              const completedMsgs = completeActiveProjectsNow(gameState);
+              if (completedMsgs.length > 0) {
+                recomputeAccessibilityAndDemand(gameState);
+                rebuildLiveVehicles(gameState);
+                showToast(completedMsgs[0]);
+              }
+            }
             syncHud();
           }}
           onUpdateDefaultRouteColor={(key: keyof DefaultRouteColors, newColor: string) => {

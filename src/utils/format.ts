@@ -98,6 +98,8 @@ export function mergeAgencySettings(raw?: Partial<AgencySettings>): AgencySettin
       raw?.showStreetLabels ?? DEFAULT_AGENCY_SETTINGS.showStreetLabels,
     enableRedevelopments:
       raw?.enableRedevelopments ?? DEFAULT_AGENCY_SETTINGS.enableRedevelopments,
+    sandboxInstantBuild:
+      raw?.sandboxInstantBuild ?? DEFAULT_AGENCY_SETTINGS.sandboxInstantBuild,
   };
 }
 

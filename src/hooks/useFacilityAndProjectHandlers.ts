@@ -53,6 +53,7 @@ import {
   computeProjectStats,
   createOrResumeDraftProject,
   discardDraftProject,
+  isSandboxInstantBuild,
   splitProjectIntoTwoPhases,
   transitionProjectToActiveConstruction,
 } from '../engine/projects';
@@ -764,6 +765,7 @@ export function useFacilityAndProjectHandlers({
       ) {
         return;
       }
+      const instant = isSandboxInstantBuild(st);
       transitionProjectToActiveConstruction(st, projectId);
       setActiveDraftPhaseIdx(0);
       setActiveTool(null);
@@ -772,7 +774,11 @@ export function useFacilityAndProjectHandlers({
       rebuildLiveVehicles(st);
       syncHud();
       showToast(
-        `${proj.name} entered Active Construction ($${stats.totalCost.toFixed(2)}M · 1h/phase).`
+        instant
+          ? `${proj.name} built instantaneously and opened for service!`
+          : st.gameMode === 'sandbox'
+          ? `${proj.name} entered Active Construction (1h/phase · Realistic Timelines).`
+          : `${proj.name} entered Active Construction ($${stats.totalCost.toFixed(2)}M · 1h/phase).`
       );
     },
     [chargeCapital, gameStateRef, setActiveDraftPhaseIdx, setActiveTool, setDragBuildEnabled, showToast, syncHud]
