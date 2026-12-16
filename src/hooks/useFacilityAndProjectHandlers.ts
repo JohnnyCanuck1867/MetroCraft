@@ -19,6 +19,7 @@ import {
   VEHICLE_SPECS,
 } from '../types/game';
 import { inBounds } from '../engine/cityGenerator';
+import { checkAirportClearway } from '../engine/city/airportGen';
 import {
   computeRecommendedRowStops,
   getStreetIntersectionName,
@@ -199,6 +200,20 @@ export function useFacilityAndProjectHandlers({
     if (!inBounds(tx, ty) || !inBounds(x2, y2)) {
       showToast('Portal/Ramp extends outside map bounds.');
       return;
+    }
+    const maxStructureTier = Math.max(spec.fromTier, spec.toTier);
+    for (const pt of [
+      { x: tx, y: ty },
+      { x: x2, y: y2 },
+    ]) {
+      const cw = checkAirportClearway(st, pt.x, pt.y, {
+        tier: maxStructureTier,
+        kind: 'portal',
+      });
+      if (cw.blocked) {
+        showToast(cw.reason || 'Portal/Ramp blocked by Airport Runway Clearway.');
+        return;
+      }
     }
     const dup = st.portals.some(
       (p) =>
@@ -559,7 +574,11 @@ export function useFacilityAndProjectHandlers({
       };
     });
 
+    const trimmedName = tool.stationName?.trim();
     if (existing) {
+      if (trimmedName) {
+        existing.name = trimmedName;
+      }
       existing.tiers = nextTiers;
       existing.platforms = stampedPlatforms;
       existing.shaftTiers = [...tool.draftShafts];
@@ -571,7 +590,7 @@ export function useFacilityAndProjectHandlers({
         }).`
       );
     } else {
-      const name = `${getStreetIntersectionName(st, tool.sx, tool.sy)} Station`;
+      const name = trimmedName || `${getStreetIntersectionName(st, tool.sx, tool.sy)} Station`;
       const newStn = {
         id: `stn_ug_${Date.now()}_${tool.sx}_${tool.sy}`,
         x: tool.sx,
@@ -1206,6 +1225,7 @@ export function useFacilityAndProjectHandlers({
       setActiveTool({
         kind: 'edit_station_box',
         stationId: stn.id,
+        stationName: stn.name,
         railSystem: stn.tiers.some((t) => t <= -2) ? 'subway' : 'lrt_sc',
         selectedPlatId: null,
         sx: stn.x,

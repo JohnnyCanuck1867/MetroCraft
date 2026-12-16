@@ -191,7 +191,7 @@ export function buildInitialRoadsParksAndHighways(buf: CityGridBuffers): RoadHig
       if (roadTierArr[i] === 0) {
         roadTierArr[i] = isCollector ? 2 : 1;
         markAxis(roadAxisArr, i, 'H');
-      } else {
+      } else if (roadTierArr[i] < 5) {
         markAxis(roadAxisArr, i, 'H');
       }
     }
@@ -219,7 +219,7 @@ export function buildInitialRoadsParksAndHighways(buf: CityGridBuffers): RoadHig
       if (roadTierArr[i] === 0) {
         roadTierArr[i] = isCollector ? 2 : 1;
         markAxis(roadAxisArr, i, 'V');
-      } else {
+      } else if (roadTierArr[i] < 5) {
         markAxis(roadAxisArr, i, 'V');
       }
     }
@@ -484,6 +484,7 @@ export function finalizeSurfaceRoadConnectivity(
     roadAxisArr,
     regionalRowArr,
     airportTileSet,
+    airportClearwaySet,
     universityTileSet,
     portTileSet,
     airportFrontageSet,
@@ -716,86 +717,124 @@ export function finalizeSurfaceRoadConnectivity(
 
   let distToRoad = computeDistToSurfaceRoad();
 
+  const isDistRuleExemptTile = (ti: number): boolean =>
+    zoneArr[ti] === 0 ||
+    zoneArr[ti] === 5 ||
+    regionalRowArr[ti] > 0 ||
+    airportTileSet.has(ti) ||
+    universityTileSet.has(ti) ||
+    portTileSet.has(ti);
+
   const canPlaceLocalTile = (tx: number, ty: number) => {
     if (!inBounds(tx, ty)) return false;
     const ti = idxOf(tx, ty);
-    if (
-      zoneArr[ti] === 0 ||
-      zoneArr[ti] === 5 ||
-      regionalRowArr[ti] > 0 ||
-      airportTileSet.has(ti) ||
-      universityTileSet.has(ti) ||
-      portTileSet.has(ti)
-    ) {
-      return false;
-    }
+    if (isDistRuleExemptTile(ti)) return false;
+    if (airportClearwaySet?.has(ti)) return false;
     const rt = roadTierArr[ti];
     if (rt === 5 || rt === 6) return false;
     return true;
   };
 
-  // Enforce max 4-tile distance to a surface road for all non-exempt developed parcels
-  for (let y = 10; y < GRID_H - 4; y += 2) {
-    for (let x = 10; x < GRID_W - 10; x += 2) {
-      const i = idxOf(x, y);
-      const z = zoneArr[i];
-      if (
-        (z === 2 || z === 3 || z === 4 || z === 6) &&
-        regionalRowArr[i] === 0 &&
-        !airportTileSet.has(i) &&
-        !universityTileSet.has(i) &&
-        !portTileSet.has(i) &&
-        distToRoad[i] > 4
-      ) {
-        let bestChain: { x: number; y: number; axis: 'H' | 'V'; hitsConcession: boolean }[] | null = null;
-        for (const [dx, dy] of BFS_DIRS) {
-          const axis: 'H' | 'V' = dx !== 0 ? 'H' : 'V';
-          const chain: { x: number; y: number; axis: 'H' | 'V'; hitsConcession: boolean }[] = [];
-          let hitRoad = false;
-          let hitsConcession = false;
-          for (let step = 0; step <= 18; step++) {
-            const cx = x + dx * step;
-            const cy = y + dy * step;
-            if (!canPlaceLocalTile(cx, cy)) break;
-            const ci = idxOf(cx, cy);
-            if (isSurfaceRoadTier(roadTierArr[ci])) {
-              hitRoad = true;
-              hitsConcession = isConcessionRoadTier(roadTierArr[ci]);
-              break;
-            }
-            const perpHasSameAxis =
-              axis === 'H'
-                ? (inBounds(cx, cy - 1) && isSurfaceRoadTier(roadTierArr[idxOf(cx, cy - 1)]) && roadAxisArr[idxOf(cx, cy - 1)] === 'H') ||
-                  (inBounds(cx, cy + 1) && isSurfaceRoadTier(roadTierArr[idxOf(cx, cy + 1)]) && roadAxisArr[idxOf(cx, cy + 1)] === 'H')
-                : (inBounds(cx - 1, cy) && isSurfaceRoadTier(roadTierArr[idxOf(cx - 1, cy)]) && roadAxisArr[idxOf(cx - 1, cy)] === 'V') ||
-                  (inBounds(cx + 1, cy) && isSurfaceRoadTier(roadTierArr[idxOf(cx + 1, cy)]) && roadAxisArr[idxOf(cx + 1, cy)] === 'V');
-            if (perpHasSameAxis) break;
-            chain.push({ x: cx, y: cy, axis, hitsConcession: false });
-          }
-          if (hitRoad && chain.length > 0) {
-            for (const c of chain) c.hitsConcession = hitsConcession;
-            if (!bestChain) {
-              bestChain = chain;
-            } else {
-              const bestPenalty = bestChain.length + (bestChain[0].hitsConcession ? 6 : 0);
-              const candPenalty = chain.length + (hitsConcession ? 6 : 0);
-              if (candPenalty < bestPenalty) bestChain = chain;
-            }
-          }
-        }
-
-        if (bestChain) {
-          for (const seg of bestChain) {
-            const si = idxOf(seg.x, seg.y);
-            if (roadTierArr[si] === 0) {
-              roadTierArr[si] = 1;
-              markAxis(roadAxisArr, si, seg.axis);
-            }
-          }
-          distToRoad = computeDistToSurfaceRoad();
+  const isBuiltDistrictTile = (tx: number, ty: number): boolean => {
+    if (Math.hypot(tx - dtX, ty - dtY) < 44) return true;
+    const ti = idxOf(tx, ty);
+    if ((densityArr[ti] || 0) >= 2 || zoneArr[ti] === 3 || zoneArr[ti] === 6) return true;
+    let devCount = 0;
+    for (let dy = -3; dy <= 3; dy++) {
+      for (let dx = -3; dx <= 3; dx++) {
+        const nx = tx + dx;
+        const ny = ty + dy;
+        if (!inBounds(nx, ny)) continue;
+        const ni = idxOf(nx, ny);
+        const nz = zoneArr[ni];
+        if ((nz === 2 || nz === 3 || nz === 4 || nz === 6) && roadTierArr[ni] === 0) {
+          devCount++;
+          if (devCount >= 14) return true;
         }
       }
     }
+    return false;
+  };
+
+  const tryStampThroughStreet = (sx: number, sy: number): boolean => {
+    let bestChain: { tiles: { x: number; y: number }[]; axis: 'H' | 'V'; score: number } | null = null;
+
+    for (const axis of ['H', 'V'] as const) {
+      const dx = axis === 'H' ? 1 : 0;
+      const dy = axis === 'V' ? 1 : 0;
+
+      const traceDir = (dir: 1 | -1) => {
+        const seg: { x: number; y: number }[] = [];
+        let endTier = 0;
+        for (let step = dir === 1 ? 1 : 0; step <= 20; step++) {
+          const cx = sx + dx * dir * step;
+          const cy = sy + dy * dir * step;
+          if (!canPlaceLocalTile(cx, cy)) break;
+          const ci = idxOf(cx, cy);
+          const rt = roadTierArr[ci];
+          if (isSurfaceRoadTier(rt)) {
+            if (isConcessionRoadTier(rt)) break;
+            endTier = rt;
+            break;
+          }
+          const perpSame =
+            axis === 'H'
+              ? (inBounds(cx, cy - 1) && isSurfaceRoadTier(roadTierArr[idxOf(cx, cy - 1)]) && roadAxisArr[idxOf(cx, cy - 1)] === 'H') ||
+                (inBounds(cx, cy + 1) && isSurfaceRoadTier(roadTierArr[idxOf(cx, cy + 1)]) && roadAxisArr[idxOf(cx, cy + 1)] === 'H')
+              : (inBounds(cx - 1, cy) && isSurfaceRoadTier(roadTierArr[idxOf(cx - 1, cy)]) && roadAxisArr[idxOf(cx - 1, cy)] === 'V') ||
+                (inBounds(cx + 1, cy) && isSurfaceRoadTier(roadTierArr[idxOf(cx + 1, cy)]) && roadAxisArr[idxOf(cx + 1, cy)] === 'V');
+          if (perpSame) break;
+          seg.push({ x: cx, y: cy });
+        }
+        return { seg, endTier };
+      };
+
+      const neg = traceDir(-1);
+      const pos = traceDir(1);
+      if (neg.endTier === 0 || pos.endTier === 0) continue;
+      const combined = [...neg.seg.reverse(), ...pos.seg];
+      if (combined.length === 0 || combined.length > 24) continue;
+
+      const collectorBonus = (neg.endTier >= 2 ? 3 : 0) + (pos.endTier >= 2 ? 3 : 0);
+      const score = combined.length - collectorBonus;
+      if (!bestChain || score < bestChain.score) {
+        bestChain = { tiles: combined, axis, score };
+      }
+    }
+
+    if (!bestChain) return false;
+    for (const seg of bestChain.tiles) {
+      const si = idxOf(seg.x, seg.y);
+      if (roadTierArr[si] === 0) {
+        roadTierArr[si] = 1;
+        markAxis(roadAxisArr, si, bestChain.axis);
+      }
+    }
+    return true;
+  };
+
+  // District-driven continuous through-street passes to keep built-up urban/suburban blocks <= 4 tiles from surface roads
+  for (let pass = 0; pass < 3; pass++) {
+    let stampedInPass = false;
+    for (let y = 8; y < GRID_H - 4; y += 2) {
+      for (let x = 8; x < GRID_W - 8; x += 2) {
+        const i = idxOf(x, y);
+        const z = zoneArr[i];
+        if (
+          (z === 2 || z === 3 || z === 4 || z === 6) &&
+          roadTierArr[i] === 0 &&
+          !isDistRuleExemptTile(i) &&
+          distToRoad[i] > 4 &&
+          isBuiltDistrictTile(x, y)
+        ) {
+          if (tryStampThroughStreet(x, y)) {
+            distToRoad = computeDistToSurfaceRoad();
+            stampedInPass = true;
+          }
+        }
+      }
+    }
+    if (!stampedInPass) break;
   }
 
   const visitedRoad = new Uint8Array(TOTAL_TILES);
@@ -885,7 +924,13 @@ export function finalizeSurfaceRoadConnectivity(
                 if (!((g === 1 && dy === 0) || (g === 2 && dx === 0))) continue;
               }
               if (zoneArr[ni] === 0 && !mainSurfaceSet.has(ni)) continue;
-              if ((zoneArr[ni] === 5 || airportTileSet.has(ni) || universityTileSet.has(ni)) && roadTierArr[ni] === 0) {
+              if (
+                (zoneArr[ni] === 5 ||
+                  airportTileSet.has(ni) ||
+                  airportClearwaySet?.has(ni) ||
+                  universityTileSet.has(ni)) &&
+                roadTierArr[ni] === 0
+              ) {
                 continue;
               }
               parent.set(ni, ci);
@@ -927,10 +972,19 @@ export function finalizeSurfaceRoadConnectivity(
   }
 
   if (airportComplex) {
-    const tr = airportComplex.terminalRect;
-    const fy = tr.y - 1;
-    for (let fx = tr.x; fx < tr.x + tr.w; fx++) {
-      if (inBounds(fx, fy)) airportFrontageSet.add(idxOf(fx, fy));
+    const terms =
+      airportComplex.terminalRects && airportComplex.terminalRects.length > 0
+        ? airportComplex.terminalRects
+        : [airportComplex.terminalRect];
+    for (const tr of terms) {
+      for (let fx = tr.x; fx < tr.x + tr.w; fx++) {
+        if (inBounds(fx, tr.y - 1)) airportFrontageSet.add(idxOf(fx, tr.y - 1));
+        if (inBounds(fx, tr.y + tr.h)) airportFrontageSet.add(idxOf(fx, tr.y + tr.h));
+      }
+      for (let fy = tr.y; fy < tr.y + tr.h; fy++) {
+        if (inBounds(tr.x - 1, fy)) airportFrontageSet.add(idxOf(tr.x - 1, fy));
+        if (inBounds(tr.x + tr.w, fy)) airportFrontageSet.add(idxOf(tr.x + tr.w, fy));
+      }
     }
   }
 
@@ -981,4 +1035,19 @@ export function finalizeSurfaceRoadConnectivity(
   pruneDeadEndStreets(buf);
   revalidateHighwayOverpasses();
   recomputeSurfaceRoadAxes(buf);
+  for (let bi = bridges.length - 1; bi >= 0; bi--) {
+    if (!isSurfaceRoadTier(roadTierArr[idxOf(bridges[bi].x, bridges[bi].y)])) {
+      bridges.splice(bi, 1);
+    }
+  }
+
+  // Unified <= 4-tile surface road rule: revert any remaining > 4-tile rural/pinched R/C/I pockets cleanly back to Undeveloped
+  distToRoad = computeDistToSurfaceRoad();
+  for (let i = 0; i < TOTAL_TILES; i++) {
+    const z = zoneArr[i];
+    if ((z === 2 || z === 3 || z === 4) && roadTierArr[i] === 0 && !isDistRuleExemptTile(i) && distToRoad[i] > 4) {
+      zoneArr[i] = 1;
+      densityArr[i] = 0;
+    }
+  }
 }

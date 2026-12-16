@@ -10,6 +10,7 @@ import {
   isSurfaceRoadTier,
 } from '../types/game';
 import { idxOf, inBounds } from './cityGenerator';
+import { checkAirportClearway } from './city/airportGen';
 import { getEffectiveRouteFleetProfile } from './fleetMix';
 
 export const BUS_SLOTS_PER_BAY_TILE = 4;
@@ -196,8 +197,12 @@ export function isValidBusTerminalTile(
   if (gameState.regionalRowArr && gameState.regionalRowArr[ti] > 0) {
     return { valid: false, reason: 'Cannot pave over Regional Rail right-of-way (link its station tile instead).' };
   }
-  if (gameState.airportComplex?.tiles.some((t) => t.x === x && t.y === y)) {
-    return { valid: false, reason: 'Cannot build inside airport runway/apron zone.' };
+  const cwCheck = checkAirportClearway(gameState, x, y, { tier: 0, kind: 'terminal' });
+  if (cwCheck.blocked) {
+    return {
+      valid: false,
+      reason: cwCheck.reason || 'Cannot build inside airport runway/clearway zone.',
+    };
   }
   if (gameState.universityComplex?.tiles.some((t) => t.x === x && t.y === y)) {
     return { valid: false, reason: 'Cannot build inside university campus grounds.' };

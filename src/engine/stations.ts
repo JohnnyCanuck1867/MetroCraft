@@ -13,6 +13,7 @@ import {
   isInfraOperational,
 } from '../types/game';
 import { idxOf, inBounds } from './cityGenerator';
+import { checkAirportClearway } from './city/airportGen';
 
 /**
  * Build the exact 3x1 tile coordinates for a platform anchored at (ax, ay)
@@ -129,6 +130,10 @@ function validateAboveGroundTiles(
   for (const t of tiles) {
     const ti = idxOf(t.x, t.y);
     const rt = gameState.roadTierArr[ti];
+    const cwCheck = checkAirportClearway(gameState, t.x, t.y, { tier, kind: 'station' });
+    if (cwCheck.blocked) {
+      return cwCheck.reason || 'Blocked by Airport Runway Clearway';
+    }
     if (tier === 0) {
       if (gameState.zoneArr[ti] === 0) {
         return 'Surface (0) platform cannot be placed on water';

@@ -82,7 +82,9 @@ export const RedevelopmentModal: React.FC<RedevelopmentModalProps> = ({
                   className="text-sm font-black truncate"
                   style={ENGRAVED_ON_GUNMETAL_STYLE}
                 >
-                  {z.neighborhoodName} Redevelopment
+                  {z.kind === 'airport_expansion'
+                    ? z.neighborhoodName
+                    : `${z.neighborhoodName} Redevelopment`}
                 </h3>
               </div>
             </div>

@@ -393,6 +393,7 @@ export function generateNewCity(
     todArr,
     islandTileSet,
     airportTileSet: new Set<number>(),
+    airportClearwaySet: new Set<number>(),
     universityTileSet: new Set<number>(),
     portTileSet: new Set<number>(),
     airportFrontageSet: new Set<number>(),

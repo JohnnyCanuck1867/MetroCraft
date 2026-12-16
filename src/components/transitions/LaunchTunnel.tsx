@@ -1,5 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { computeTunnelResolution, renderTunnelFrame } from './tunnelRenderer';
+import {
+  startLaunchTunnelFeedback,
+  stopLaunchTunnelFeedback,
+} from './launchTunnelFeedback';
 
 export type LaunchTunnelPhase = 'pan_up' | 'rush' | 'white_out' | 'holding' | 'reveal' | 'done';
 
@@ -141,12 +145,14 @@ export const LaunchTunnel: React.FC<LaunchTunnelProps> = ({
     if (!isReduced) {
       syncCanvasSize();
       window.addEventListener('resize', syncCanvasSize);
+      startLaunchTunnelFeedback({ reducedMotion: false });
     }
 
     requestSkipRef.current = () => {
       if (isReduced || skipped || coveredFiredRef.current || doneFiredRef.current) return;
       if (performance.now() - startWallMs < SKIP_GRACE_MS) return;
       skipped = true;
+      stopLaunchTunnelFeedback(180);
       // Jump smoothly straight into the radial white-out ramp (never a sudden flash)
       if (simElapsedMs < PAN_UP_MS + RUSH_MS) {
         simElapsedMs = PAN_UP_MS + RUSH_MS;
@@ -164,6 +170,7 @@ export const LaunchTunnel: React.FC<LaunchTunnelProps> = ({
     // Hard safety timeout guarantees the overlay never traps input even if tab stalls or callback throws
     const safetyTimer = window.setTimeout(() => {
       if (cancelled) return;
+      stopLaunchTunnelFeedback(80);
       fireCoveredOnce();
       fireDoneOnce();
     }, SAFETY_TIMEOUT_MS);
@@ -289,6 +296,7 @@ export const LaunchTunnel: React.FC<LaunchTunnelProps> = ({
       if (!isReduced) {
         window.removeEventListener('resize', syncCanvasSize);
       }
+      stopLaunchTunnelFeedback(90);
     };
   }, [active]);
 

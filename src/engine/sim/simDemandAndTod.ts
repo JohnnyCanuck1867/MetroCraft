@@ -332,28 +332,6 @@ export function processDailyTODGrowth(gameState: GameState): void {
   for (const t of gameState.portComplex?.tiles || []) {
     if (inBounds(t.x, t.y)) exemptTiles[idxOf(t.x, t.y)] = 1;
   }
-  for (const sch of gameState.schools || []) {
-    for (let dy = 0; dy < sch.rect.h; dy++) {
-      for (let dx = 0; dx < sch.rect.w; dx++) {
-        if (inBounds(sch.rect.x + dx, sch.rect.y + dy)) {
-          exemptTiles[idxOf(sch.rect.x + dx, sch.rect.y + dy)] = 1;
-        }
-      }
-    }
-  }
-  for (const poi of gameState.pois || []) {
-    if (poi.rect) {
-      for (let dy = 0; dy < poi.rect.h; dy++) {
-        for (let dx = 0; dx < poi.rect.w; dx++) {
-          if (inBounds(poi.rect.x + dx, poi.rect.y + dy)) {
-            exemptTiles[idxOf(poi.rect.x + dx, poi.rect.y + dy)] = 1;
-          }
-        }
-      }
-    } else if (inBounds(poi.x, poi.y)) {
-      exemptTiles[idxOf(poi.x, poi.y)] = 1;
-    }
-  }
 
   for (let i = 0; i < TOTAL_TILES; i++) {
     const z = gameState.zoneArr[i];

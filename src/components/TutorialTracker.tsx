@@ -18,6 +18,8 @@ import {
   SkipForward,
   X,
 } from 'lucide-react';
+import { ConsolePlate, HardSwitchKey, RubberKey } from './console/ConsolePrimitives';
+import { ENGRAVED_ON_GUNMETAL_STYLE } from './console/consoleTokens';
 
 interface TutorialTrackerProps {
   gameState: GameState;
@@ -68,60 +70,58 @@ export const TutorialTracker: React.FC<TutorialTrackerProps> = ({
       : null;
 
   return (
-    <div className="fixed left-2.5 sm:left-4 top-[116px] sm:top-[110px] z-20 pointer-events-auto w-[calc(100vw-1.25rem)] max-w-[300px]">
-      <div className="bg-slate-900/95 backdrop-blur-md border border-sky-500/45 rounded-xl shadow-2xl overflow-hidden">
+    <div className="fixed left-2.5 sm:left-4 top-[116px] sm:top-[110px] z-20 pointer-events-auto w-[calc(100vw-1.25rem)] max-w-[304px]">
+      <ConsolePlate surface="gunmetal" className="overflow-hidden border-sky-400/55">
         {/* Header Bar */}
-        <div className="px-3 py-2 bg-slate-950/80 border-b border-slate-800 flex items-center justify-between gap-2">
+        <div className="px-3 py-2 bg-[#12171e] border-b border-zinc-950/90 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => setCollapsed((c) => !c)}
-            className="flex items-center gap-2 min-w-0 flex-1 text-left"
+            className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
           >
-            <GraduationCap className="w-4 h-4 text-sky-400 shrink-0" />
+            <GraduationCap className="w-4 h-4 text-sky-300 shrink-0" />
             <div className="min-w-0">
               <div className="text-[11px] font-extrabold text-white truncate">
                 Tutorial · {meta.title}
               </div>
-              <div className="text-[10px] text-slate-400 tabular-nums">
+              <div className="text-[10px] font-lcd" style={ENGRAVED_ON_GUNMETAL_STYLE}>
                 Step {Math.min(effectiveCompletedCount + (allDone ? 0 : 1), steps.length)} of {steps.length}
-                {session.mode === 'all' ? ` · Module ${modIdx + 1}/4` : ''}
+                {session.mode === 'all' ? ` · Mod ${modIdx + 1}/4` : ''}
               </div>
             </div>
             {collapsed ? (
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0 ml-auto" />
+              <ChevronDown className="w-3.5 h-3.5 text-slate-300 shrink-0 ml-auto" />
             ) : (
-              <ChevronUp className="w-3.5 h-3.5 text-slate-400 shrink-0 ml-auto" />
+              <ChevronUp className="w-3.5 h-3.5 text-slate-300 shrink-0 ml-auto" />
             )}
           </button>
 
-          <button
-            type="button"
+          <HardSwitchKey
+            compact
+            tone="cherry"
             onClick={onExitTutorial}
-            className="w-6 h-6 rounded-md bg-slate-800 hover:bg-rose-900/70 text-slate-300 hover:text-rose-200 flex items-center justify-center shrink-0"
+            className="min-h-[28px] w-7 px-0 shrink-0"
             title="Exit Tutorial (keep playing sandbox)"
             aria-label="Exit Tutorial"
           >
             <X className="w-3.5 h-3.5" />
-          </button>
+          </HardSwitchKey>
         </div>
 
         {!collapsed && (
-          <div className="p-3 space-y-2.5 max-h-[54vh] overflow-y-auto">
-            {/* Sub-Module Switcher in Play All or direct jump */}
-            <div className="grid grid-cols-4 gap-1">
+          <div className="p-2.5 space-y-2.5 max-h-[54vh] overflow-y-auto">
+            {/* Sub-Module Switcher */}
+            <div className="p-1 rounded-xl bg-[#0e1319] border border-zinc-950/90 shadow-[inset_0_2px_4px_rgba(0,0,0,0.75)] grid grid-cols-4 gap-1">
               {TUTORIAL_MODULE_ORDER.map((m) => (
-                <button
+                <RubberKey
                   key={m}
-                  type="button"
+                  compact
+                  active={session.currentModule === m}
                   onClick={() => onSwitchModule(m)}
-                  className={`min-h-[26px] px-1.5 rounded text-[10px] font-bold transition whitespace-nowrap ${
-                    session.currentModule === m
-                      ? 'bg-sky-600 text-white'
-                      : 'bg-slate-950 border border-slate-800 text-slate-400 hover:text-slate-200'
-                  }`}
+                  className="min-h-[30px] px-1 text-[10px]"
                 >
                   {m === 'lrt' ? 'LRT' : m === 'bus' ? 'Bus' : m === 'streetcar' ? 'Tram' : 'Metro'}
-                </button>
+                </RubberKey>
               ))}
             </div>
 
@@ -135,10 +135,10 @@ export const TutorialTracker: React.FC<TutorialTrackerProps> = ({
                     key={step.id}
                     className={`p-2 rounded-lg border transition ${
                       isDone
-                        ? 'bg-emerald-950/35 border-emerald-500/35 text-emerald-200'
+                        ? 'bg-[#0b1912] border-emerald-500/40 text-emerald-200'
                         : isCurrent
-                        ? 'bg-sky-950/50 border-sky-400/60 text-white'
-                        : 'bg-slate-950/60 border-slate-800/80 text-slate-400'
+                        ? 'bg-[#12202d] border-sky-400/70 text-white shadow-[0_0_8px_rgba(56,189,248,0.16)]'
+                        : 'bg-[#12171e] border-zinc-950/90 text-slate-400'
                     }`}
                   >
                     <div className="flex items-start gap-2">
@@ -147,7 +147,7 @@ export const TutorialTracker: React.FC<TutorialTrackerProps> = ({
                       ) : (
                         <Circle
                           className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
-                            isCurrent ? 'text-sky-400' : 'text-slate-600'
+                            isCurrent ? 'text-sky-300' : 'text-slate-600'
                           }`}
                         />
                       )}
@@ -168,53 +168,65 @@ export const TutorialTracker: React.FC<TutorialTrackerProps> = ({
             </div>
 
             {/* Active Step Hint / Skip / Module Advance Actions */}
-            <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-zinc-950/90">
               {currentStep?.hintTile ? (
-                <button
-                  type="button"
-                  onClick={() => onLocateTile((currentStep.hintTile as TileCoord).x, (currentStep.hintTile as TileCoord).y)}
-                  className="min-h-[30px] px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10.5px] font-bold text-sky-300 flex items-center gap-1 whitespace-nowrap"
+                <HardSwitchKey
+                  compact
+                  tone="frost"
+                  active
+                  onClick={() =>
+                    onLocateTile(
+                      (currentStep.hintTile as TileCoord).x,
+                      (currentStep.hintTile as TileCoord).y
+                    )
+                  }
+                  className="text-[10.5px] whitespace-nowrap"
                 >
                   <Compass className="w-3 h-3" />
                   <span>{currentStep.hintActionLabel || 'Locate'}</span>
-                </button>
+                </HardSwitchKey>
               ) : (
-                <span className="text-[10px] text-slate-500">
+                <span className="text-[10px] font-lcd text-slate-400">
                   {allDone ? 'Module complete' : 'Auto-checks live'}
                 </span>
               )}
 
               {!allDone ? (
-                <button
-                  type="button"
+                <HardSwitchKey
+                  compact
+                  tone="dark"
                   onClick={onSkipStep}
-                  className="min-h-[30px] px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10.5px] font-bold text-slate-300 flex items-center gap-1 whitespace-nowrap"
+                  className="text-[10.5px] whitespace-nowrap"
                 >
                   <SkipForward className="w-3 h-3" />
                   <span>Skip Step</span>
-                </button>
+                </HardSwitchKey>
               ) : nextModule ? (
-                <button
-                  type="button"
+                <HardSwitchKey
+                  compact
+                  tone="emerald"
+                  active
                   onClick={() => onSwitchModule(nextModule)}
-                  className="min-h-[32px] px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[11px] font-extrabold text-white flex items-center gap-1 whitespace-nowrap"
+                  className="text-[11px] whitespace-nowrap"
                 >
                   <span>Next: {TUTORIAL_MODULE_META[nextModule].modeTag}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
-                </button>
+                </HardSwitchKey>
               ) : (
-                <button
-                  type="button"
+                <HardSwitchKey
+                  compact
+                  tone="emerald"
+                  active
                   onClick={onExitTutorial}
-                  className="min-h-[32px] px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-[11px] font-extrabold text-white whitespace-nowrap"
+                  className="text-[11px] whitespace-nowrap"
                 >
                   Finish All Tutorials
-                </button>
+                </HardSwitchKey>
               )}
             </div>
           </div>
         )}
-      </div>
+      </ConsolePlate>
     </div>
   );
 };

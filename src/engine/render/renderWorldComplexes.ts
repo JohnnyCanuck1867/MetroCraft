@@ -12,65 +12,132 @@ export function renderWorldComplexes(
 ): void {
   const { minX, maxX, minY, maxY, isUndergroundView, isElevatedView } = bounds;
 
-  // 1b. Render Contiguous Multi-Tile Airport Complex
+  // 1b. Render Contiguous Multi-Tile Airport Complex (Single/Dual H/V Runways + Multi-Wing Terminals)
   if (!isUndergroundView && gameState.airportComplex) {
-    const { runwayRect, terminalRect } = gameState.airportComplex;
-    const rx = runwayRect.x * TILE_SIZE;
-    const ry = runwayRect.y * TILE_SIZE;
-    const rw = runwayRect.w * TILE_SIZE;
-    const rh = runwayRect.h * TILE_SIZE;
+    const ap = gameState.airportComplex;
+    const runways = ap.runwayRects && ap.runwayRects.length > 0 ? ap.runwayRects : [ap.runwayRect];
+    const terminals =
+      ap.terminalRects && ap.terminalRects.length > 0 ? ap.terminalRects : [ap.terminalRect];
 
-    const tx = terminalRect.x * TILE_SIZE;
-    const ty = terminalRect.y * TILE_SIZE;
-    const tw = terminalRect.w * TILE_SIZE;
-    const th = terminalRect.h * TILE_SIZE;
+    let aMinX = GRID_W;
+    let aMaxX = 0;
+    let aMinY = GRID_H;
+    let aMaxY = 0;
+    for (const r of [...runways, ...terminals]) {
+      if (r.x < aMinX) aMinX = r.x;
+      if (r.x + r.w > aMaxX) aMaxX = r.x + r.w;
+      if (r.y < aMinY) aMinY = r.y;
+      if (r.y + r.h > aMaxY) aMaxY = r.y + r.h;
+    }
 
     if (
-      rx + rw >= minX * TILE_SIZE &&
-      rx <= (maxX + 1) * TILE_SIZE &&
-      ty + th + rh >= minY * TILE_SIZE &&
-      ty <= (maxY + 1) * TILE_SIZE
+      aMaxX * TILE_SIZE >= minX * TILE_SIZE &&
+      aMinX * TILE_SIZE <= (maxX + 1) * TILE_SIZE &&
+      aMaxY * TILE_SIZE >= minY * TILE_SIZE &&
+      aMinY * TILE_SIZE <= (maxY + 1) * TILE_SIZE
     ) {
       ctx.save();
       if (isElevatedView) ctx.globalAlpha = 0.3;
 
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(rx + 2, ry + 3, rw - 4, rh - 6);
-      ctx.strokeStyle = '#64748b';
-      ctx.lineWidth = 1.6;
-      ctx.strokeRect(rx + 2, ry + 3, rw - 4, rh - 6);
+      // 1) Draw plain runways (H or V)
+      for (const rwRect of runways) {
+        const rx = rwRect.x * TILE_SIZE;
+        const ry = rwRect.y * TILE_SIZE;
+        const rw = rwRect.w * TILE_SIZE;
+        const rh = rwRect.h * TILE_SIZE;
+        const isHoriz = rwRect.w >= rwRect.h;
 
-      ctx.fillStyle = 'rgba(248, 250, 252, 0.8)';
-      for (let k = 0; k < 4; k++) {
-        const ky = ry + 10 + k * ((rh - 24) / 4);
-        ctx.fillRect(rx + 8, ky, 14, 4);
-        ctx.fillRect(rx + rw - 22, ky, 14, 4);
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(rx + 2, ry + 2, rw - 4, rh - 4);
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(rx + 2, ry + 2, rw - 4, rh - 4);
+
+        // Threshold piano keys
+        ctx.fillStyle = 'rgba(248, 250, 252, 0.8)';
+        if (isHoriz) {
+          for (let k = 0; k < 4; k++) {
+            const ky = ry + 9 + k * ((rh - 22) / 4);
+            ctx.fillRect(rx + 8, ky, 14, 4);
+            ctx.fillRect(rx + rw - 22, ky, 14, 4);
+          }
+        } else {
+          for (let k = 0; k < 4; k++) {
+            const kx = rx + 9 + k * ((rw - 22) / 4);
+            ctx.fillRect(kx, ry + 8, 4, 14);
+            ctx.fillRect(kx, ry + rh - 22, 4, 14);
+          }
+        }
+
+        // Centerline dashes
+        ctx.strokeStyle = 'rgba(248, 250, 252, 0.85)';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([12, 9]);
+        ctx.beginPath();
+        if (isHoriz) {
+          ctx.moveTo(rx + 28, ry + rh / 2);
+          ctx.lineTo(rx + rw - 28, ry + rh / 2);
+        } else {
+          ctx.moveTo(rx + rw / 2, ry + 28);
+          ctx.lineTo(rx + rw / 2, ry + rh - 28);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
       }
 
-      ctx.strokeStyle = 'rgba(248, 250, 252, 0.85)';
-      ctx.lineWidth = 2.2;
-      ctx.setLineDash([12, 9]);
-      ctx.beginPath();
-      ctx.moveTo(rx + 28, ry + rh / 2);
-      ctx.lineTo(rx + rw - 28, ry + rh / 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      // 2) Draw contiguous terminal facility tiles (respecting any bisecting surface roads)
+      const runwayTileSet = new Set<number>();
+      for (const r of runways) {
+        for (let ry = r.y; ry < r.y + r.h; ry++) {
+          for (let rx = r.x; rx < r.x + r.w; rx++) {
+            if (inBounds(rx, ry)) runwayTileSet.add(idxOf(rx, ry));
+          }
+        }
+      }
+      const termTileSet = new Set<number>();
+      for (const termRect of terminals) {
+        for (let ty = termRect.y; ty < termRect.y + termRect.h; ty++) {
+          for (let tx = termRect.x; tx < termRect.x + termRect.w; tx++) {
+            if (!inBounds(tx, ty)) continue;
+            const ti = idxOf(tx, ty);
+            if (runwayTileSet.has(ti) || gameState.roadTierArr[ti] > 0) continue;
+            termTileSet.add(ti);
+          }
+        }
+      }
 
-      ctx.fillStyle = '#263244';
-      ctx.fillRect(tx + 2, ty + 2, tw - 4, th - 2);
       ctx.fillStyle = '#581c87';
+      for (const ti of termTileSet) {
+        const tx = (ti % GRID_W) * TILE_SIZE;
+        const ty = Math.floor(ti / GRID_W) * TILE_SIZE;
+        ctx.fillRect(tx, ty, TILE_SIZE + 0.5, TILE_SIZE + 0.5);
+      }
+
       ctx.strokeStyle = '#c084fc';
       ctx.lineWidth = 2;
-      ctx.fillRect(tx + 8, ty + 6, tw - 16, th - 22);
-      ctx.strokeRect(tx + 8, ty + 6, tw - 16, th - 22);
-
-      ctx.strokeStyle = '#facc15';
-      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.moveTo(tx + tw * 0.25, ty + th - 16);
-      ctx.lineTo(tx + tw * 0.25, ry + rh * 0.28);
-      ctx.moveTo(tx + tw * 0.75, ty + th - 16);
-      ctx.lineTo(tx + tw * 0.75, ry + rh * 0.28);
+      for (const ti of termTileSet) {
+        const x = ti % GRID_W;
+        const y = Math.floor(ti / GRID_W);
+        const px = x * TILE_SIZE;
+        const py = y * TILE_SIZE;
+        if (!inBounds(x, y - 1) || !termTileSet.has(idxOf(x, y - 1))) {
+          ctx.moveTo(px, py);
+          ctx.lineTo(px + TILE_SIZE, py);
+        }
+        if (!inBounds(x, y + 1) || !termTileSet.has(idxOf(x, y + 1))) {
+          ctx.moveTo(px, py + TILE_SIZE);
+          ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE);
+        }
+        if (!inBounds(x - 1, y) || !termTileSet.has(idxOf(x - 1, y))) {
+          ctx.moveTo(px, py);
+          ctx.lineTo(px, py + TILE_SIZE);
+        }
+        if (!inBounds(x + 1, y) || !termTileSet.has(idxOf(x + 1, y))) {
+          ctx.moveTo(px + TILE_SIZE, py);
+          ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE);
+        }
+      }
       ctx.stroke();
 
       ctx.restore();

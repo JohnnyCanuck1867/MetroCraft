@@ -10,6 +10,7 @@ import {
   getRouteDirectionAt,
   getStreetIntersectionName,
 } from '../../engine/pathfinding';
+import { checkAirportClearway } from '../../engine/city/airportGen';
 import { isNearAtGradeRegionalCrossing, isOnRegionalRailCrossingTile } from '../../engine/city/genHelpers';
 import { recomputeAccessibilityAndDemand } from '../../engine/simulation';
 import {
@@ -51,6 +52,11 @@ export function handleFacilityAndRouteTool(ctx: TileToolContext): boolean {
   if (tool.kind === 'build_parkride') {
     if (st.zoneArr[ti] === 0 || st.roadTierArr[ti] > 0) {
       showToast('Park-and-Ride lots must sit on a non-road parcel.');
+      return true;
+    }
+    const prCw = checkAirportClearway(st, tx, ty, { tier: 0, kind: 'facility' });
+    if (prCw.blocked) {
+      showToast(prCw.reason || 'Park-and-Ride blocked by Airport Runway Clearway.');
       return true;
     }
     if (st.parkRides.some((p) => p.x === tx && p.y === ty)) return true;

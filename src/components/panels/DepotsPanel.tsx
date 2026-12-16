@@ -14,6 +14,13 @@ import {
 } from '../../engine/fleetMix';
 import { MapPin } from 'lucide-react';
 import { CompactStepper } from '../CompactStepper';
+import { HardSwitchKey } from '../console/ConsolePrimitives';
+import {
+  CONSOLE_MODULE_CLASS,
+  CONSOLE_MODULE_STYLE,
+  CONSOLE_SECTION_HEADER_STYLE,
+  CONSOLE_SUBWELL_CLASS,
+} from '../governance/governanceShared';
 
 interface DepotsPanelProps {
   gameState: GameState;
@@ -55,9 +62,12 @@ export const DepotsPanel: React.FC<DepotsPanelProps> = ({
   return (
     <div className="space-y-4">
       {/* 4×3 Depot Overview Placement Matrix */}
-      <div>
-        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
-          Place New Facility (Drag Footprint onto Non-Road Parcel)
+      <div className={`${CONSOLE_MODULE_CLASS} space-y-2.5`} style={CONSOLE_MODULE_STYLE}>
+        <div
+          className="text-[11px] font-extrabold uppercase tracking-wider"
+          style={CONSOLE_SECTION_HEADER_STYLE}
+        >
+          Place New Facility (Drag onto Non-Road Parcel)
         </div>
         <div className="space-y-1.5">
           {DEPOT_MATRIX_ROWS.map((row) => (
@@ -65,7 +75,7 @@ export const DepotsPanel: React.FC<DepotsPanelProps> = ({
               key={row.category}
               className="grid grid-cols-[88px_1fr_1fr_1fr] gap-1.5 items-stretch"
             >
-              <div className="px-2 py-1.5 rounded-lg bg-slate-950/90 border border-slate-800 flex flex-col justify-center">
+              <div className="px-2 py-1.5 rounded-lg bg-[#0d1218] border border-zinc-950/90 shadow-[inset_0_1px_4px_rgba(0,0,0,0.75)] flex flex-col justify-center">
                 <div className="text-xs font-extrabold text-white leading-tight">{row.title}</div>
                 <div className="text-[10px] font-semibold text-slate-400 leading-tight">
                   {row.subtitle}
@@ -75,19 +85,20 @@ export const DepotsPanel: React.FC<DepotsPanelProps> = ({
               {row.ids.map((specId) => {
                 const spec = DEPOT_SPECS[specId];
                 return (
-                  <button
+                  <HardSwitchKey
                     key={specId}
-                    type="button"
+                    compact
+                    tone="frost"
                     onClick={() => onSpawnDepotGhost(specId)}
-                    className="min-h-[46px] px-1.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-sky-600/30 border border-slate-700 hover:border-sky-400 text-center flex flex-col items-center justify-center transition"
+                    className="!min-h-[46px] !px-1.5 !py-1.5 flex-col !gap-0.5 text-center"
                   >
-                    <span className="text-xs font-extrabold text-white leading-tight">
+                    <span className="text-xs font-extrabold leading-tight">
                       {spec.sizeLabel}
                     </span>
-                    <span className="text-[10px] font-mono text-emerald-300 leading-tight tabular-nums">
+                    <span className="text-[10px] font-lcd text-[#7dff9b] leading-tight tabular-nums">
                       {spec.cap}·${spec.cost}M
                     </span>
-                  </button>
+                  </HardSwitchKey>
                 );
               })}
             </div>
@@ -96,13 +107,18 @@ export const DepotsPanel: React.FC<DepotsPanelProps> = ({
       </div>
 
       {/* Built Depots / Carhouses / Yards & Rolling Stock Roster */}
-      <div className="space-y-2.5">
-        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+      <div className={`${CONSOLE_MODULE_CLASS} space-y-2.5`} style={CONSOLE_MODULE_STYLE}>
+        <div
+          className="text-[11px] font-extrabold uppercase tracking-wider"
+          style={CONSOLE_SECTION_HEADER_STYLE}
+        >
           Active Facilities ({gameState.depots.length})
         </div>
 
         {gameState.depots.length === 0 ? (
-          <div className="p-4 rounded-xl bg-slate-950/70 border border-dashed border-slate-800 text-xs text-slate-400 text-center">
+          <div
+            className={`${CONSOLE_SUBWELL_CLASS} p-4 border-dashed border-slate-700/75 text-xs text-slate-400 text-center`}
+          >
             Select a Sml / Med / Lrg facility above to position your first depot or yard.
           </div>
         ) : (
@@ -143,24 +159,24 @@ export const DepotsPanel: React.FC<DepotsPanelProps> = ({
                 key={depot.id}
                 className={`rounded-xl border transition overflow-hidden ${
                   isExpanded
-                    ? 'bg-slate-950/90 border-sky-500/70'
-                    : 'bg-slate-950/65 border-slate-800'
+                    ? 'bg-[#12171e] border-sky-400/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_0_12px_rgba(56,189,248,0.16)]'
+                    : 'bg-[#10151c] border-zinc-950/90 shadow-[inset_0_1px_4px_rgba(0,0,0,0.65)]'
                 }`}
               >
                 <div className="p-3 flex items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => onFocusDivision(isExpanded ? null : depot.id)}
-                    className="flex-1 min-w-0 text-left"
+                    className="flex-1 min-w-0 text-left cursor-pointer"
                   >
                     <div className="text-xs font-extrabold text-white truncate">
                       {depot.name}
                       {depot.isBlueprint ? ' (Blueprint)' : ''}
                     </div>
-                    <div className="mt-0.5 text-[11px] font-mono text-slate-400 tabular-nums">
+                    <div className="mt-0.5 text-[11px] font-lcd text-slate-400 tabular-nums">
                       Slots {stats.usedSlots}/{stats.maxSlots} ·{' '}
-                      <span className="text-emerald-400">{stats.readyCount} Idle</span> ·{' '}
-                      <span className="text-sky-400">{stats.inServiceCount} Running</span>
+                      <span className="text-[#7dff9b]">{stats.readyCount} Idle</span> ·{' '}
+                      <span className="text-sky-300">{stats.inServiceCount} Running</span>
                       {stats.servicingCount > 0 && (
                         <>
                           {' '}
@@ -179,7 +195,7 @@ export const DepotsPanel: React.FC<DepotsPanelProps> = ({
                           return (
                             <span
                               key={rid}
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold text-white"
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold text-white border border-black/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
                               style={{ backgroundColor: rt.color }}
                               title={`${rt.num}${rt.branchLetter} ${rt.name}`}
                             >
@@ -203,7 +219,7 @@ export const DepotsPanel: React.FC<DepotsPanelProps> = ({
                     {isRailDepot && (
                       <div
                         className={`mt-0.5 text-[10px] font-semibold ${
-                          reachableRailCount > 0 ? 'text-emerald-400' : 'text-amber-400'
+                          reachableRailCount > 0 ? 'text-[#7dff9b]' : 'text-amber-400'
                         }`}
                       >
                         {reachableRailCount > 0
@@ -213,20 +229,22 @@ export const DepotsPanel: React.FC<DepotsPanelProps> = ({
                     )}
                   </button>
 
-                  <button
-                    type="button"
+                  <HardSwitchKey
+                    tone="dark"
+                    compact
                     onClick={() => onLocateDepot(depot.x, depot.y)}
-                    className="min-w-[36px] min-h-[36px] rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 flex items-center justify-center shrink-0"
+                    className="min-w-[36px] min-h-[36px] !px-2 shrink-0 text-sky-300"
                     title="Center Map on Facility"
+                    aria-label="Center Map on Facility"
                   >
                     <MapPin className="w-4 h-4" />
-                  </button>
+                  </HardSwitchKey>
                 </div>
 
                 {isExpanded && (
-                  <div className="px-3 pb-3 pt-2 border-t border-slate-800 space-y-3">
+                  <div className="px-3 pb-3 pt-2.5 border-t border-zinc-900 space-y-3 bg-[#0e1319]">
                     <div className="flex items-center gap-2">
-                      <label className="text-[10px] font-bold uppercase text-slate-400 shrink-0">
+                      <label className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 shrink-0">
                         Name
                       </label>
                       <input
@@ -234,7 +252,7 @@ export const DepotsPanel: React.FC<DepotsPanelProps> = ({
                         value={depot.name}
                         maxLength={36}
                         onChange={(e) => onRenameDepot(depot.id, e.target.value)}
-                        className="flex-1 min-h-[34px] px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-bold text-white"
+                        className="flex-1 min-h-[34px] px-2.5 rounded-lg bg-[#0b1410] border border-zinc-950 shadow-[inset_0_2px_4px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.08)] text-xs font-bold text-[#e2f7ea] focus:outline-none focus:border-emerald-400/70"
                       />
                     </div>
 
@@ -283,7 +301,7 @@ export const DepotsPanel: React.FC<DepotsPanelProps> = ({
                         return (
                           <div
                             key={vSpec.id}
-                            className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-2"
+                            className="p-2.5 rounded-xl bg-[#141a22] border border-zinc-950/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] space-y-2"
                           >
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
@@ -294,30 +312,30 @@ export const DepotsPanel: React.FC<DepotsPanelProps> = ({
                                   {vSpec.byline} · {vSpec.cap} cap · {vSpec.slots} slot
                                   {vSpec.minCurveRadiusM ? ` · ≥${vSpec.minCurveRadiusM}m R` : ''}
                                 </div>
-                                <div className="text-[10px] font-mono text-amber-300 mt-0.5 tabular-nums">
+                                <div className="text-[10px] font-lcd text-amber-300 mt-0.5 tabular-nums">
                                   Op: ${vSpec.opCostPer100Km}/100km · Cap: ${vSpec.cost}M
                                 </div>
                               </div>
                               <div className="flex flex-wrap justify-end gap-1 shrink-0 tabular-nums">
-                                <span className="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] font-mono font-bold text-slate-200">
+                                <span className="px-1.5 py-0.5 rounded bg-[#0b1016] border border-zinc-900 text-[10px] font-lcd font-bold text-slate-200">
                                   Own {avail.owned}
                                 </span>
                                 {avail.owned > 0 && (
                                   <>
                                     <span
-                                      className="px-1.5 py-0.5 rounded bg-emerald-950/90 text-[10px] font-mono font-bold text-emerald-300"
+                                      className="px-1.5 py-0.5 rounded bg-[#0b1812] border border-emerald-900/70 text-[10px] font-lcd font-bold text-[#7dff9b]"
                                       title="Available in Peak hours"
                                     >
                                       {avail.peakAvail}P Av
                                     </span>
                                     <span
-                                      className="px-1.5 py-0.5 rounded bg-teal-950/90 text-[10px] font-mono font-bold text-teal-300"
+                                      className="px-1.5 py-0.5 rounded bg-[#0b161a] border border-teal-900/70 text-[10px] font-lcd font-bold text-teal-300"
                                       title="Available in Off-Peak hours"
                                     >
                                       {avail.offPeakAvail}OP Av
                                     </span>
                                     {activeCount > 0 && (
-                                      <span className="px-1.5 py-0.5 rounded bg-sky-950/90 text-[10px] font-mono font-bold text-sky-300">
+                                      <span className="px-1.5 py-0.5 rounded bg-[#0c1824] border border-sky-900/70 text-[10px] font-lcd font-bold text-sky-300">
                                         {activeCount} Run
                                       </span>
                                     )}
@@ -334,7 +352,7 @@ export const DepotsPanel: React.FC<DepotsPanelProps> = ({
                                 {modelAllocBadges.map((b) => (
                                   <span
                                     key={b.routeId}
-                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold text-white"
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold text-white border border-black/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]"
                                     style={{ backgroundColor: b.color }}
                                     title={`${b.num}${b.branchLetter} ${b.name}`}
                                   >
@@ -375,18 +393,21 @@ export const DepotsPanel: React.FC<DepotsPanelProps> = ({
                               />
 
                               <div className="flex items-center gap-1.5">
-                                <button
-                                  type="button"
+                                <HardSwitchKey
+                                  compact
+                                  tone="emerald"
+                                  active
                                   onClick={() => onBuyVehicles(depot.id, vSpec.id, qty)}
-                                  className="min-h-[28px] px-2.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-[11px] font-bold text-white tabular-nums"
+                                  className="!min-h-[28px] !px-2.5 tabular-nums"
                                 >
                                   + Buy (${(vSpec.cost * qty).toFixed(2)}M)
-                                </button>
-                                <button
-                                  type="button"
+                                </HardSwitchKey>
+                                <HardSwitchKey
+                                  compact
+                                  tone="cherry"
                                   disabled={avail.sellable <= 0}
                                   onClick={() => onSellVehicle(depot.id, vSpec.id)}
-                                  className="min-h-[28px] px-2 rounded-md bg-slate-800 hover:bg-rose-900/70 disabled:opacity-35 disabled:cursor-not-allowed text-[11px] font-bold text-slate-300"
+                                  className="!min-h-[28px] !px-2"
                                   title={
                                     avail.sellable > 0
                                       ? `Sell 1 Uncommitted Vehicle (60% Salvage · ${avail.sellable} sellable)`
@@ -394,7 +415,7 @@ export const DepotsPanel: React.FC<DepotsPanelProps> = ({
                                   }
                                 >
                                   Sell
-                                </button>
+                                </HardSwitchKey>
                               </div>
                             </div>
                           </div>

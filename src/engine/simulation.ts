@@ -8,6 +8,7 @@ import {
   isInfraOperational,
 } from '../types/game';
 import { computeCityPopulation, idxOf, inBounds } from './cityGenerator';
+import { checkAirportClearway } from './city/airportGen';
 import { isTileInPhase1Rsz, tickDailyRedevelopments } from './redevelopment';
 import {
   buildSyncedDepotsForSimTime,
@@ -546,6 +547,10 @@ export function canPlaceDepotAt(
       if (gameState.zoneArr[ti] === 0) return { valid: false, reason: 'Cannot build on water' };
       if (gameState.roadTierArr[ti] > 0) {
         return { valid: false, reason: 'Must sit on non-road parcel' };
+      }
+      const cwCheck = checkAirportClearway(gameState, tx, ty, { tier: 0, kind: 'depot' });
+      if (cwCheck.blocked) {
+        return { valid: false, reason: cwCheck.reason || 'Blocked by Airport Runway Clearway' };
       }
       if (
         gameState.depots.some(

@@ -31,6 +31,7 @@ interface PlacementControlsProps {
   gameState: GameState;
   activeTool: ActiveTool;
   inlineToast?: string | null;
+  topOffsetPx?: number;
   rampDirIdx: number;
   dragBuildEnabled: boolean;
   onRotateRampDir: () => void;
@@ -106,6 +107,7 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
   gameState,
   activeTool,
   inlineToast,
+  topOffsetPx,
   rampDirIdx,
   dragBuildEnabled,
   onRotateRampDir,
@@ -152,13 +154,15 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
       {inlineToast}
     </div>
   ) : null;
-  // 0. 3D Jenga Underground Station Box Editor
+  // 0. 3D Jenga Underground Station Box Editor (Corner Pods)
   if (activeTool?.kind === 'edit_station_box') {
     return (
       <StationBoxEditor
         gameState={gameState}
         tool={activeTool}
         isDrafting={Boolean(gameState.activeDraftProjectId)}
+        inlineToast={inlineToast}
+        topOffsetPx={topOffsetPx}
         onUpdateTool={onUpdateStationBox}
         onConfirm={onConfirmStationBox}
         onCancel={onCancelTool}

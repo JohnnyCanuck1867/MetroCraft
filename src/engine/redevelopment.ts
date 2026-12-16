@@ -13,6 +13,7 @@ import {
   isStreetcarForbiddenRoadTier,
   isSurfaceRoadTier,
 } from '../types/game';
+import { findAirportExpansionPlan } from './city/airportGen';
 import { BFS_DIRS, classifyRegionalCrossings, idxOf, inBounds, mulberry32 } from './city/genHelpers';
 
 const NEIGHBORHOOD_NAMES = [
@@ -578,6 +579,86 @@ export function planRedevelopmentZone(st: GameState): RedevelopmentZone | null {
     (st.seed ^ ((st.day || 1) * 7919) ^ ((st.redevelopmentCount || 0) * 131 + 17)) >>> 0
   );
 
+  // Rare Urban Evolution Airport Expansion event (after at least 1 prior neighbourhood event)
+  if (
+    st.airportComplex &&
+    !st.airportComplex.expanded &&
+    (st.redevelopmentCount || 0) >= 1 &&
+    (st.airportComplex.runwayRects?.length ?? 1) < 3 &&
+    rng() < 0.16
+  ) {
+    const fullProtect = buildProtectedSetsForZone(st, { x: 0, y: 0, w: GRID_W, h: GRID_H });
+    const exp = findAirportExpansionPlan(st, rng, fullProtect.hardProtectedTiles);
+    if (exp) {
+      const { rect, plan } = exp;
+      const workingRoad = st.roadTierArr.slice();
+      const roadPatches: RedevelopmentRoadPatch[] = [];
+      for (const t of plan.newTiles) {
+        const ti = idxOf(t.x, t.y);
+        if (workingRoad[ti] > 0) {
+          roadPatches.push({
+            x: t.x,
+            y: t.y,
+            prevTier: workingRoad[ti],
+            prevAxis: st.roadAxisArr[ti] || '',
+            prevGrade: st.roadGradeArr[ti] || 0,
+            nextTier: 0,
+            nextAxis: '',
+            nextGrade: 0,
+          });
+          workingRoad[ti] = 0;
+        }
+      }
+      const zoneProtect = buildProtectedSetsForZone(st, rect);
+      if (validateRoadNetworkContinuity(st, workingRoad, rect, zoneProtect)) {
+        const phase1Days = 105;
+        const phase2Days = 75;
+        const announcedDay = st.day;
+        const phase1StartDay = announcedDay + 30;
+        const phase1EndDay = phase1StartDay + phase1Days;
+        const phase2EndDay = phase1EndDay + phase2Days;
+        const moveInRampEndDay = phase2EndDay + 90;
+        let mixedTrackTilesAtNotice = 0;
+        for (const tr of st.tracks) {
+          if (tr.id === 'track_sc_mixed' && tr.tier === 0 && isTileInRect(tr.x, tr.y, rect)) {
+            mixedTrackTilesAtNotice++;
+          }
+        }
+        const summaryBullets: string[] = [
+          `Expansion: ${rect.w}×${rect.h} airfield footprint (${phase1Days}d earthworks · ${phase2Days}d commissioning)`,
+          `Adds a ${plan.newRunwayRect.w}×${plan.newRunwayRect.h} parallel/staggered runway${
+            plan.newTerminalRect ? ' and new passenger concourse wing' : ''
+          } while keeping Airport Parkway and city arterials open.`,
+        ];
+        if (mixedTrackTilesAtNotice > 0) {
+          summaryBullets.push(
+            `${mixedTrackTilesAtNotice} mixed-traffic streetcar track tile(s) inside zone — demolish during 30d Notice for 60–75% salvage + 10–15% 180d rebuild discount.`
+          );
+        }
+        return {
+          id: `redev_${st.day}_${st.redevelopmentCount || 0}`,
+          kind: 'airport_expansion',
+          neighborhoodName: `${st.airportComplex.name} Expansion`,
+          x: rect.x,
+          y: rect.y,
+          w: rect.w,
+          h: rect.h,
+          status: 'notice',
+          announcedDay,
+          phase1StartDay,
+          phase1EndDay,
+          phase2EndDay,
+          moveInRampEndDay,
+          hadMixedTrackAtNotice: mixedTrackTilesAtNotice > 0,
+          mixedTrackTilesAtNotice,
+          summaryBullets,
+          roadPatches,
+          airportExpansion: plan,
+        };
+      }
+    }
+  }
+
   let chosenRect: { x: number; y: number; w: number; h: number } | null = null;
   for (let attempt = 0; attempt < 45; attempt++) {
     const w = 10 + Math.floor(rng() * 16); // 10..25
@@ -598,11 +679,18 @@ export function planRedevelopmentZone(st: GameState): RedevelopmentZone | null {
         if (z === 0) waterCount++;
         if (isSurfaceRoadTier(st.roadTierArr[ti])) roadCount++;
         if (z === 2 || z === 3 || z === 4 || z === 6) urbanCount++;
-        if (
-          st.airportComplex &&
-          isTileInRect(cx, cy, st.airportComplex.runwayRect)
-        ) {
-          specialOverlap++;
+        if (st.airportComplex) {
+          const rws =
+            st.airportComplex.runwayRects && st.airportComplex.runwayRects.length > 0
+              ? st.airportComplex.runwayRects
+              : [st.airportComplex.runwayRect];
+          const trs =
+            st.airportComplex.terminalRects && st.airportComplex.terminalRects.length > 0
+              ? st.airportComplex.terminalRects
+              : [st.airportComplex.terminalRect];
+          if (rws.some((r) => isTileInRect(cx, cy, r)) || trs.some((r) => isTileInRect(cx, cy, r))) {
+            specialOverlap++;
+          }
         }
         if (
           st.universityComplex &&
@@ -882,7 +970,9 @@ export function tickDailyRedevelopments(st: GameState): string[] {
       if (planned) {
         st.activeRedevelopment = planned;
         messages.push(
-          `City Planning Notice: ${planned.neighborhoodName} (${planned.w}×${planned.h}) begins Phase 1 construction in 30 days.`
+          `${
+            planned.kind === 'airport_expansion' ? 'Airport Authority Notice' : 'City Planning Notice'
+          }: ${planned.neighborhoodName} (${planned.w}×${planned.h}) begins Phase 1 construction in 30 days.`
         );
       }
     }
@@ -963,12 +1053,14 @@ export function tickDailyRedevelopments(st: GameState): string[] {
     }
 
     // Densify urbanized parcels lightly as part of Phase 2 move-in readiness
-    for (let cy = z.y; cy < z.y + z.h; cy++) {
-      for (let cx = z.x; cx < z.x + z.w; cx++) {
-        if (!inBounds(cx, cy)) continue;
-        const ti = idxOf(cx, cy);
-        if (st.roadTierArr[ti] === 0 && (st.zoneArr[ti] === 2 || st.zoneArr[ti] === 3)) {
-          st.densityArr[ti] = Math.min(3, Math.max(st.densityArr[ti], 2));
+    if (z.kind !== 'airport_expansion') {
+      for (let cy = z.y; cy < z.y + z.h; cy++) {
+        for (let cx = z.x; cx < z.x + z.w; cx++) {
+          if (!inBounds(cx, cy)) continue;
+          const ti = idxOf(cx, cy);
+          if (st.roadTierArr[ti] === 0 && (st.zoneArr[ti] === 2 || st.zoneArr[ti] === 3)) {
+            st.densityArr[ti] = Math.min(3, Math.max(st.densityArr[ti], 2));
+          }
         }
       }
     }
@@ -1017,6 +1109,56 @@ export function tickDailyRedevelopments(st: GameState): string[] {
       };
     }
 
+    if (z.kind === 'airport_expansion' && z.airportExpansion && st.airportComplex) {
+      const exp = z.airportExpansion;
+      const existingTileSet = new Set(st.airportComplex.tiles.map((t) => idxOf(t.x, t.y)));
+      for (const t of exp.newTiles) {
+        const ti = idxOf(t.x, t.y);
+        st.zoneArr[ti] = 6;
+        st.densityArr[ti] = 3;
+        if (st.roadTierArr[ti] < 5) {
+          st.roadTierArr[ti] = 0;
+          st.roadAxisArr[ti] = '';
+          st.roadGradeArr[ti] = 0;
+        }
+        if (!existingTileSet.has(ti)) {
+          existingTileSet.add(ti);
+          st.airportComplex.tiles.push({ x: t.x, y: t.y });
+        }
+      }
+      st.airportComplex.runwayRects = [
+        ...(st.airportComplex.runwayRects ?? [st.airportComplex.runwayRect]),
+        exp.newRunwayRect,
+      ];
+      if (exp.newTerminalRect) {
+        st.airportComplex.terminalRects = [
+          ...(st.airportComplex.terminalRects ?? [st.airportComplex.terminalRect]),
+          exp.newTerminalRect,
+        ];
+      }
+      if (exp.newAnchor) {
+        const anchors = st.airportComplex.passengerAnchors ?? [];
+        anchors.push(exp.newAnchor);
+        st.airportComplex.passengerAnchors = anchors;
+        st.pois.push({
+          x: exp.newAnchor.x,
+          y: exp.newAnchor.y,
+          type: 'airport',
+          name: `Concourse ${String.fromCharCode(64 + anchors.length)}`,
+          icon: '✈️',
+          weight: 86,
+          shiftPattern: 'airport',
+        });
+      }
+      st.airportComplex.expanded = true;
+      st.regionalCrossings = classifyRegionalCrossings({
+        zoneArr: st.zoneArr,
+        densityArr: st.densityArr,
+        roadTierArr: st.roadTierArr,
+        regionalRowArr: st.regionalRowArr,
+      });
+    }
+
     st.redevelopmentCount = (st.redevelopmentCount || 0) + 1;
     st.activeRedevelopment = null;
 
@@ -1024,7 +1166,9 @@ export function tickDailyRedevelopments(st: GameState): string[] {
     st.nextRedevelopmentDay = st.day + 360 + Math.floor(rng() * 181); // 360..540 days
 
     messages.push(
-      `${z.neighborhoodName} redevelopment completed! Passenger traffic ramps to full baseline over the next 90 days.`
+      z.kind === 'airport_expansion'
+        ? `${z.neighborhoodName} completed! New runway and passenger facilities are now operational.`
+        : `${z.neighborhoodName} redevelopment completed! Passenger traffic ramps to full baseline over the next 90 days.`
     );
   }
 

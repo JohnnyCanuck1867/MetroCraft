@@ -2,6 +2,12 @@ import React, { useEffect, useRef } from 'react';
 import { GameState, SysMapFilter } from '../../types/game';
 import { renderSystemMapCanvas } from '../../engine/renderer';
 import { Download } from 'lucide-react';
+import { HardSwitchKey, LcdWell } from '../console/ConsolePrimitives';
+import {
+  CONSOLE_MODULE_CLASS,
+  CONSOLE_MODULE_STYLE,
+  CONSOLE_SECTION_HEADER_STYLE,
+} from '../governance/governanceShared';
 
 interface SystemMapPanelProps {
   gameState: GameState;
@@ -52,40 +58,51 @@ export const SystemMapPanel: React.FC<SystemMapPanelProps> = ({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className={`${CONSOLE_MODULE_CLASS} space-y-2.5`} style={CONSOLE_MODULE_STYLE}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span
+            className="text-[11px] font-extrabold uppercase tracking-wider"
+            style={CONSOLE_SECTION_HEADER_STYLE}
+          >
+            Schematic Layer Filter
+          </span>
+          <HardSwitchKey
+            compact
+            tone="emerald"
+            active
+            onClick={handleExportPng}
+            className="!min-h-[30px] !px-2.5"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Export PNG</span>
+          </HardSwitchKey>
+        </div>
+
         <div className="flex flex-wrap gap-1.5">
           {FILTERS.map((f) => (
-            <button
+            <HardSwitchKey
               key={f.key}
-              type="button"
+              compact
+              tone="frost"
+              active={sysMapFilter === f.key}
               onClick={() => onSetFilter(f.key)}
-              className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-bold transition ${
-                sysMapFilter === f.key
-                  ? 'bg-sky-600 text-white'
-                  : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
-              }`}
+              className="!min-h-[32px] !px-2.5"
             >
               {f.label}
-            </button>
+            </HardSwitchKey>
           ))}
         </div>
-        <button
-          type="button"
-          onClick={handleExportPng}
-          className="min-h-[32px] px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-sky-300 flex items-center gap-1.5"
-        >
-          <Download className="w-3.5 h-3.5" />
-          <span>Export PNG</span>
-        </button>
       </div>
 
-      <div className="rounded-xl overflow-hidden border border-slate-700 bg-white">
-        <canvas ref={canvasRef} className="w-full h-[260px] sm:h-[310px] block" />
+      <div className="p-1.5 rounded-xl bg-[#0b1016] border border-zinc-950/95 shadow-[inset_0_2px_6px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.07)]">
+        <div className="rounded-lg overflow-hidden border border-zinc-900 bg-white">
+          <canvas ref={canvasRef} className="w-full h-[260px] sm:h-[310px] block" />
+        </div>
       </div>
 
-      <div className="text-[11px] text-slate-400">
+      <LcdWell tone="neutral" className="px-3 py-2 text-[11px] font-sans leading-snug text-slate-300">
         Schematic diagram renders {gameState.regionalLines.length} closed ballasted regional corridor(s), active service routes with shields, and transfer stations.
-      </div>
+      </LcdWell>
     </div>
   );
 };

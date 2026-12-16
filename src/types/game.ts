@@ -266,11 +266,26 @@ export interface PortalStructure {
   constructionState?: ProjectConstructionState;
 }
 
+export interface TileRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface AirportComplex {
   name: string;
-  runwayRect: { x: number; y: number; w: number; h: number };
-  terminalRect: { x: number; y: number; w: number; h: number };
+  runwayRect: TileRect;
+  terminalRect: TileRect;
   tiles: TileCoord[];
+  orientation?: 'H' | 'V';
+  archetype?: 'midfield_parkway' | 'outer_edge';
+  runwayRects?: TileRect[];
+  terminalRects?: TileRect[];
+  parkwayTiles?: TileCoord[];
+  curbLoopTiles?: TileCoord[];
+  passengerAnchors?: TileCoord[];
+  expanded?: boolean;
 }
 
 export interface UniversityComplex {
@@ -523,8 +538,16 @@ export interface RedevelopmentRoadPatch {
 
 export type RedevelopmentStatus = 'notice' | 'phase1' | 'phase2';
 
+export interface AirportExpansionPlan {
+  newRunwayRect: TileRect;
+  newTerminalRect?: TileRect;
+  newTiles: TileCoord[];
+  newAnchor?: TileCoord;
+}
+
 export interface RedevelopmentZone {
   id: string;
+  kind?: 'neighbourhood' | 'airport_expansion';
   neighborhoodName: string;
   x: number;
   y: number;
@@ -546,6 +569,7 @@ export interface RedevelopmentZone {
   reputationRollApplied?: boolean;
   summaryBullets: string[];
   roadPatches: RedevelopmentRoadPatch[];
+  airportExpansion?: AirportExpansionPlan;
 }
 
 export interface GameState {
@@ -729,6 +753,7 @@ export type ActiveTool =
   | {
       kind: 'edit_station_box';
       stationId: string | null;
+      stationName?: string;
       railSystem?: 'lrt_sc' | 'subway';
       selectedPlatId?: string | null;
       sx: number;

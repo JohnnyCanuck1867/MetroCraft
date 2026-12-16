@@ -1,5 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrewPill } from './ConsolePrimitives';
+import {
+  primeLaunchTunnelAudio,
+  startLaunchTunnelFeedback,
+} from '../transitions/launchTunnelFeedback';
 
 interface PushLeverProps {
   cityName: string;
@@ -327,9 +331,9 @@ export const PushLever: React.FC<PushLeverProps> = ({
     clearIdleTimer();
     syncLatch(2);
     applyVisualP(1);
-    vibrate(35);
+    startLaunchTunnelFeedback({ reducedMotion: reducedMotionRef.current });
     onLaunchRef.current();
-  }, [applyVisualP, cancelAllMotion, clearIdleTimer, syncLatch, vibrate]);
+  }, [applyVisualP, cancelAllMotion, clearIdleTimer, syncLatch]);
 
   const snapFromRelease = useCallback(
     (releasedP: number) => {
@@ -527,6 +531,7 @@ export const PushLever: React.FC<PushLeverProps> = ({
     if (lockedRef.current) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     e.preventDefault();
+    primeLaunchTunnelAudio();
 
     cancelAllMotion();
     clearIdleTimer();
@@ -638,6 +643,7 @@ export const PushLever: React.FC<PushLeverProps> = ({
     if (lockedRef.current) return;
     if (e.key === 'ArrowUp' || e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
+      primeLaunchTunnelAudio();
       clearIdleTimer();
       if (latchRef.current === 0) {
         syncLatch(1);

@@ -4,6 +4,13 @@ import { GameState, TransitMode, TransitRoute } from '../../../types/game';
 import { isRouteClosedLoop } from '../../../engine/pathfinding';
 import { getRouteAllocations } from '../../../engine/fleetMix';
 import { compareRoutesByNumber } from '../../../utils/format';
+import { HardSwitchKey } from '../../console/ConsolePrimitives';
+import {
+  CONSOLE_MODULE_CLASS,
+  CONSOLE_MODULE_STYLE,
+  CONSOLE_SECTION_HEADER_STYLE,
+  CONSOLE_SUBWELL_CLASS,
+} from '../../governance/governanceShared';
 import { MODE_LABELS } from './routeDraft';
 
 interface RouteListSectionProps {
@@ -30,37 +37,46 @@ export const RouteListSection: React.FC<RouteListSectionProps> = ({
   return (
     <>
       {/* Create New Corridor Row */}
-      <div>
-        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+      <div className={`${CONSOLE_MODULE_CLASS} space-y-2`} style={CONSOLE_MODULE_STYLE}>
+        <div
+          className="text-[11px] font-extrabold uppercase tracking-wider"
+          style={CONSOLE_SECTION_HEADER_STYLE}
+        >
           Draw New Corridor
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
           {MODE_LABELS.map(({ mode, label }) => (
-            <button
+            <HardSwitchKey
               key={mode}
-              type="button"
+              compact
+              tone="frost"
               onClick={() => onStartDrawRoute(mode)}
-              className="min-h-[40px] px-2.5 py-2 rounded-lg bg-sky-600/20 hover:bg-sky-600/35 border border-sky-500/40 text-xs font-extrabold text-sky-200 flex items-center justify-center gap-1 transition whitespace-nowrap"
+              className="min-h-[38px] !px-2 whitespace-nowrap"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-3.5 h-3.5 shrink-0" />
               <span>{label.replace('+ ', '')}</span>
-            </button>
+            </HardSwitchKey>
           ))}
         </div>
       </div>
 
       {/* Trunk & Branch List (Auto-Sorted Numerically by Route #) */}
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
+      <div className={`${CONSOLE_MODULE_CLASS} space-y-2`} style={CONSOLE_MODULE_STYLE}>
+        <div
+          className="flex items-center justify-between text-[11px] font-extrabold uppercase tracking-wider"
+          style={CONSOLE_SECTION_HEADER_STYLE}
+        >
           <span>Active Routes ({gameState.routes.length})</span>
         </div>
 
         {gameState.routes.length === 0 ? (
-          <div className="p-4 rounded-xl bg-slate-950/70 border border-dashed border-slate-800 text-xs text-slate-400 text-center">
+          <div
+            className={`${CONSOLE_SUBWELL_CLASS} p-4 border-dashed border-slate-700/75 text-xs text-slate-400 text-center`}
+          >
             No transit routes built yet. Tap a mode above to trace your first corridor on the map.
           </div>
         ) : (
-          <div className="space-y-1.5 max-h-[210px] overflow-y-auto pr-1">
+          <div className="p-1.5 rounded-xl bg-[#0d1218] border border-zinc-950/90 shadow-[inset_0_2px_6px_rgba(0,0,0,0.8)] space-y-1.5 max-h-[220px] overflow-y-auto">
             {trunks.map((trunk) => {
               const branches = [...(branchesByParent.get(trunk.id) || [])].sort(
                 compareRoutesByNumber
@@ -105,17 +121,17 @@ export const RouteListSection: React.FC<RouteListSectionProps> = ({
                         key={route.id}
                         type="button"
                         onClick={() => onRequestSelectRoute(route.id)}
-                        className={`w-full min-h-[44px] px-2.5 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition ${
+                        className={`w-full min-h-[44px] px-2.5 py-2 rounded-lg border text-left flex items-center justify-between gap-2 transition cursor-pointer ${
                           isBranch ? 'ml-3 w-[calc(100%-0.75rem)]' : ''
                         } ${
                           isSelected
-                            ? 'bg-slate-800 border-sky-500 text-white'
-                            : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-200'
+                            ? 'bg-[#1c2633] border-sky-400/80 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_0_10px_rgba(56,189,248,0.18)]'
+                            : 'bg-[#131922] border-zinc-950/90 hover:border-slate-600/80 text-slate-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]'
                         }`}
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <span
-                            className="px-2 py-0.5 rounded text-[11px] font-mono font-black text-white shrink-0"
+                            className="px-2 py-0.5 rounded text-[11px] font-mono font-black text-white shrink-0 border border-black/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
                             style={{ backgroundColor: displayRoute.color }}
                           >
                             {displayRoute.num}
@@ -128,7 +144,7 @@ export const RouteListSection: React.FC<RouteListSectionProps> = ({
                                 {!routeLoop.closed ? ' · Open' : ''}
                               </span>
                               {(route.paused || route.cityMandatePaused) && (
-                                <span className="px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-500/50 text-[9px] font-black uppercase text-amber-300 shrink-0">
+                                <span className="px-1.5 py-0.5 rounded bg-[#221506] border border-amber-500/55 text-[9px] font-black uppercase text-[#ffbe5c] shrink-0">
                                   Suspended
                                 </span>
                               )}
@@ -149,7 +165,7 @@ export const RouteListSection: React.FC<RouteListSectionProps> = ({
                               · {fleetLabel}
                               {distinctModels > 1 ? ' (Mixed)' : ''} ·{' '}
                               {(route.lastHourlyRiders || 0).toLocaleString()} pax/hr ·{' '}
-                              <span className="text-emerald-400">
+                              <span className="font-lcd text-[#7dff9b]">
                                 ${Math.round(rowDailyRev).toLocaleString()}/d
                               </span>
                             </div>

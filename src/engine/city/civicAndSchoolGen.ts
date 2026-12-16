@@ -199,14 +199,21 @@ export function placeCivicPoisAndSchools(
   }
 
   if (airportComplex) {
-    pois.push({
-      x: airportAnchor.x,
-      y: airportAnchor.y,
-      type: 'airport',
-      name: airportComplex.name,
-      icon: '✈️',
-      weight: 96,
-      shiftPattern: 'airport',
+    const anchors =
+      airportComplex.passengerAnchors && airportComplex.passengerAnchors.length > 0
+        ? airportComplex.passengerAnchors
+        : [airportAnchor];
+    anchors.forEach((anc, idx) => {
+      const suffix = String.fromCharCode(65 + idx);
+      pois.push({
+        x: anc.x,
+        y: anc.y,
+        type: 'airport',
+        name: idx === 0 ? airportComplex.name : `Concourse ${suffix}`,
+        icon: '✈️',
+        weight: idx === 0 ? 96 : 84,
+        shiftPattern: 'airport',
+      });
     });
   } else {
     placePOI(22, 126, 'airport', `${cityName} Intl. Airport`, '✈️', 96, 'airport');

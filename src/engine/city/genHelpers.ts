@@ -158,6 +158,7 @@ export interface CityGridBuffers {
   todArr: number[];
   islandTileSet: Set<number>;
   airportTileSet: Set<number>;
+  airportClearwaySet?: Set<number>;
   universityTileSet: Set<number>;
   portTileSet: Set<number>;
   airportFrontageSet: Set<number>;

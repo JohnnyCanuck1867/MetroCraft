@@ -13,6 +13,9 @@ import { StationRetailSlotSpec } from '../engine/stations';
 import { TrackTechSpecsInfo } from '../engine/trackCurves';
 import { NumericInput } from './NumericInput';
 import { Gauge, Layers, Music, PlusSquare, Store, Toilet, Bike } from 'lucide-react';
+import { ConsolePlate, HardSwitchKey, LcdWell } from './console/ConsolePrimitives';
+import { ENGRAVED_ON_GUNMETAL_STYLE } from './console/consoleTokens';
+import { CONSOLE_SUBWELL_CLASS } from './governance/governanceShared';
 
 export interface TerminalOverlayData {
   terminal: BusTerminal;
@@ -78,80 +81,82 @@ export const TerminalOverlays: React.FC<TerminalOverlaysProps> = ({
             left: Math.min(window.innerWidth - 260, Math.max(12, hoveredTerminal.clientX + 14)),
             top: Math.min(window.innerHeight - 190, Math.max(76, hoveredTerminal.clientY - 14)),
           }}
-          className="fixed z-30 pointer-events-none w-[248px] rounded-xl bg-slate-900/95 border border-emerald-500/45 shadow-2xl px-3 py-2.5 backdrop-blur-md"
+          className="fixed z-30 pointer-events-none w-[248px]"
         >
-          <div className="flex items-center justify-between gap-2">
-            <div className="text-[11px] font-extrabold text-white truncate">
-              {hoveredTerminal.terminal.name}
+          <ConsolePlate surface="gunmetal" className="px-3 py-2.5 border-emerald-500/55">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[11px] font-extrabold text-white truncate">
+                {hoveredTerminal.terminal.name}
+              </div>
+              <span
+                className="w-2.5 h-2.5 rounded-sm border border-white/60 shrink-0"
+                style={{ backgroundColor: hoveredTerminal.stats.canopyColor }}
+              />
             </div>
-            <span
-              className="w-2.5 h-2.5 rounded-sm border border-white/60 shrink-0"
-              style={{ backgroundColor: hoveredTerminal.stats.canopyColor }}
-            />
-          </div>
 
-          <div className="mt-1 flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-300">
-            <span>
-              Slots: {hoveredTerminal.stats.usedSlots}/{hoveredTerminal.stats.maxSlots}
-            </span>
-            <span>
-              Pax: {Math.round(hoveredTerminal.stats.paxRatio * 100)}% ·{' '}
-              {hoveredTerminal.terminal.speedLimitKmh ?? agencyBusTerminalSpeedLimit} km/h
-            </span>
-          </div>
-
-          {hoveredTerminal.terminal.incomplete && (
-            <div className="mt-1 text-[10px] font-bold text-amber-300">
-              Incomplete threshold — tap to rebuild In/Out
-            </div>
-          )}
-
-          {hoveredTerminal.stats.linkedTerminalNames.length > 0 && (
-            <div className="mt-1 text-[10px] text-amber-300 truncate">
-              Intermodal Complex: {hoveredTerminal.stats.linkedTerminalNames.join(', ')}
-            </div>
-          )}
-
-          {hoveredTerminal.linkedStationNames.length > 0 ? (
-            <div className="mt-1 text-[10px] text-sky-300 truncate">
-              Rail Transfer: {hoveredTerminal.linkedStationNames.join(', ')}
-            </div>
-          ) : hoveredTerminal.stats.pendingStationTileCount > 0 ? (
-            <div className="mt-1 text-[10px] text-orange-300 truncate">
-              Rail Transfer: Pending Construction (Bus open)
-            </div>
-          ) : null}
-
-          <div className="mt-1.5 flex flex-wrap gap-1">
-            {hoveredTerminal.stats.assignedRoutes.length === 0 ? (
-              <span className="text-[10px] text-slate-400">
-                {hoveredTerminal.terminal.mode === 'streetcar'
-                  ? 'No streetcar routes assigned'
-                  : 'No bus routes assigned'}
+            <div className="mt-1 flex items-center justify-between text-[10px] font-lcd tabular-nums text-slate-300">
+              <span>
+                Slots: {hoveredTerminal.stats.usedSlots}/{hoveredTerminal.stats.maxSlots}
               </span>
-            ) : (
-              hoveredTerminal.stats.assignedRoutes.slice(0, 6).map((ent) => (
-                <span
-                  key={ent.route.id}
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-950/90 border border-slate-800 text-[10px] font-bold text-white"
-                >
-                  <span
-                    className="w-2 h-2 rounded-full shrink-0"
-                    style={{ backgroundColor: ent.route.color }}
-                  />
-                  <span>
-                    #{ent.route.num}
-                    {ent.route.branchLetter}
-                  </span>
+              <span>
+                Pax: {Math.round(hoveredTerminal.stats.paxRatio * 100)}% ·{' '}
+                {hoveredTerminal.terminal.speedLimitKmh ?? agencyBusTerminalSpeedLimit} km/h
+              </span>
+            </div>
+
+            {hoveredTerminal.terminal.incomplete && (
+              <div className="mt-1 text-[10px] font-bold text-amber-300">
+                Incomplete threshold — tap to rebuild In/Out
+              </div>
+            )}
+
+            {hoveredTerminal.stats.linkedTerminalNames.length > 0 && (
+              <div className="mt-1 text-[10px] text-amber-300 truncate">
+                Intermodal Complex: {hoveredTerminal.stats.linkedTerminalNames.join(', ')}
+              </div>
+            )}
+
+            {hoveredTerminal.linkedStationNames.length > 0 ? (
+              <div className="mt-1 text-[10px] text-sky-300 truncate">
+                Rail Transfer: {hoveredTerminal.linkedStationNames.join(', ')}
+              </div>
+            ) : hoveredTerminal.stats.pendingStationTileCount > 0 ? (
+              <div className="mt-1 text-[10px] text-orange-300 truncate">
+                Rail Transfer: Pending Construction (Bus open)
+              </div>
+            ) : null}
+
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {hoveredTerminal.stats.assignedRoutes.length === 0 ? (
+                <span className="text-[10px]" style={ENGRAVED_ON_GUNMETAL_STYLE}>
+                  {hoveredTerminal.terminal.mode === 'streetcar'
+                    ? 'No streetcar routes assigned'
+                    : 'No bus routes assigned'}
                 </span>
-              ))
-            )}
-            {hoveredTerminal.stats.assignedRoutes.length > 6 && (
-              <span className="text-[10px] font-bold text-amber-300 px-1">
-                +{hoveredTerminal.stats.assignedRoutes.length - 6} more
-              </span>
-            )}
-          </div>
+              ) : (
+                hoveredTerminal.stats.assignedRoutes.slice(0, 6).map((ent) => (
+                  <span
+                    key={ent.route.id}
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#0d1218] border border-zinc-950/90 text-[10px] font-bold text-white"
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: ent.route.color }}
+                    />
+                    <span>
+                      #{ent.route.num}
+                      {ent.route.branchLetter}
+                    </span>
+                  </span>
+                ))
+              )}
+              {hoveredTerminal.stats.assignedRoutes.length > 6 && (
+                <span className="text-[10px] font-lcd text-amber-300 px-1">
+                  +{hoveredTerminal.stats.assignedRoutes.length - 6} more
+                </span>
+              )}
+            </div>
+          </ConsolePlate>
         </div>
       )}
 
@@ -162,247 +167,265 @@ export const TerminalOverlays: React.FC<TerminalOverlaysProps> = ({
             left: Math.min(window.innerWidth - 308, Math.max(12, terminalPopover.clientX + 12)),
             top: Math.min(window.innerHeight - 360, Math.max(76, terminalPopover.clientY - 18)),
           }}
-          className="fixed z-40 w-[294px] rounded-xl bg-slate-900/98 border border-emerald-500/60 shadow-2xl overflow-hidden backdrop-blur-md"
+          className="fixed z-40 w-[294px]"
         >
-          <div className="px-3 py-2 bg-slate-950/90 border-b border-slate-800 flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span
-                  className="w-2.5 h-2.5 rounded-sm border border-white/60 shrink-0"
-                  style={{ backgroundColor: terminalPopover.stats.canopyColor }}
-                />
-                <div className="text-xs font-extrabold text-white truncate">
-                  {terminalPopover.terminal.name}
-                </div>
-              </div>
-              <div className="text-[10px] text-slate-400">
-                {terminalPopover.stats.bayTileCount} bay tile
-                {terminalPopover.stats.bayTileCount === 1 ? '' : 's'} ·{' '}
-                {formatCapStatus(terminalPopover.stats)}
-                {terminalPopover.stats.kissAndRideCount > 0
-                  ? ` · ${terminalPopover.stats.kissAndRideCount} K&R`
-                  : ''}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onClosePopover}
-              className="w-6 h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold flex items-center justify-center shrink-0"
-              aria-label="Close Terminal Popover"
-            >
-              ×
-            </button>
-          </div>
-
-          <div className="p-2.5 space-y-2">
-            <div className="grid grid-cols-2 gap-1.5 text-[10.5px] font-mono tabular-nums">
-              <div className="px-2 py-1.5 rounded-lg bg-slate-950/90 border border-slate-800">
-                <div className="text-[9.5px] uppercase text-slate-400">
-                  {terminalPopover.terminal.mode === 'streetcar'
-                    ? 'Streetcar Slots'
-                    : 'Bus Bay Slots'}
-                </div>
-                <div
-                  className={`font-bold ${
-                    terminalPopover.stats.slotRatio > 1
-                      ? 'text-rose-400'
-                      : terminalPopover.stats.slotRatio > 0.85
-                      ? 'text-amber-300'
-                      : 'text-emerald-400'
-                  }`}
-                >
-                  {terminalPopover.stats.usedSlots} / {terminalPopover.stats.maxSlots}
-                </div>
-              </div>
-              <div className="px-2 py-1.5 rounded-lg bg-slate-950/90 border border-slate-800">
-                <div className="text-[9.5px] uppercase text-slate-400">Crowding</div>
-                <div
-                  className={`font-bold ${
-                    terminalPopover.stats.paxRatio > 1
-                      ? 'text-rose-400'
-                      : terminalPopover.stats.paxRatio > 0.72
-                      ? 'text-amber-300'
-                      : 'text-sky-300'
-                  }`}
-                >
-                  {terminalPopover.stats.hourlyPaxLoad.toLocaleString()} /{' '}
-                  {terminalPopover.stats.maxPaxCap.toLocaleString()} pax/hr
-                </div>
-              </div>
-            </div>
-
-            {/* Per-Terminal Bay Speed Limit Override */}
-            <div className="px-2.5 py-1.5 rounded-lg bg-slate-950/90 border border-slate-800 flex items-center justify-between gap-2">
+          <ConsolePlate surface="gunmetal" className="overflow-hidden border-emerald-500/65">
+            <div className="px-3 py-2 bg-[#12171e] border-b border-zinc-950/90 flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-[10px] font-bold text-slate-200 flex items-center gap-1">
-                  <Gauge className="w-3 h-3 text-emerald-400" />
-                  <span>Bay Speed Limit</span>
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className="w-2.5 h-2.5 rounded-sm border border-white/60 shrink-0"
+                    style={{ backgroundColor: terminalPopover.stats.canopyColor }}
+                  />
+                  <div className="text-xs font-extrabold text-white truncate">
+                    {terminalPopover.terminal.name}
+                  </div>
                 </div>
-                <div className="text-[9.5px] text-slate-400">
-                  {terminalPopover.terminal.speedLimitKmh !== undefined
-                    ? `Custom override (Agency ${agencyBusTerminalSpeedLimit})`
-                    : `Using agency default (${agencyBusTerminalSpeedLimit} km/h)`}
+                <div className="text-[10px]" style={ENGRAVED_ON_GUNMETAL_STYLE}>
+                  {terminalPopover.stats.bayTileCount} bay tile
+                  {terminalPopover.stats.bayTileCount === 1 ? '' : 's'} ·{' '}
+                  {formatCapStatus(terminalPopover.stats)}
+                  {terminalPopover.stats.kissAndRideCount > 0
+                    ? ` · ${terminalPopover.stats.kissAndRideCount} K&R`
+                    : ''}
                 </div>
               </div>
-              <div className="flex items-center gap-1 shrink-0">
-                <NumericInput
-                  value={terminalPopover.terminal.speedLimitKmh ?? agencyBusTerminalSpeedLimit}
-                  min={8}
-                  max={35}
-                  onChange={(val: number) =>
-                    onUpdateTerminalSpeedLimit(terminalPopover.terminal.id, Math.round(val))
-                  }
-                  ariaLabel="Terminal bay speed limit km/h"
-                  className="w-12 h-7 px-1.5 rounded bg-slate-900 border border-slate-700 text-xs font-mono font-bold text-white text-center"
-                />
-                <span className="text-[10px] text-slate-400">km/h</span>
-                {terminalPopover.terminal.speedLimitKmh !== undefined && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateTerminalSpeedLimit(terminalPopover.terminal.id, undefined)
-                    }
-                    className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[9.5px] font-bold text-sky-300"
-                    title="Reset to agency default"
-                  >
-                    Def
-                  </button>
-                )}
-              </div>
+              <HardSwitchKey
+                compact
+                tone="dark"
+                onClick={onClosePopover}
+                className="min-h-[28px] w-7 px-0 shrink-0"
+                aria-label="Close Terminal Popover"
+              >
+                ×
+              </HardSwitchKey>
             </div>
 
-            {terminalPopover.terminal.incomplete && (
-              <div className="px-2.5 py-1.5 rounded-lg bg-amber-950/60 border border-amber-500/40 text-[10.5px] font-semibold text-amber-200">
-                Entrance or Exit threshold is missing. Tap below to rebuild threshold edges and restore bus service.
-              </div>
-            )}
-
-            {terminalPopover.stats.linkedTerminalNames.length > 0 && (
-              <div className="px-2 py-1.5 rounded-lg bg-amber-950/40 border border-amber-500/35 text-[10.5px] text-amber-200">
-                <span className="font-bold text-amber-300">Intermodal Complex: </span>
-                Linked w/ {terminalPopover.stats.linkedTerminalNames.join(', ')}
-              </div>
-            )}
-
-            {terminalPopover.linkedStationNames.length > 0 ? (
-              <div className="px-2 py-1.5 rounded-lg bg-sky-950/40 border border-sky-500/30 text-[10.5px] text-sky-200">
-                <span className="font-bold text-sky-300">Direct Rail Transfer: </span>
-                {terminalPopover.linkedStationNames.join(', ')}
-              </div>
-            ) : terminalPopover.stats.pendingStationTileCount > 0 ? (
-              <div className="px-2 py-1.5 rounded-lg bg-orange-950/40 border border-orange-500/35 text-[10.5px] text-orange-200">
-                <span className="font-bold text-orange-300">Rail Transfer Pending: </span>
-                Attached station is still under construction. Bus bays are open now.
-              </div>
-            ) : null}
-
-            <div className="space-y-1 max-h-[120px] overflow-y-auto">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Assigned {terminalPopover.terminal.mode === 'streetcar' ? 'Streetcar' : 'Bus'} Routes ({terminalPopover.stats.assignedRoutes.length})
-              </div>
-              {terminalPopover.stats.assignedRoutes.length === 0 ? (
-                <div className="px-2 py-2 rounded-lg bg-slate-950/70 border border-slate-800 text-[10.5px] text-slate-400">
-                  Route {terminalPopover.terminal.mode === 'streetcar' ? 'streetcars' : 'buses'} through Entrance → Terminal → Exit to serve this terminal.
-                </div>
-              ) : (
-                terminalPopover.stats.assignedRoutes.map((ent) => (
-                  <button
-                    key={ent.route.id}
-                    type="button"
-                    onClick={() => onSelectRouteFromPopover(ent.route.id)}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950/80 hover:bg-slate-800/90 border border-slate-800 flex items-center gap-2 text-left transition"
-                  >
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: ent.route.color }}
-                    />
-                    <span className="text-[11px] font-extrabold text-white shrink-0">
-                      #{ent.route.num}
-                      {ent.route.branchLetter}
-                    </span>
-                    <span className="text-[10.5px] text-slate-300 truncate flex-1">
-                      {ent.route.name}
-                    </span>
-                    <span className="text-[9.5px] font-mono tabular-nums text-slate-400 shrink-0">
-                      {ent.usageType === 'through' ? 'Through 0.875×' : 'Term 1.0×'}
-                    </span>
-                  </button>
-                ))
-              )}
-            </div>
-
-            {/* Terminal Public Washroom & Standalone Retail Bay */}
-            <div className="px-2.5 py-2 rounded-lg bg-slate-950/90 border border-slate-800 space-y-1.5">
-              <div className="flex items-center justify-between text-[10px]">
-                <span className="font-bold uppercase tracking-wider text-slate-400">
-                  Terminal Amenities
-                </span>
-                <span className="font-mono text-slate-300">
-                  Daily Pax: {(terminalPopover.terminal.lastDailyPax ?? Math.round(terminalPopover.terminal.dailyPaxToday || 0)).toLocaleString()}
-                </span>
-              </div>
+            <div className="p-2.5 space-y-2">
               <div className="grid grid-cols-2 gap-1.5">
-                {terminalPopover.terminal.hasWashroom ? (
-                  <div className="px-2 py-1.5 rounded-lg bg-sky-950/40 border border-sky-500/35 text-[10px] text-sky-200 flex items-center gap-1">
-                    <Toilet className="w-3 h-3 shrink-0 text-sky-300" />
-                    <span className="truncate">
-                      WC Open · {washroomFee === 0 ? 'Free' : `$${washroomFee.toFixed(2)}`}
-                    </span>
+                <LcdWell
+                  tone={
+                    terminalPopover.stats.slotRatio > 1
+                      ? 'red'
+                      : terminalPopover.stats.slotRatio > 0.85
+                      ? 'amber'
+                      : 'green'
+                  }
+                  className="px-2 py-1.5"
+                >
+                  <div className="text-[9px] font-sans font-bold uppercase text-slate-400">
+                    {terminalPopover.terminal.mode === 'streetcar'
+                      ? 'Streetcar Slots'
+                      : 'Bus Bay Slots'}
                   </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => onBuyTerminalWashroom(terminalPopover.terminal.id)}
-                    className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-slate-200 flex items-center justify-center gap-1"
-                  >
-                    <Toilet className="w-3 h-3 text-sky-300" />
-                    <span>+ WC (${(INFRA_SPECS.public_washroom.cost ?? 0.45).toFixed(2)}M)</span>
-                  </button>
-                )}
+                  <div className="text-[11px] font-bold">
+                    {terminalPopover.stats.usedSlots} / {terminalPopover.stats.maxSlots}
+                  </div>
+                </LcdWell>
+                <LcdWell
+                  tone={
+                    terminalPopover.stats.paxRatio > 1
+                      ? 'red'
+                      : terminalPopover.stats.paxRatio > 0.72
+                      ? 'amber'
+                      : 'neutral'
+                  }
+                  className="px-2 py-1.5"
+                >
+                  <div className="text-[9px] font-sans font-bold uppercase text-slate-400">
+                    Crowding
+                  </div>
+                  <div className="text-[11px] font-bold">
+                    {terminalPopover.stats.hourlyPaxLoad.toLocaleString()} /{' '}
+                    {terminalPopover.stats.maxPaxCap.toLocaleString()}
+                  </div>
+                </LcdWell>
+              </div>
 
-                {terminalPopover.terminal.retailSpace ? (
-                  <div
-                    className={`px-2 py-1.5 rounded-lg border text-[10px] flex items-center gap-1 ${
-                      terminalPopover.terminal.retailSpace.status === 'active'
-                        ? 'bg-amber-950/40 border-amber-500/40 text-amber-200'
-                        : 'bg-slate-900 border-slate-700 text-slate-300'
-                    }`}
-                    title={`Opens at ${RETAIL_PAX_THRESHOLDS[0].toLocaleString()} pax/day (${RETAIL_OPEN_STREAK_DAYS}d); closes after ${RETAIL_CLOSE_STREAK_DAYS}d below`}
-                  >
-                    <Store className="w-3 h-3 shrink-0 text-amber-400" />
-                    <span className="truncate">
-                      {terminalPopover.terminal.retailSpace.status === 'active'
-                        ? 'Retail Active ($450/d)'
-                        : `Vacant (${terminalPopover.terminal.retailSpace.aboveStreakDays}/30d)`}
-                    </span>
+              {/* Per-Terminal Bay Speed Limit Override */}
+              <div className={`${CONSOLE_SUBWELL_CLASS} flex items-center justify-between gap-2`}>
+                <div className="min-w-0">
+                  <div className="text-[10px] font-bold text-slate-200 flex items-center gap-1">
+                    <Gauge className="w-3 h-3 text-emerald-400" />
+                    <span>Bay Speed Limit</span>
+                  </div>
+                  <div className="text-[9.5px] text-slate-400">
+                    {terminalPopover.terminal.speedLimitKmh !== undefined
+                      ? `Custom (Agency ${agencyBusTerminalSpeedLimit})`
+                      : `Agency default (${agencyBusTerminalSpeedLimit} km/h)`}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <NumericInput
+                    value={terminalPopover.terminal.speedLimitKmh ?? agencyBusTerminalSpeedLimit}
+                    min={8}
+                    max={35}
+                    onChange={(val: number) =>
+                      onUpdateTerminalSpeedLimit(terminalPopover.terminal.id, Math.round(val))
+                    }
+                    ariaLabel="Terminal bay speed limit km/h"
+                    className="w-12 h-7 px-1.5 rounded bg-[#0b1410] border border-zinc-950 text-xs font-lcd font-bold text-[#7dff9b] text-center"
+                  />
+                  <span className="text-[10px] text-slate-400">km/h</span>
+                  {terminalPopover.terminal.speedLimitKmh !== undefined && (
+                    <HardSwitchKey
+                      compact
+                      tone="frost"
+                      onClick={() =>
+                        onUpdateTerminalSpeedLimit(terminalPopover.terminal.id, undefined)
+                      }
+                      className="min-h-[26px] px-1.5 text-[9.5px]"
+                      title="Reset to agency default"
+                    >
+                      Def
+                    </HardSwitchKey>
+                  )}
+                </div>
+              </div>
+
+              {terminalPopover.terminal.incomplete && (
+                <div className="px-2.5 py-1.5 rounded-lg bg-[#241608] border border-amber-500/45 text-[10.5px] font-semibold text-amber-200">
+                  Entrance or Exit threshold is missing. Tap below to rebuild threshold edges and restore bus service.
+                </div>
+              )}
+
+              {terminalPopover.stats.linkedTerminalNames.length > 0 && (
+                <div className="px-2 py-1.5 rounded-lg bg-[#22170a] border border-amber-500/40 text-[10.5px] text-amber-200">
+                  <span className="font-bold text-amber-300">Intermodal Complex: </span>
+                  Linked w/ {terminalPopover.stats.linkedTerminalNames.join(', ')}
+                </div>
+              )}
+
+              {terminalPopover.linkedStationNames.length > 0 ? (
+                <div className="px-2 py-1.5 rounded-lg bg-[#0d1c29] border border-sky-500/35 text-[10.5px] text-sky-200">
+                  <span className="font-bold text-sky-300">Direct Rail Transfer: </span>
+                  {terminalPopover.linkedStationNames.join(', ')}
+                </div>
+              ) : terminalPopover.stats.pendingStationTileCount > 0 ? (
+                <div className="px-2 py-1.5 rounded-lg bg-[#24140a] border border-orange-500/40 text-[10.5px] text-orange-200">
+                  <span className="font-bold text-orange-300">Rail Transfer Pending: </span>
+                  Attached station is still under construction. Bus bays are open now.
+                </div>
+              ) : null}
+
+              <div className="space-y-1 max-h-[120px] overflow-y-auto">
+                <div
+                  className="text-[10px] font-bold uppercase tracking-wider"
+                  style={ENGRAVED_ON_GUNMETAL_STYLE}
+                >
+                  Assigned {terminalPopover.terminal.mode === 'streetcar' ? 'Streetcar' : 'Bus'} Routes ({terminalPopover.stats.assignedRoutes.length})
+                </div>
+                {terminalPopover.stats.assignedRoutes.length === 0 ? (
+                  <div className={`${CONSOLE_SUBWELL_CLASS} text-[10.5px] text-slate-400`}>
+                    Route {terminalPopover.terminal.mode === 'streetcar' ? 'streetcars' : 'buses'} through Entrance → Terminal → Exit to serve this terminal.
                   </div>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => onBuyTerminalRetail(terminalPopover.terminal.id)}
-                    title={`Threshold: ${RETAIL_PAX_THRESHOLDS[0].toLocaleString()} pax/day`}
-                    className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-amber-200 flex items-center justify-center gap-1"
-                  >
-                    <Store className="w-3 h-3 text-amber-400" />
-                    <span>+ Retail (${(INFRA_SPECS.retail_bay.cost ?? 1.25).toFixed(2)}M)</span>
-                  </button>
+                  terminalPopover.stats.assignedRoutes.map((ent) => (
+                    <button
+                      key={ent.route.id}
+                      type="button"
+                      onClick={() => onSelectRouteFromPopover(ent.route.id)}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#12171e] hover:bg-[#1a222d] border border-zinc-950/90 flex items-center gap-2 text-left transition cursor-pointer"
+                    >
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: ent.route.color }}
+                      />
+                      <span className="text-[11px] font-extrabold text-white shrink-0">
+                        #{ent.route.num}
+                        {ent.route.branchLetter}
+                      </span>
+                      <span className="text-[10.5px] text-slate-300 truncate flex-1">
+                        {ent.route.name}
+                      </span>
+                      <span className="text-[9.5px] font-lcd tabular-nums text-slate-400 shrink-0">
+                        {ent.usageType === 'through' ? 'Through 0.875×' : 'Term 1.0×'}
+                      </span>
+                    </button>
+                  ))
                 )}
               </div>
-            </div>
 
-            <button
-              type="button"
-              onClick={() => onExpandTerminal(terminalPopover.terminal)}
-              className="w-full min-h-[34px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-extrabold text-white flex items-center justify-center gap-1.5 transition"
-            >
-              <PlusSquare className="w-3.5 h-3.5" />
-              <span>
-                {terminalPopover.terminal.incomplete
-                  ? 'Rebuild Entrance / Exit'
-                  : '+ Expand / Link Station'}
-              </span>
-            </button>
-          </div>
+              {/* Terminal Public Washroom & Standalone Retail Bay */}
+              <div className={`${CONSOLE_SUBWELL_CLASS} space-y-1.5`}>
+                <div className="flex items-center justify-between text-[10px]">
+                  <span
+                    className="font-bold uppercase tracking-wider"
+                    style={ENGRAVED_ON_GUNMETAL_STYLE}
+                  >
+                    Terminal Amenities
+                  </span>
+                  <span className="font-lcd text-slate-300">
+                    Daily: {(terminalPopover.terminal.lastDailyPax ?? Math.round(terminalPopover.terminal.dailyPaxToday || 0)).toLocaleString()}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {terminalPopover.terminal.hasWashroom ? (
+                    <div className="px-2 py-1.5 rounded-lg bg-[#0d1d29] border border-sky-500/40 text-[10px] text-sky-200 flex items-center gap-1">
+                      <Toilet className="w-3 h-3 shrink-0 text-sky-300" />
+                      <span className="truncate">
+                        WC · {washroomFee === 0 ? 'Free' : `$${washroomFee.toFixed(2)}`}
+                      </span>
+                    </div>
+                  ) : (
+                    <HardSwitchKey
+                      compact
+                      tone="frost"
+                      onClick={() => onBuyTerminalWashroom(terminalPopover.terminal.id)}
+                      className="text-[10px]"
+                    >
+                      <Toilet className="w-3 h-3 shrink-0" />
+                      <span>+ WC (${(INFRA_SPECS.public_washroom.cost ?? 0.45).toFixed(2)}M)</span>
+                    </HardSwitchKey>
+                  )}
+
+                  {terminalPopover.terminal.retailSpace ? (
+                    <div
+                      className={`px-2 py-1.5 rounded-lg border text-[10px] flex items-center gap-1 ${
+                        terminalPopover.terminal.retailSpace.status === 'active'
+                          ? 'bg-[#22170a] border-amber-500/45 text-amber-200'
+                          : 'bg-[#12171e] border-zinc-950/90 text-slate-300'
+                      }`}
+                      title={`Opens at ${RETAIL_PAX_THRESHOLDS[0].toLocaleString()} pax/day (${RETAIL_OPEN_STREAK_DAYS}d); closes after ${RETAIL_CLOSE_STREAK_DAYS}d below`}
+                    >
+                      <Store className="w-3 h-3 shrink-0 text-amber-400" />
+                      <span className="truncate">
+                        {terminalPopover.terminal.retailSpace.status === 'active'
+                          ? 'Retail ($450/d)'
+                          : `Vacant (${terminalPopover.terminal.retailSpace.aboveStreakDays}/30d)`}
+                      </span>
+                    </div>
+                  ) : (
+                    <HardSwitchKey
+                      compact
+                      tone="amber"
+                      onClick={() => onBuyTerminalRetail(terminalPopover.terminal.id)}
+                      title={`Threshold: ${RETAIL_PAX_THRESHOLDS[0].toLocaleString()} pax/day`}
+                      className="text-[10px] text-amber-200"
+                    >
+                      <Store className="w-3 h-3 shrink-0 text-amber-300" />
+                      <span>+ Retail (${(INFRA_SPECS.retail_bay.cost ?? 1.25).toFixed(2)}M)</span>
+                    </HardSwitchKey>
+                  )}
+                </div>
+              </div>
+
+              <HardSwitchKey
+                compact
+                tone="emerald"
+                active
+                onClick={() => onExpandTerminal(terminalPopover.terminal)}
+                className="w-full min-h-[36px] text-xs"
+              >
+                <PlusSquare className="w-3.5 h-3.5" />
+                <span>
+                  {terminalPopover.terminal.incomplete
+                    ? 'Rebuild Entrance / Exit'
+                    : '+ Expand / Link Station'}
+                </span>
+              </HardSwitchKey>
+            </div>
+          </ConsolePlate>
         </div>
       )}
     </>
@@ -427,85 +450,99 @@ export const TrackTechOverlays: React.FC<TrackTechOverlaysProps> = ({
         left: Math.min(window.innerWidth - 318, Math.max(12, clientX + 12)),
         top: Math.min(window.innerHeight - 340, Math.max(76, clientY - 18)),
       }}
-      className="fixed z-40 w-[304px] rounded-xl bg-slate-900/98 border border-sky-500/60 shadow-2xl overflow-hidden backdrop-blur-md"
+      className="fixed z-40 w-[304px]"
     >
-      <div className="px-3 py-2 bg-slate-950/90 border-b border-slate-800 flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <div className="text-xs font-extrabold text-white truncate">
-            Track Tech Specs · {specs.modeLabel}
-          </div>
-          <div className="text-[10px] text-sky-300 truncate">
-            {specs.tierLabel} · {specs.trackCount}-Track
-            {specs.isViaductBridge ? ' · River Viaduct' : ''}
-            {specs.track.hasCrossover ? ' · Crossover (✕)' : ''}
-            {specs.track.isTailTrack ? ' · Tail Track' : ''}
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="w-6 h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold flex items-center justify-center shrink-0"
-          aria-label="Close Track Tech Specs"
-        >
-          ×
-        </button>
-      </div>
-
-      <div className="p-2.5 space-y-2">
-        <div className="grid grid-cols-2 gap-1.5 text-[10.5px] font-mono tabular-nums">
-          <div className="px-2 py-1.5 rounded-lg bg-slate-950/90 border border-slate-800">
-            <div className="text-[9.5px] uppercase text-slate-400">Curve Radius</div>
-            <div className="font-bold text-white">
-              {specs.minRadiusM ? `R ${Math.round(specs.minRadiusM)} m` : 'Straight Tangent'}
+      <ConsolePlate surface="gunmetal" className="overflow-hidden border-sky-400/65">
+        <div className="px-3 py-2 bg-[#12171e] border-b border-zinc-950/90 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-xs font-extrabold text-white truncate">
+              Track Tech Specs · {specs.modeLabel}
+            </div>
+            <div className="text-[10px] text-sky-300 truncate">
+              {specs.tierLabel} · {specs.trackCount}-Track
+              {specs.isViaductBridge ? ' · River Viaduct' : ''}
+              {specs.track.hasCrossover ? ' · Crossover (✕)' : ''}
+              {specs.track.isTailTrack ? ' · Tail Track' : ''}
             </div>
           </div>
-          <div className="px-2 py-1.5 rounded-lg bg-slate-950/90 border border-slate-800">
-            <div className="text-[9.5px] uppercase text-slate-400">Civil Speed Limit</div>
-            <div className="font-bold text-amber-300">{specs.civilMaxSpeed} km/h</div>
-          </div>
-          <div className="px-2 py-1.5 rounded-lg bg-slate-950/90 border border-slate-800">
-            <div className="text-[9.5px] uppercase text-slate-400">Section Length</div>
-            <div className="font-bold text-sky-300">
-              {specs.lengthM >= 1000
-                ? `${(specs.lengthM / 1000).toFixed(2)} km`
-                : `${Math.round(specs.lengthM)} m`}
-            </div>
-          </div>
-          <div className="px-2 py-1.5 rounded-lg bg-slate-950/90 border border-slate-800">
-            <div className="text-[9.5px] uppercase text-slate-400">Track Age</div>
-            <div className="font-bold text-emerald-300">
-              {specs.ageYears}y {specs.ageMonths}m (Day {specs.builtDay})
-            </div>
-          </div>
+          <HardSwitchKey
+            compact
+            tone="dark"
+            onClick={onClose}
+            className="min-h-[28px] w-7 px-0 shrink-0"
+            aria-label="Close Track Tech Specs"
+          >
+            ×
+          </HardSwitchKey>
         </div>
 
-        <div className="space-y-1">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Fleet Compatibility
+        <div className="p-2.5 space-y-2">
+          <div className="grid grid-cols-2 gap-1.5">
+            <LcdWell tone="neutral" className="px-2 py-1.5">
+              <div className="text-[9px] font-sans font-bold uppercase text-slate-400">
+                Curve Radius
+              </div>
+              <div className="text-[11px] font-bold text-white">
+                {specs.minRadiusM ? `R ${Math.round(specs.minRadiusM)} m` : 'Straight Tangent'}
+              </div>
+            </LcdWell>
+            <LcdWell tone="amber" className="px-2 py-1.5">
+              <div className="text-[9px] font-sans font-bold uppercase text-slate-400">
+                Civil Speed Limit
+              </div>
+              <div className="text-[11px] font-bold">{specs.civilMaxSpeed} km/h</div>
+            </LcdWell>
+            <LcdWell tone="neutral" className="px-2 py-1.5">
+              <div className="text-[9px] font-sans font-bold uppercase text-slate-400">
+                Section Length
+              </div>
+              <div className="text-[11px] font-bold text-sky-300">
+                {specs.lengthM >= 1000
+                  ? `${(specs.lengthM / 1000).toFixed(2)} km`
+                  : `${Math.round(specs.lengthM)} m`}
+              </div>
+            </LcdWell>
+            <LcdWell tone="green" className="px-2 py-1.5">
+              <div className="text-[9px] font-sans font-bold uppercase text-slate-400">
+                Track Age
+              </div>
+              <div className="text-[11px] font-bold">
+                {specs.ageYears}y {specs.ageMonths}m (D{specs.builtDay})
+              </div>
+            </LcdWell>
           </div>
-          <div className="max-h-[120px] overflow-y-auto space-y-1">
-            {specs.compatibleFleet.map((f) => (
-              <div
-                key={f.spec.id}
-                className={`px-2 py-1 rounded-lg border text-[10px] flex items-center justify-between gap-2 ${
-                  f.allowed
-                    ? 'bg-emerald-950/45 border-emerald-500/45 text-emerald-200'
-                    : 'bg-rose-950/45 border-rose-500/45 text-rose-200'
-                }`}
-              >
-                <span className="font-bold truncate">{f.spec.name}</span>
-                <span
-                  className={`font-extrabold uppercase tracking-wide shrink-0 ${
-                    f.allowed ? 'text-emerald-400' : 'text-rose-400'
+
+          <div className="space-y-1">
+            <div
+              className="text-[10px] font-bold uppercase tracking-wider"
+              style={ENGRAVED_ON_GUNMETAL_STYLE}
+            >
+              Fleet Compatibility
+            </div>
+            <div className="max-h-[120px] overflow-y-auto space-y-1">
+              {specs.compatibleFleet.map((f) => (
+                <div
+                  key={f.spec.id}
+                  className={`px-2 py-1 rounded-lg border text-[10px] flex items-center justify-between gap-2 ${
+                    f.allowed
+                      ? 'bg-[#0b1912] border-emerald-500/45 text-emerald-200'
+                      : 'bg-[#1c0d11] border-rose-500/45 text-rose-200'
                   }`}
                 >
-                  {f.allowed ? 'Yes' : 'No'}
-                </span>
-              </div>
-            ))}
+                  <span className="font-bold truncate">{f.spec.name}</span>
+                  <span
+                    className={`font-lcd font-extrabold uppercase tracking-wide shrink-0 ${
+                      f.allowed ? 'text-emerald-400' : 'text-rose-400'
+                    }`}
+                  >
+                    {f.allowed ? 'Yes' : 'No'}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
-      </div>
+      </ConsolePlate>
     </div>
   );
 };
@@ -567,260 +604,286 @@ export const StationOverlays: React.FC<StationOverlaysProps> = ({
         left: Math.min(window.innerWidth - 322, Math.max(12, clientX + 12)),
         top: Math.min(window.innerHeight - 480, Math.max(72, clientY - 18)),
       }}
-      className="fixed z-40 w-[312px] max-h-[82vh] overflow-y-auto rounded-xl bg-slate-900/98 border border-sky-500/60 shadow-2xl backdrop-blur-md"
+      className="fixed z-40 w-[312px]"
     >
-      <div className="px-3 py-2 bg-slate-950/90 border-b border-slate-800 flex items-center justify-between gap-2 sticky top-0 z-10">
-        <div className="min-w-0">
-          <div className="text-xs font-extrabold text-white truncate">{station.name}</div>
-          <div className="text-[10px] text-sky-300 truncate">
-            {isBareShell
-              ? 'Mode-Neutral Shell · Attach Platforms'
-              : `Tiers ${station.tiers.map((t) => (t > 0 ? `+${t}` : t)).join(', ') || '0'}${
-                  ugPlats.length ? ` · ${ugPlats.length} 3×1` : ''
-                } · ${crowding.statusLabel}`}
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="w-6 h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold flex items-center justify-center shrink-0"
-          aria-label="Close Station Popover"
-        >
-          ×
-        </button>
-      </div>
-
-      <div className="p-2.5 space-y-2">
-        <div className="grid grid-cols-2 gap-1.5 text-[10.5px] font-mono tabular-nums">
-          <div className="px-2 py-1.5 rounded-lg bg-slate-950/90 border border-slate-800">
-            <div className="text-[9.5px] uppercase text-slate-400">Hourly Load</div>
-            <div className="font-bold text-sky-300">
-              {crowding.hourlyPaxLoad.toLocaleString()} / {crowding.maxPaxCap.toLocaleString()}
+      <ConsolePlate
+        surface="gunmetal"
+        className="max-h-[82vh] overflow-y-auto border-sky-400/65"
+      >
+        <div className="px-3 py-2 bg-[#12171e] border-b border-zinc-950/90 flex items-center justify-between gap-2 sticky top-0 z-10">
+          <div className="min-w-0">
+            <div className="text-xs font-extrabold text-white truncate">{station.name}</div>
+            <div className="text-[10px] text-sky-300 truncate">
+              {isBareShell
+                ? 'Mode-Neutral Shell · Attach Platforms'
+                : `Tiers ${station.tiers.map((t) => (t > 0 ? `+${t}` : t)).join(', ') || '0'}${
+                    ugPlats.length ? ` · ${ugPlats.length} 3×1` : ''
+                  } · ${crowding.statusLabel}`}
             </div>
           </div>
-          <div className="px-2 py-1.5 rounded-lg bg-slate-950/90 border border-slate-800">
-            <div className="text-[9.5px] uppercase text-slate-400">Daily Foot Traffic</div>
-            <div className="font-bold text-emerald-300">{dailyPax.toLocaleString()} pax/d</div>
-          </div>
+          <HardSwitchKey
+            compact
+            tone="dark"
+            onClick={onClose}
+            className="min-h-[28px] w-7 px-0 shrink-0"
+            aria-label="Close Station Popover"
+          >
+            ×
+          </HardSwitchKey>
         </div>
 
-        {/* Attached Rail Platforms (Above-Ground + Underground) */}
-        <div className="px-2.5 py-2 rounded-lg bg-slate-950/90 border border-slate-800 space-y-1.5">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Attached Rail Platforms
+        <div className="p-2.5 space-y-2">
+          <div className="grid grid-cols-2 gap-1.5">
+            <LcdWell tone="neutral" className="px-2 py-1.5">
+              <div className="text-[9px] font-sans font-bold uppercase text-slate-400">
+                Hourly Load
+              </div>
+              <div className="text-[11px] font-bold text-sky-300">
+                {crowding.hourlyPaxLoad.toLocaleString()} / {crowding.maxPaxCap.toLocaleString()}
+              </div>
+            </LcdWell>
+            <LcdWell tone="green" className="px-2 py-1.5">
+              <div className="text-[9px] font-sans font-bold uppercase text-slate-400">
+                Daily Foot Traffic
+              </div>
+              <div className="text-[11px] font-bold">{dailyPax.toLocaleString()} pax/d</div>
+            </LcdWell>
           </div>
-          {isBareShell ? (
-            <div className="text-[10px] text-slate-400 leading-snug">
-              Bare Station Shell. Attach +1/0 platforms from a Rail project or tap{' '}
-              <strong className="text-sky-300">Upgrade Station</strong> below for underground levels.
+
+          {/* Attached Rail Platforms */}
+          <div className={`${CONSOLE_SUBWELL_CLASS} space-y-1.5`}>
+            <div
+              className="text-[10px] font-bold uppercase tracking-wider"
+              style={ENGRAVED_ON_GUNMETAL_STYLE}
+            >
+              Attached Rail Platforms
             </div>
-          ) : (
-            <div className="space-y-1">
-              {agPlats.map((ag) => (
-                <div
-                  key={ag.id}
-                  className="px-2 py-1 rounded bg-slate-900 border border-slate-800 flex items-center justify-between gap-2 text-[10px]"
-                >
-                  <span className="font-bold text-slate-200 truncate">
-                    Tier {ag.tier > 0 ? '+1' : '0'} ·{' '}
-                    <span className="text-amber-300">
-                      {ag.railSystem === 'subway' ? 'Subway' : 'LRT/SC'}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onToggleAboveGroundPlatformLayout(station.id, ag.id)}
-                    className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[9.5px] font-bold text-sky-300 shrink-0"
-                    title="Click to switch between Centre Island and Outer Side Platforms"
+            {isBareShell ? (
+              <div className="text-[10px] text-slate-400 leading-snug">
+                Bare Station Shell. Attach +1/0 platforms from a Rail project or tap{' '}
+                <strong className="text-sky-300">Upgrade Station</strong> below for underground levels.
+              </div>
+            ) : (
+              <div className="space-y-1">
+                {agPlats.map((ag) => (
+                  <div
+                    key={ag.id}
+                    className="px-2 py-1 rounded bg-[#0d1218] border border-zinc-950/90 flex items-center justify-between gap-2 text-[10px]"
                   >
-                    {ag.layout === 'side' ? 'Side Plats' : 'Centre Island'}
-                  </button>
-                </div>
-              ))}
-              {ugPlats.map((up) => (
-                <div
-                  key={up.id}
-                  className="px-2 py-1 rounded bg-slate-900 border border-slate-800 flex items-center justify-between gap-2 text-[10px]"
-                >
-                  <span className="font-bold text-slate-200 truncate">
-                    Tier {up.tier > 0 ? `+${up.tier}` : up.tier} (3×1 {up.orientation}) ·{' '}
-                    <span className={up.railSystem === 'light_rail' ? 'text-orange-300' : 'text-rose-300'}>
-                      {up.railSystem === 'light_rail' ? 'LRT/SC' : 'Subway'}
+                    <span className="font-bold text-slate-200 truncate">
+                      Tier {ag.tier > 0 ? '+1' : '0'} ·{' '}
+                      <span className="text-amber-300">
+                        {ag.railSystem === 'subway' ? 'Subway' : 'LRT/SC'}
+                      </span>
                     </span>
-                  </span>
-                  {up.tier >= 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => onToggleAboveGroundPlatformLayout(station.id, up.id)}
-                      className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[9.5px] font-bold text-sky-300 shrink-0"
+                    <HardSwitchKey
+                      compact
+                      tone="frost"
+                      onClick={() => onToggleAboveGroundPlatformLayout(station.id, ag.id)}
+                      className="min-h-[26px] px-2 text-[9.5px] shrink-0"
                       title="Click to switch between Centre Island and Outer Side Platforms"
                     >
-                      {up.layout === 'side' ? 'Side Plats' : 'Centre Island'}
-                    </button>
-                  ) : (
-                    <span className="font-mono text-[9.5px] text-slate-400">Underground</span>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Station Public Washrooms & Commercial Retail Tenancy */}
-        <div className="px-2.5 py-2 rounded-lg bg-slate-950/90 border border-slate-800 space-y-1.5">
-          <div className="flex items-center justify-between text-[10px]">
-            <span className="font-bold uppercase tracking-wider text-slate-400">
-              Station Amenities (Optional)
-            </span>
-            <span className="font-mono text-amber-300">
-              Retail: {activeRetailCount}/{retailList.length} active (max 9)
-            </span>
-          </div>
-
-          <div className="text-[10px] text-slate-300 flex items-center justify-between">
-            <span>
-              WC: <strong className="text-sky-300">{wcList.length}</strong> (
-              {washroomFee === 0 ? 'Free · +Rep' : `$${washroomFee.toFixed(2)} Fee`})
-            </span>
-            <span className="font-mono text-slate-400">
-              Next tier: {nextThreshold.toLocaleString()} pax/d
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-1.5">
-            {hasSurfaceWc ? (
-              <div className="px-2 py-1.5 rounded-lg bg-sky-950/40 border border-sky-500/35 text-[10px] text-sky-200 flex items-center gap-1">
-                <Toilet className="w-3 h-3 shrink-0 text-sky-300" />
-                <span className="truncate">Surface WC Open</span>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onBuyStationWashroom(station.id, 0)}
-                className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-slate-200 flex items-center justify-center gap-1"
-              >
-                <Toilet className="w-3 h-3 text-sky-300" />
-                <span>
-                  + L0 WC{isSandbox ? '' : ` ($${(INFRA_SPECS.public_washroom.cost ?? 0.45).toFixed(2)}M)`}
-                </span>
-              </button>
-            )}
-
-            {surfaceSlot && !surfaceRetailBuilt ? (
-              <button
-                type="button"
-                onClick={() => onBuyStationRetail(station.id, surfaceSlot)}
-                title="Surface concourse allows max 1 bay · Opens @ 2,000 pax/day (30d streak)"
-                className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-amber-200 flex items-center justify-center gap-1"
-              >
-                <Store className="w-3 h-3 text-amber-400" />
-                <span>
-                  + L0 Retail{isSandbox ? '' : ` ($${(INFRA_SPECS.retail_bay.cost ?? 1.25).toFixed(2)}M)`}
-                </span>
-              </button>
-            ) : nextAvailableSlot ? (
-              <button
-                type="button"
-                onClick={() => onBuyStationRetail(station.id, nextAvailableSlot)}
-                title={nextAvailableSlot.label}
-                className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-amber-200 flex items-center justify-center gap-1"
-              >
-                <Store className="w-3 h-3 text-amber-400" />
-                <span>+ {nextAvailableSlot.tier} Retail</span>
-              </button>
-            ) : (
-              <div className="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-[10px] text-slate-400 text-center">
-                Tier slots filled ({retailList.length}/9)
+                      {ag.layout === 'side' ? 'Side Plats' : 'Centre Island'}
+                    </HardSwitchKey>
+                  </div>
+                ))}
+                {ugPlats.map((up) => (
+                  <div
+                    key={up.id}
+                    className="px-2 py-1 rounded bg-[#0d1218] border border-zinc-950/90 flex items-center justify-between gap-2 text-[10px]"
+                  >
+                    <span className="font-bold text-slate-200 truncate">
+                      Tier {up.tier > 0 ? `+${up.tier}` : up.tier} (3×1 {up.orientation}) ·{' '}
+                      <span className={up.railSystem === 'light_rail' ? 'text-orange-300' : 'text-rose-300'}>
+                        {up.railSystem === 'light_rail' ? 'LRT/SC' : 'Subway'}
+                      </span>
+                    </span>
+                    {up.tier >= 0 ? (
+                      <HardSwitchKey
+                        compact
+                        tone="frost"
+                        onClick={() => onToggleAboveGroundPlatformLayout(station.id, up.id)}
+                        className="min-h-[26px] px-2 text-[9.5px] shrink-0"
+                        title="Click to switch between Centre Island and Outer Side Platforms"
+                      >
+                        {up.layout === 'side' ? 'Side Plats' : 'Centre Island'}
+                      </HardSwitchKey>
+                    ) : (
+                      <span className="font-lcd text-[9.5px] text-slate-400">Underground</span>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
           </div>
-        </div>
 
-        {/* Two-Tier Bike Parking + Licensed Busking Zone */}
-        <div className="px-2.5 py-2 rounded-lg bg-slate-950/90 border border-slate-800 space-y-1.5">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Bike Access &amp; Concourse Culture
-          </div>
-
-          <div className="grid grid-cols-2 gap-1.5">
-            {station.hasBikeRacks ? (
-              <div className="px-2 py-1.5 rounded-lg bg-emerald-950/35 border border-emerald-500/35 text-[10px] text-emerald-200 flex items-center gap-1">
-                <Bike className="w-3 h-3 shrink-0 text-emerald-300" />
-                <span className="truncate">Racks (+1t walk)</span>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onBuyStationBikeRacks(station.id)}
-                title="Zero-footprint entrance bike racks (+1 tile non-stacking catchment)"
-                className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-emerald-200 flex items-center justify-center gap-1"
+          {/* Station Public Washrooms & Commercial Retail Tenancy */}
+          <div className={`${CONSOLE_SUBWELL_CLASS} space-y-1.5`}>
+            <div className="flex items-center justify-between text-[10px]">
+              <span
+                className="font-bold uppercase tracking-wider"
+                style={ENGRAVED_ON_GUNMETAL_STYLE}
               >
-                <Bike className="w-3 h-3 text-emerald-400" />
-                <span>+ Racks{isSandbox ? '' : ' ($0.08M)'}</span>
-              </button>
-            )}
-
-            {station.bikeHubTile ? (
-              <div className="px-2 py-1.5 rounded-lg bg-teal-950/40 border border-teal-500/40 text-[10px] text-teal-200 flex items-center gap-1">
-                <Bike className="w-3 h-3 shrink-0 text-teal-300" />
-                <span className="truncate">1×1 Hub (+2t)</span>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onStartBuildBikeHub(station.id)}
-                title="1×1 adjacent Bike Locker Hub (+2 tiles non-stacking catchment; supersedes racks/P&R)"
-                className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-teal-200 flex items-center justify-center gap-1"
-              >
-                <Bike className="w-3 h-3 text-teal-400" />
-                <span>+ 1×1 Hub{isSandbox ? '' : ' ($0.45M)'}</span>
-              </button>
-            )}
-          </div>
-
-          <label
-            className={`px-2 py-1.5 rounded-lg border flex items-center justify-between gap-2 text-[10.5px] transition ${
-              buskerUnlocked
-                ? 'bg-slate-900 border-slate-700 text-slate-200 cursor-pointer hover:border-amber-500/50'
-                : 'bg-slate-950/60 border-slate-800/80 text-slate-500 cursor-not-allowed'
-            }`}
-            title={
-              buskerUnlocked
-                ? `Licensed Busking Zone (${buskerPermitFee === 0 ? 'Free Permit' : `$${buskerPermitFee}/mo`})`
-                : `Unlocks at ≥1,500 pax/day for 30 days (${buskerDays}/30d)`
-            }
-          >
-            <span className="flex items-center gap-1.5 min-w-0">
-              <Music
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  buskerEnabled ? 'text-amber-300' : 'text-slate-500'
-                }`}
-              />
-              <span className="truncate font-semibold">
-                Licensed Busking Zone
-                {!buskerUnlocked ? ` (${buskerDays}/30d)` : buskerPermitFee > 0 ? ` ($${buskerPermitFee}/mo)` : ''}
+                Station Amenities
               </span>
-            </span>
-            <input
-              type="checkbox"
-              disabled={!buskerUnlocked}
-              checked={buskerEnabled}
-              onChange={() => onToggleStationBusker(station.id)}
-              className="accent-amber-400 w-3.5 h-3.5 shrink-0"
-            />
-          </label>
-        </div>
+              <span className="font-lcd text-amber-300">
+                Retail: {activeRetailCount}/{retailList.length} (max 9)
+              </span>
+            </div>
 
-        <button
-          type="button"
-          onClick={() => onOpenStationBoxEditor(station)}
-          className="w-full min-h-[36px] px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-extrabold text-white flex items-center justify-center gap-1.5 transition"
-        >
-          <Layers className="w-3.5 h-3.5" />
-          <span>Upgrade Station</span>
-        </button>
-      </div>
+            <div className="text-[10px] text-slate-300 flex items-center justify-between">
+              <span>
+                WC: <strong className="text-sky-300">{wcList.length}</strong> (
+                {washroomFee === 0 ? 'Free · +Rep' : `$${washroomFee.toFixed(2)} Fee`})
+              </span>
+              <span className="font-lcd text-slate-400">
+                Next: {nextThreshold.toLocaleString()} pax/d
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              {hasSurfaceWc ? (
+                <div className="px-2 py-1.5 rounded-lg bg-[#0d1d29] border border-sky-500/40 text-[10px] text-sky-200 flex items-center gap-1">
+                  <Toilet className="w-3 h-3 shrink-0 text-sky-300" />
+                  <span className="truncate">Surface WC Open</span>
+                </div>
+              ) : (
+                <HardSwitchKey
+                  compact
+                  tone="frost"
+                  onClick={() => onBuyStationWashroom(station.id, 0)}
+                  className="text-[10px]"
+                >
+                  <Toilet className="w-3 h-3 shrink-0" />
+                  <span>
+                    + L0 WC{isSandbox ? '' : ` ($${(INFRA_SPECS.public_washroom.cost ?? 0.45).toFixed(2)}M)`}
+                  </span>
+                </HardSwitchKey>
+              )}
+
+              {surfaceSlot && !surfaceRetailBuilt ? (
+                <HardSwitchKey
+                  compact
+                  tone="amber"
+                  onClick={() => onBuyStationRetail(station.id, surfaceSlot)}
+                  title="Surface concourse allows max 1 bay · Opens @ 2,000 pax/day (30d streak)"
+                  className="text-[10px] text-amber-200"
+                >
+                  <Store className="w-3 h-3 shrink-0 text-amber-300" />
+                  <span>
+                    + L0 Retail{isSandbox ? '' : ` ($${(INFRA_SPECS.retail_bay.cost ?? 1.25).toFixed(2)}M)`}
+                  </span>
+                </HardSwitchKey>
+              ) : nextAvailableSlot ? (
+                <HardSwitchKey
+                  compact
+                  tone="amber"
+                  onClick={() => onBuyStationRetail(station.id, nextAvailableSlot)}
+                  title={nextAvailableSlot.label}
+                  className="text-[10px] text-amber-200"
+                >
+                  <Store className="w-3 h-3 shrink-0 text-amber-300" />
+                  <span>+ {nextAvailableSlot.tier} Retail</span>
+                </HardSwitchKey>
+              ) : (
+                <div className="px-2 py-1.5 rounded-lg bg-[#0d1218] border border-zinc-950/90 text-[10px] text-slate-400 text-center">
+                  Slots filled ({retailList.length}/9)
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Two-Tier Bike Parking + Licensed Busking Zone */}
+          <div className={`${CONSOLE_SUBWELL_CLASS} space-y-1.5`}>
+            <div
+              className="text-[10px] font-bold uppercase tracking-wider"
+              style={ENGRAVED_ON_GUNMETAL_STYLE}
+            >
+              Bike Access &amp; Concourse Culture
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              {station.hasBikeRacks ? (
+                <div className="px-2 py-1.5 rounded-lg bg-[#0b1912] border border-emerald-500/40 text-[10px] text-emerald-200 flex items-center gap-1">
+                  <Bike className="w-3 h-3 shrink-0 text-emerald-300" />
+                  <span className="truncate">Racks (+1t walk)</span>
+                </div>
+              ) : (
+                <HardSwitchKey
+                  compact
+                  tone="emerald"
+                  onClick={() => onBuyStationBikeRacks(station.id)}
+                  title="Zero-footprint entrance bike racks (+1 tile non-stacking catchment)"
+                  className="text-[10px]"
+                >
+                  <Bike className="w-3 h-3 shrink-0" />
+                  <span>+ Racks{isSandbox ? '' : ' ($0.08M)'}</span>
+                </HardSwitchKey>
+              )}
+
+              {station.bikeHubTile ? (
+                <div className="px-2 py-1.5 rounded-lg bg-[#0b1d1c] border border-teal-500/45 text-[10px] text-teal-200 flex items-center gap-1">
+                  <Bike className="w-3 h-3 shrink-0 text-teal-300" />
+                  <span className="truncate">1×1 Hub (+2t)</span>
+                </div>
+              ) : (
+                <HardSwitchKey
+                  compact
+                  tone="frost"
+                  onClick={() => onStartBuildBikeHub(station.id)}
+                  title="1×1 adjacent Bike Locker Hub (+2 tiles non-stacking catchment; supersedes racks/P&R)"
+                  className="text-[10px]"
+                >
+                  <Bike className="w-3 h-3 shrink-0" />
+                  <span>+ 1×1 Hub{isSandbox ? '' : ' ($0.45M)'}</span>
+                </HardSwitchKey>
+              )}
+            </div>
+
+            <div
+              className="px-2 py-1.5 rounded-lg border border-zinc-950/90 bg-[#0d1218] flex items-center justify-between gap-2 text-[10.5px]"
+              title={
+                buskerUnlocked
+                  ? `Licensed Busking Zone (${buskerPermitFee === 0 ? 'Free Permit' : `$${buskerPermitFee}/mo`})`
+                  : `Unlocks at ≥1,500 pax/day for 30 days (${buskerDays}/30d)`
+              }
+            >
+              <span className="flex items-center gap-1.5 min-w-0">
+                <Music
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    buskerEnabled ? 'text-amber-300' : 'text-slate-500'
+                  }`}
+                />
+                <span className="truncate font-semibold text-slate-200">
+                  Licensed Busking
+                  {!buskerUnlocked ? ` (${buskerDays}/30d)` : buskerPermitFee > 0 ? ` ($${buskerPermitFee}/mo)` : ''}
+                </span>
+              </span>
+              <HardSwitchKey
+                compact
+                tone={buskerEnabled ? 'amber' : 'dark'}
+                active={buskerEnabled}
+                disabled={!buskerUnlocked}
+                onClick={() => onToggleStationBusker(station.id)}
+                className="min-h-[26px] px-2 text-[9.5px] shrink-0"
+              >
+                {buskerEnabled ? 'ON' : 'OFF'}
+              </HardSwitchKey>
+            </div>
+          </div>
+
+          <HardSwitchKey
+            compact
+            tone="frost"
+            active
+            onClick={() => onOpenStationBoxEditor(station)}
+            className="w-full min-h-[36px] text-xs"
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>Upgrade Station</span>
+          </HardSwitchKey>
+        </div>
+      </ConsolePlate>
     </div>
   );
 };
-

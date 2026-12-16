@@ -7,6 +7,7 @@ import {
   isDividedTwoTileRoadTier,
 } from '../../types/game';
 import { idxOf, inBounds } from '../../engine/cityGenerator';
+import { checkAirportClearway } from '../../engine/city/airportGen';
 import {
   isNearAtGradeRegionalCrossing,
   isOnRegionalRailCrossingTile,
@@ -302,6 +303,11 @@ export function handleStationAndStopTool(ctx: TileToolContext): boolean {
       const lti = idxOf(lt.x, lt.y);
       if (st.zoneArr[lti] === 0 || st.roadTierArr[lti] > 0) {
         showToast('Turnaround loops must sit cleanly on non-road land parcels.');
+        return true;
+      }
+      const loopCw = checkAirportClearway(st, lt.x, lt.y, { tier: loopTier, kind: 'facility' });
+      if (loopCw.blocked) {
+        showToast(loopCw.reason || 'Turnaround loop blocked by Airport Runway Clearway.');
         return true;
       }
       if (loopTier === 0) {
@@ -678,6 +684,7 @@ export function handleStationAndStopTool(ctx: TileToolContext): boolean {
     setActiveTool({
       kind: 'edit_station_box',
       stationId: existing?.id || null,
+      stationName: existing ? existing.name : `${getStreetIntersectionName(st, sx, sy)} Station`,
       railSystem: tool.railSystem,
       selectedPlatId: initSelectedPlatId,
       sx,

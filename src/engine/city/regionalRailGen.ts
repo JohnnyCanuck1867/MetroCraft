@@ -24,6 +24,7 @@ export function generateRegionalRailLines(
     roadTierArr,
     regionalRowArr,
     airportTileSet,
+    airportClearwaySet,
     universityTileSet,
     portTileSet,
   } = buf;
@@ -79,7 +80,9 @@ export function generateRegionalRailLines(
     set.forEach((ti) => out.push({ x: ti % GRID_W, y: Math.floor(ti / GRID_W) }));
     return out;
   };
-  const airportCoords = collectTileCoords(airportTileSet);
+  const airportBlockedSet = new Set<number>(airportTileSet);
+  airportClearwaySet?.forEach((ti) => airportBlockedSet.add(ti));
+  const airportCoords = collectTileCoords(airportBlockedSet);
   const universityCoords = collectTileCoords(universityTileSet);
   const portCoords = collectTileCoords(portTileSet);
 
@@ -146,7 +149,7 @@ export function generateRegionalRailLines(
         if (
           zoneArr[ni] !== 0 &&
           roadTierArr[ni] === 0 &&
-          !airportTileSet.has(ni) &&
+          !airportBlockedSet.has(ni) &&
           !universityTileSet.has(ni) &&
           !portTileSet.has(ni) &&
           minDistToRamps(nx + 0.5, ny + 0.5) >= 2.6 &&

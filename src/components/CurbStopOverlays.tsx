@@ -1,6 +1,8 @@
 import React from 'react';
 import { DrawerKey, RouteServiceType } from '../types/game';
 import { CurbStopCluster } from '../engine/pathfinding';
+import { ConsolePlate, HardSwitchKey } from './console/ConsolePrimitives';
+import { ENGRAVED_ON_GUNMETAL_STYLE } from './console/consoleTokens';
 
 export interface StopClusterOverlayData {
   cluster: CurbStopCluster;
@@ -45,40 +47,42 @@ export const CurbStopOverlays: React.FC<CurbStopOverlaysProps> = ({
             left: Math.min(window.innerWidth - 235, Math.max(12, hoveredStopCluster.clientX + 14)),
             top: Math.min(window.innerHeight - 160, Math.max(76, hoveredStopCluster.clientY - 14)),
           }}
-          className="fixed z-30 pointer-events-none w-[220px] rounded-xl bg-slate-900/95 border border-sky-500/45 shadow-2xl px-3 py-2 backdrop-blur-md"
+          className="fixed z-30 pointer-events-none w-[220px]"
         >
-          <div className="text-[11px] font-extrabold text-white truncate">
-            {hoveredStopCluster.stopName}
-          </div>
-          <div className="text-[10px] text-slate-400">
-            {hoveredStopCluster.dirLabel} Curb ·{' '}
-            {hoveredStopCluster.cluster.category === 'Express'
-              ? 'Express'
-              : hoveredStopCluster.cluster.category === 'Night'
-              ? 'Overnight'
-              : 'Local'}{' '}
-            ({hoveredStopCluster.cluster.entries.length}{' '}
-            {hoveredStopCluster.cluster.entries.length === 1 ? 'route' : 'routes'})
-          </div>
-          <div className="mt-1.5 flex flex-wrap gap-1">
-            {hoveredStopCluster.cluster.entries.slice(0, 6).map((ent) => (
-              <span
-                key={`${ent.route.id}_${ent.stop.id}`}
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-950/90 border border-slate-800 text-[10px] font-bold text-white"
-              >
-                {renderCategoryShapeSvg(ent.category, ent.route.color)}
-                <span>
-                  #{ent.route.num}
-                  {ent.route.branchLetter}
+          <ConsolePlate surface="gunmetal" className="px-3 py-2 border-sky-400/55">
+            <div className="text-[11px] font-extrabold text-white truncate">
+              {hoveredStopCluster.stopName}
+            </div>
+            <div className="text-[10px]" style={ENGRAVED_ON_GUNMETAL_STYLE}>
+              {hoveredStopCluster.dirLabel} Curb ·{' '}
+              {hoveredStopCluster.cluster.category === 'Express'
+                ? 'Express'
+                : hoveredStopCluster.cluster.category === 'Night'
+                ? 'Overnight'
+                : 'Local'}{' '}
+              ({hoveredStopCluster.cluster.entries.length}{' '}
+              {hoveredStopCluster.cluster.entries.length === 1 ? 'route' : 'routes'})
+            </div>
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              {hoveredStopCluster.cluster.entries.slice(0, 6).map((ent) => (
+                <span
+                  key={`${ent.route.id}_${ent.stop.id}`}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#0d1218] border border-zinc-950/90 text-[10px] font-bold text-white"
+                >
+                  {renderCategoryShapeSvg(ent.category, ent.route.color)}
+                  <span>
+                    #{ent.route.num}
+                    {ent.route.branchLetter}
+                  </span>
                 </span>
-              </span>
-            ))}
-            {hoveredStopCluster.cluster.entries.length > 6 && (
-              <span className="text-[10px] font-bold text-amber-300 px-1">
-                +{hoveredStopCluster.cluster.entries.length - 6} more
-              </span>
-            )}
-          </div>
+              ))}
+              {hoveredStopCluster.cluster.entries.length > 6 && (
+                <span className="text-[10px] font-lcd text-amber-300 px-1">
+                  +{hoveredStopCluster.cluster.entries.length - 6} more
+                </span>
+              )}
+            </div>
+          </ConsolePlate>
         </div>
       )}
 
@@ -89,53 +93,56 @@ export const CurbStopOverlays: React.FC<CurbStopOverlaysProps> = ({
             left: Math.min(window.innerWidth - 275, Math.max(12, stopPopover.clientX + 12)),
             top: Math.min(window.innerHeight - 250, Math.max(76, stopPopover.clientY - 18)),
           }}
-          className="fixed z-40 w-[262px] rounded-xl bg-slate-900/98 border border-sky-500/60 shadow-2xl overflow-hidden backdrop-blur-md"
+          className="fixed z-40 w-[262px]"
         >
-          <div className="px-3 py-2 bg-slate-950/90 border-b border-slate-800 flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-xs font-extrabold text-white truncate">
-                {stopPopover.stopName}
+          <ConsolePlate surface="gunmetal" className="overflow-hidden border-sky-400/65">
+            <div className="px-3 py-2 bg-[#12171e] border-b border-zinc-950/90 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-xs font-extrabold text-white truncate">
+                  {stopPopover.stopName}
+                </div>
+                <div className="text-[10px]" style={ENGRAVED_ON_GUNMETAL_STYLE}>
+                  {stopPopover.dirLabel} Curb ·{' '}
+                  {stopPopover.cluster.category === 'Express'
+                    ? 'Express Tier'
+                    : stopPopover.cluster.category === 'Night'
+                    ? 'Overnight Tier'
+                    : 'Local Tier'}
+                </div>
               </div>
-              <div className="text-[10px] text-slate-400">
-                {stopPopover.dirLabel} Curb ·{' '}
-                {stopPopover.cluster.category === 'Express'
-                  ? 'Express Tier'
-                  : stopPopover.cluster.category === 'Night'
-                  ? 'Overnight Tier'
-                  : 'Local Tier'}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onClosePopover}
-              className="w-6 h-6 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold flex items-center justify-center shrink-0"
-              aria-label="Close Curb Stop Popover"
-            >
-              ×
-            </button>
-          </div>
-          <div className="p-2 max-h-[190px] overflow-y-auto space-y-1">
-            {stopPopover.cluster.entries.map((ent) => (
-              <button
-                key={`${ent.route.id}_${ent.stop.id}`}
-                type="button"
-                onClick={() => onSelectRouteFromPopover(ent.route.id)}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950/80 hover:bg-slate-800/90 border border-slate-800 flex items-center gap-2 text-left transition"
+              <HardSwitchKey
+                compact
+                tone="dark"
+                onClick={onClosePopover}
+                className="min-h-[28px] w-7 px-0 shrink-0"
+                aria-label="Close Curb Stop Popover"
               >
-                {renderCategoryShapeSvg(ent.category, ent.route.color)}
-                <span className="text-[11px] font-extrabold text-white shrink-0">
-                  #{ent.route.num}
-                  {ent.route.branchLetter}
-                </span>
-                <span className="text-[10.5px] text-slate-300 truncate flex-1">
-                  {ent.route.name}
-                </span>
-                <span className="text-[9.5px] font-mono text-slate-400 shrink-0">
-                  {ent.stop.manual ? 'Manual' : 'Auto'}
-                </span>
-              </button>
-            ))}
-          </div>
+                ×
+              </HardSwitchKey>
+            </div>
+            <div className="p-2 max-h-[190px] overflow-y-auto space-y-1">
+              {stopPopover.cluster.entries.map((ent) => (
+                <button
+                  key={`${ent.route.id}_${ent.stop.id}`}
+                  type="button"
+                  onClick={() => onSelectRouteFromPopover(ent.route.id)}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-[#12171e] hover:bg-[#1a222d] border border-zinc-950/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] flex items-center gap-2 text-left transition cursor-pointer"
+                >
+                  {renderCategoryShapeSvg(ent.category, ent.route.color)}
+                  <span className="text-[11px] font-extrabold text-white shrink-0">
+                    #{ent.route.num}
+                    {ent.route.branchLetter}
+                  </span>
+                  <span className="text-[10.5px] text-slate-300 truncate flex-1">
+                    {ent.route.name}
+                  </span>
+                  <span className="text-[9.5px] font-lcd text-slate-400 shrink-0">
+                    {ent.stop.manual ? 'Manual' : 'Auto'}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </ConsolePlate>
         </div>
       )}
     </>

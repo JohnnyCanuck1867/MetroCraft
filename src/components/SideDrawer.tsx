@@ -15,6 +15,8 @@ import { SystemMapPanel } from './panels/SystemMapPanel';
 import { useDraggableWindow } from '../hooks/useDraggableWindow';
 import { getModeBuildColor, hexToRgba } from '../utils/format';
 import { FleetPeriod } from '../engine/fleetMix';
+import { HardSwitchKey } from './console/ConsolePrimitives';
+import { ENGRAVED_ON_GUNMETAL_STYLE } from './console/consoleTokens';
 
 interface SideDrawerProps {
   activeDrawer: DrawerKey;
@@ -142,12 +144,16 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
               style={{ backgroundColor: activeModeColor }}
             />
           )}
-          <h2 className="text-sm font-extrabold tracking-tight text-white truncate">
+          <h2
+            className="text-sm font-extrabold tracking-tight text-white truncate"
+            style={activeModeColor ? undefined : ENGRAVED_ON_GUNMETAL_STYLE}
+          >
             {DRAWER_TITLES[activeDrawer]}
           </h2>
         </div>
-        <button
-          type="button"
+        <HardSwitchKey
+          tone="dark"
+          compact
           onClick={() => {
             if (activeDrawer === 'routes' && hasUnsavedRouteEdits) {
               setClosePromptToken((n) => n + 1);
@@ -155,11 +161,11 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
               onClose();
             }
           }}
-          className="min-w-[36px] min-h-[36px] rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/70 text-zinc-200 flex items-center justify-center cursor-pointer"
+          className="min-w-[36px] min-h-[36px] !px-2 shrink-0"
           aria-label="Close Drawer"
         >
           <X className="w-4 h-4" />
-        </button>
+        </HardSwitchKey>
       </div>
 
       {/* Scrollable Body */}

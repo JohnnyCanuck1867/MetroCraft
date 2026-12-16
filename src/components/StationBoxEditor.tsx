@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   ActiveTool,
   GameState,
@@ -10,7 +10,6 @@ import {
   getRetailThreshold,
   StationPlatform,
   StationWashroom,
-  UndergroundTier,
 } from '../types/game';
 import {
   buildPlatformTiles,
@@ -23,7 +22,7 @@ import {
   tryRotatePlatform,
   validatePlatformPlacement,
 } from '../engine/stations';
-import { useDraggableWindow } from '../hooks/useDraggableWindow';
+import { getStreetIntersectionName } from '../engine/pathfinding';
 import {
   ArrowDown,
   ArrowDownToLine,
@@ -31,12 +30,19 @@ import {
   ArrowRight,
   ArrowUp,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Layers,
   Plus,
   RotateCw,
+  Store,
+  Toilet,
   Trash2,
   X,
 } from 'lucide-react';
+import { ConsolePlate, HardSwitchKey, LcdWell } from './console/ConsolePrimitives';
+import { ENGRAVED_ON_GUNMETAL_STYLE } from './console/consoleTokens';
+import { CONSOLE_SUBWELL_CLASS } from './governance/governanceShared';
 
 type EditBoxTool = Extract<ActiveTool, { kind: 'edit_station_box' }>;
 
@@ -44,6 +50,8 @@ interface StationBoxEditorProps {
   gameState: GameState;
   tool: EditBoxTool;
   isDrafting: boolean;
+  inlineToast?: string | null;
+  topOffsetPx?: number;
   onUpdateTool: (next: EditBoxTool) => void;
   onConfirm: () => void;
   onCancel: () => void;
@@ -55,17 +63,15 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
   gameState,
   tool,
   isDrafting,
+  inlineToast,
+  topOffsetPx,
   onUpdateTool,
   onConfirm,
   onCancel,
 }) => {
-  const winRef = useRef<HTMLDivElement | null>(null);
-  const { dragStyle, dragHandleProps } = useDraggableWindow(
-    winRef,
-    `${tool.sx}_${tool.sy}_${tool.stationId || 'new'}`
-  );
   const [blockedHint, setBlockedHint] = useState<string | null>(null);
   const [newAboveGroundLayout, setNewAboveGroundLayout] = useState<PlatformLayoutType>('island');
+  const [amenitiesOpen, setAmenitiesOpen] = useState(false);
   const isSandbox = gameState.gameMode === 'sandbox';
 
   const existingStation = tool.stationId
@@ -73,6 +79,10 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
     : null;
   const savedPlatIds = new Set((existingStation?.platforms || []).map((p) => p.id));
   const savedShafts = new Set(existingStation?.shaftTiers || []);
+
+  const defaultStationName =
+    existingStation?.name || `${getStreetIntersectionName(gameState, tool.sx, tool.sy)} Station`;
+  const stationNameValue = tool.stationName ?? defaultStationName;
 
   const tier = tool.activeTier;
   const spec = STATION_TIER_COSTS[tier];
@@ -236,7 +246,13 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
         ? tool.draftShafts.filter((s) => s !== tier)
         : tool.draftShafts;
 
-    const nextCost = computeStationBoxDeltaCost(existingStation, nextPlatforms, nextShafts);
+    const nextCost = computeStationBoxDeltaCost(
+      existingStation,
+      nextPlatforms,
+      nextShafts,
+      draftRetail,
+      draftWashrooms
+    );
 
     onUpdateTool({
       ...tool,
@@ -259,7 +275,13 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
     }
     setBlockedHint(null);
     const nextShafts: (-1 | -2)[] = [...tool.draftShafts, tier];
-    const nextCost = computeStationBoxDeltaCost(existingStation, tool.draftPlatforms, nextShafts);
+    const nextCost = computeStationBoxDeltaCost(
+      existingStation,
+      tool.draftPlatforms,
+      nextShafts,
+      draftRetail,
+      draftWashrooms
+    );
     onUpdateTool({
       ...tool,
       selectedPlatId: null,
@@ -299,7 +321,13 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
       nextPlatforms = nextPlatforms.filter((p) => p.tier !== -3 || savedPlatIds.has(p.id));
     }
 
-    const nextCost = computeStationBoxDeltaCost(existingStation, nextPlatforms, nextShafts);
+    const nextCost = computeStationBoxDeltaCost(
+      existingStation,
+      nextPlatforms,
+      nextShafts,
+      draftRetail,
+      draftWashrooms
+    );
     const nextUnsavedOnTier = nextPlatforms.find(
       (p) => p.tier === tier && !savedPlatIds.has(p.id)
     );
@@ -339,7 +367,13 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
     } else if (shTier === -2) {
       nextPlatforms = nextPlatforms.filter((p) => p.tier !== -3 || savedPlatIds.has(p.id));
     }
-    const nextCost = computeStationBoxDeltaCost(existingStation, nextPlatforms, nextShafts);
+    const nextCost = computeStationBoxDeltaCost(
+      existingStation,
+      nextPlatforms,
+      nextShafts,
+      draftRetail,
+      draftWashrooms
+    );
     onUpdateTool({
       ...tool,
       selectedPlatId: null,
@@ -349,7 +383,7 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
     });
   };
 
-  // Active target for the 4-way D-Pad + Center Rotate (either selected draft platform OR new candidate)
+  // Active target for the 44px 4-way D-Pad + Center Rotate
   const targetId = selectedDraftPlat ? selectedDraftPlat.id : null;
   const targetOri = selectedDraftPlat ? selectedDraftPlat.orientation : tool.orientation;
   const targetAnchorX = selectedDraftPlat ? selectedDraftPlat.anchorX : tool.anchorX;
@@ -601,133 +635,180 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
     });
   };
 
+  const hasNameEdit = Boolean(
+    existingStation &&
+      tool.stationName !== undefined &&
+      tool.stationName.trim().length > 0 &&
+      tool.stationName.trim() !== existingStation.name
+  );
   const hasChanges =
+    hasNameEdit ||
     tool.draftPlatforms.some((p) => !savedPlatIds.has(p.id)) ||
     tool.draftShafts.some((s) => !savedShafts.has(s)) ||
     draftRetail.some((r) => !savedRetailIds.has(r.id)) ||
     draftWashrooms.some((w) => !savedWcIds.has(w.id));
   const hasAtLeastOnePlatform =
     tool.draftPlatforms.length > 0 || Boolean(existingStation?.tiers.some((t) => t >= 0));
-  const sysTitle = tool.railSystem === 'lrt_sc' ? 'LRT / SC' : 'Subway';
+  const sysTitle = tool.railSystem === 'lrt_sc' ? 'LRT/SC' : 'Subway';
+
+  const statusTone = inlineToast
+    ? 'text-[#fff1d0]'
+    : blockedHint || (showDPad && !selectedDraftPlat && !validation.valid)
+    ? 'text-rose-300'
+    : maxAllowed === 0
+    ? 'text-amber-300'
+    : 'text-[#7dff9b]';
+
+  const statusText = inlineToast
+    ? inlineToast
+    : blockedHint
+    ? blockedHint
+    : maxAllowed === 0
+    ? `Place a 3×1 Platform or 1×1 Shaft at tier ${tier + 1} first.`
+    : selectedDraftPlat
+    ? `Editing ${spec.label} · D-Pad shifts or ↻ rotates`
+    : showDPad
+    ? validation.valid
+      ? `${sysTitle} (${tool.sx}, ${tool.sy}) · ${spec.label} ready`
+      : validation.reason
+    : `${sysTitle} (${tool.sx}, ${tool.sy}) · ${spec.label} full`;
+
+  const wcTierChoices = ([0, tier] as PlatformTier[]).filter(
+    (v, i, arr) => arr.indexOf(v) === i && (v === 0 || tierPlats.length > 0)
+  );
+  const retailChoices = allRetailSlotSpecs.filter((s) => s.tier === 0 || s.tier === tier);
 
   return (
-    <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1rem)] max-w-md pointer-events-auto">
+    <>
+      {/* 1. TOP-CENTER POD: Editable LCD Station Name + Cost + Done / Cancel */}
       <div
-        ref={winRef}
-        style={{
-          ...dragStyle,
-          background:
-            'linear-gradient(160deg, var(--mc-gunmetal-top) 0%, var(--mc-gunmetal-bottom) 100%)',
-          boxShadow: '0 20px 44px rgba(0,0,0,0.68), inset 0 1px 0 var(--mc-gunmetal-bevel)',
-        }}
-        className="border border-zinc-950/90 rounded-2xl overflow-hidden text-slate-100"
+        style={{ ['--station-top' as string]: `${topOffsetPx ?? 74}px` }}
+        className="fixed left-1/2 -translate-x-1/2 top-[calc(var(--station-top)+44px)] sm:top-[var(--station-top)] z-30 w-[calc(100vw-1rem)] max-w-[468px] pointer-events-auto"
       >
-        {/* Draggable Panel Header */}
-        <div
-          {...dragHandleProps}
-          className="px-3.5 py-2.5 bg-zinc-950/85 border-b border-zinc-900 flex items-center justify-between gap-2 cursor-move select-none touch-none"
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <Layers className="w-4 h-4 text-sky-400 shrink-0" />
-            <div className="min-w-0">
-              <div className="text-xs font-extrabold text-white truncate">
-                {existingStation ? `Expand: ${existingStation.name}` : `New 3D ${sysTitle} Station Box`}
-              </div>
-              <div className="text-[10px] text-slate-400">
-                1×1 Surface ({tool.sx}, {tool.sy}) · Drag header to move panel
-              </div>
-            </div>
+        <ConsolePlate surface="gunmetal" className="px-2.5 py-2 space-y-1.5">
+          <div className="flex items-center gap-1.5">
+            <Layers className="w-4 h-4 text-sky-300 shrink-0" />
+            <input
+              type="text"
+              value={stationNameValue}
+              onChange={(e) => onUpdateTool({ ...tool, stationName: e.target.value })}
+              aria-label="Station Name"
+              placeholder="Station Name"
+              className="flex-1 min-w-0 min-h-[34px] px-2.5 rounded-lg bg-[#0b1410] border border-zinc-950 shadow-[inset_0_2px_5px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.08)] font-lcd text-xs text-[#7dff9b] placeholder:text-emerald-900 focus:outline-none focus:border-emerald-400/75"
+            />
+            {isSandbox ? (
+              <LcdWell tone="amber" className="px-2 py-1 text-[10px] shrink-0">
+                SANDBOX
+              </LcdWell>
+            ) : (
+              <LcdWell className="px-2 py-1 text-[11px] shrink-0">
+                ${deltaCost.toFixed(2)}M
+              </LcdWell>
+            )}
+            <HardSwitchKey
+              compact
+              tone="dark"
+              onClick={onCancel}
+              aria-label="Cancel Station Editor"
+              title="Cancel"
+              className="shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Cancel</span>
+            </HardSwitchKey>
+            <HardSwitchKey
+              compact
+              tone="emerald"
+              active={hasChanges && hasAtLeastOnePlatform}
+              disabled={!hasChanges || !hasAtLeastOnePlatform}
+              onClick={onConfirm}
+              className="shrink-0"
+            >
+              <Check className="w-3.5 h-3.5" />
+              <span>{isDrafting ? 'Add' : 'Done'}</span>
+            </HardSwitchKey>
           </div>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="min-h-[30px] min-w-[30px] rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center"
-            title="Cancel Station Editor"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
 
-        <div className="p-3 space-y-2.5">
-          {/* Tier Selector (+1 / 0 / -1 / -2 / -3) */}
+          <div
+            className={`px-2 py-1 rounded-md bg-[#0b1016] border border-zinc-950/90 text-[10.5px] font-medium truncate ${statusTone}`}
+            title={statusText}
+          >
+            {statusText}
+          </div>
+        </ConsolePlate>
+      </div>
+
+      {/* 2. BOTTOM-LEFT POD: Depth Selector + 44px Tactile D-Pad & Rotate + Platform Actions */}
+      <div className="fixed left-2.5 sm:left-4 bottom-[62px] sm:bottom-3.5 z-30 w-[calc(100vw-1.25rem)] max-w-[356px] pointer-events-auto">
+        <ConsolePlate surface="gunmetal" className="p-2.5 space-y-2">
+          {/* Depth Strip (+1 / 0 / -1 / -2 / -3) */}
           <div className="grid grid-cols-5 gap-1">
             {TIERS.map((t) => {
               const count = tool.draftPlatforms.filter((p) => p.tier === t).length;
               const isShaft = (t === -1 || t === -2) && tool.draftShafts.includes(t);
               const maxTierCount = getMaxPlatformsForTier(tool.draftPlatforms, tool.draftShafts, t);
               const isSelected = tier === t;
-              const shortLabel =
-                t === 1
-                  ? '+1 Elev'
-                  : t === 0
-                  ? '0 Surf'
-                  : t === -1
-                  ? '-1 Shal'
-                  : t === -2
-                  ? '-2 Med'
-                  : '-3 Deep';
+              const shortTag = t > 0 ? `+${t}` : `${t}`;
               return (
-                <button
+                <HardSwitchKey
                   key={t}
-                  type="button"
+                  compact
+                  tone={isSelected ? 'frost' : 'dark'}
+                  active={isSelected}
                   onClick={() => selectTier(t)}
-                  className={`py-1.5 px-1.5 rounded-xl border text-left transition ${
-                    isSelected
-                      ? 'bg-sky-600/25 border-sky-400 text-white'
-                      : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 text-slate-300'
-                  }`}
+                  className="flex-col min-h-[42px] py-1 px-1 gap-0.5 leading-none"
+                  title={STATION_TIER_COSTS[t].label}
                 >
-                  <div className="text-[10.5px] font-extrabold leading-tight truncate">
-                    {shortLabel}
-                  </div>
-                  <div
-                    className={`mt-0.5 inline-block px-1 rounded text-[9.5px] font-mono ${
-                      count > 0
-                        ? 'bg-emerald-500/20 text-emerald-300'
+                  <span className="text-[11px] font-extrabold">{shortTag}</span>
+                  <span
+                    className={`font-lcd text-[9px] ${
+                      isSelected
+                        ? 'text-slate-900 font-bold'
+                        : count > 0
+                        ? 'text-emerald-300'
                         : isShaft
-                        ? 'bg-cyan-500/20 text-cyan-300'
-                        : 'bg-slate-800 text-slate-400'
+                        ? 'text-cyan-300'
+                        : 'text-slate-400'
                     }`}
                   >
                     {isShaft ? '1×1 E' : `${count}/${Math.max(1, maxTierCount)}`}
-                  </div>
-                </button>
+                  </span>
+                </HardSwitchKey>
               );
             })}
           </div>
 
-          {/* Existing/Drafted Items on Selected Tier */}
+          {/* Existing / Drafted Platforms & Shafts on Selected Tier */}
           {(tierPlats.length > 0 || hasShaftHere) && (
-            <div className="space-y-1">
+            <div className="space-y-1 max-h-[82px] overflow-y-auto">
               {tierPlats.map((p, idx) => {
                 const isSaved = savedPlatIds.has(p.id);
                 const isActive = selectedDraftPlat?.id === p.id;
                 return (
                   <div
                     key={p.id}
-                    className={`px-2.5 py-1.5 rounded-xl border flex items-center justify-between text-[11px] transition ${
+                    className={`px-2 py-1 rounded-lg border flex items-center justify-between gap-1.5 text-[10.5px] transition ${
                       isActive
-                        ? 'bg-sky-950/60 border-amber-400/80 text-white'
-                        : 'bg-slate-950/80 border-slate-800 text-slate-200'
+                        ? 'bg-[#162738] border-sky-400/80 text-white'
+                        : 'bg-[#12171e] border-zinc-950/90 text-slate-300'
                     }`}
                   >
                     <button
                       type="button"
                       disabled={isSaved}
                       onClick={() => !isSaved && handleSelectDraftPlatform(p)}
-                      className="flex-1 text-left flex items-center gap-1.5 disabled:cursor-default"
+                      className="flex-1 min-w-0 text-left truncate disabled:cursor-default"
                     >
-                      <span>
-                        Platform #{idx + 1} · {p.orientation === 'H' ? 'Horiz 3×1' : 'Vert 1×3'} (
-                        {p.anchorX},{p.anchorY}) {isSaved ? '· Built' : isActive ? '· Editing' : '· Tap to Move'}
-                      </span>
+                      #{idx + 1} · {p.orientation === 'H' ? '3×1' : '1×3'} ({p.anchorX},{p.anchorY}){' '}
+                      {isSaved ? '· Built' : isActive ? '· Editing' : '· Tap'}
                     </button>
                     {!isSaved && (
                       <button
                         type="button"
                         onClick={() => handleRemoveDraftPlatform(p.id)}
-                        className="text-rose-400 hover:text-rose-300 p-1"
+                        className="text-rose-400 hover:text-rose-300 p-0.5 shrink-0"
                         title="Remove draft platform"
+                        aria-label="Remove draft platform"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -737,16 +818,17 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
               })}
 
               {hasShaftHere && (
-                <div className="px-2.5 py-1.5 rounded-xl bg-cyan-950/40 border border-cyan-500/40 flex items-center justify-between text-[11px] text-cyan-200">
-                  <span>
-                    1×1 Express Shaft ({wasSavedShaft ? 'Roughed-In · 60% upgrade' : 'Draft'})
+                <div className="px-2 py-1 rounded-lg bg-[#0e2026] border border-cyan-500/45 flex items-center justify-between gap-1.5 text-[10.5px] text-cyan-200">
+                  <span className="truncate">
+                    1×1 Shaft ({wasSavedShaft ? 'Roughed-In · 60%' : 'Draft'})
                   </span>
                   {!wasSavedShaft && (tier === -1 || tier === -2) && (
                     <button
                       type="button"
                       onClick={() => handleRemoveDraftShaft(tier)}
-                      className="text-rose-400 hover:text-rose-300 p-1"
+                      className="text-rose-400 hover:text-rose-300 p-0.5 shrink-0"
                       title="Remove draft shaft"
+                      aria-label="Remove draft shaft"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -756,120 +838,91 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
             </div>
           )}
 
-          {/* 4-Way D-Pad + Center Rotate Controller */}
+          {/* 44px 4-Way D-Pad + Center Rotate + Platform Controls */}
           {showDPad && (
-            <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
-              <div className="flex items-center gap-3">
-                {/* Compact D-Pad */}
-                <div className="grid grid-cols-3 gap-1 shrink-0">
-                  <div />
-                  <button
-                    type="button"
-                    onClick={() => handleNudge(nudgeUp)}
-                    className={`w-9 h-9 rounded-lg border flex items-center justify-center transition ${
-                      nudgeUp?.valid
-                        ? 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-white active:scale-95'
-                        : 'bg-slate-900/60 border-slate-800 text-slate-600 cursor-not-allowed'
-                    }`}
-                    title={nudgeUp?.valid ? 'Shift platform North (↑)' : nudgeUp?.reason}
-                  >
-                    <ArrowUp className="w-4 h-4" />
-                  </button>
-                  <div />
+            <div className={`${CONSOLE_SUBWELL_CLASS} flex items-center gap-2.5`}>
+              {/* 44px D-Pad */}
+              <div className="grid grid-cols-3 gap-1 shrink-0">
+                <div />
+                <HardSwitchKey
+                  tone={nudgeUp?.valid ? 'dark' : 'dark'}
+                  disabled={!nudgeUp?.valid}
+                  onClick={() => handleNudge(nudgeUp)}
+                  className="w-[44px] h-[44px] min-h-[44px] p-0"
+                  title={nudgeUp?.valid ? 'Shift North (↑)' : nudgeUp?.reason}
+                  aria-label="Shift platform North"
+                >
+                  <ArrowUp className="w-4 h-4" />
+                </HardSwitchKey>
+                <div />
 
-                  <button
-                    type="button"
-                    onClick={() => handleNudge(nudgeLeft)}
-                    className={`w-9 h-9 rounded-lg border flex items-center justify-center transition ${
-                      nudgeLeft?.valid
-                        ? 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-white active:scale-95'
-                        : 'bg-slate-900/60 border-slate-800 text-slate-600 cursor-not-allowed'
-                    }`}
-                    title={nudgeLeft?.valid ? 'Shift platform West (←)' : nudgeLeft?.reason}
-                  >
-                    <ArrowLeft className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleRotate}
-                    className={`w-9 h-9 rounded-lg border flex items-center justify-center transition ${
-                      rotateRes?.valid
-                        ? 'bg-sky-600/35 hover:bg-sky-600/55 border-sky-400 text-sky-200 active:scale-95'
-                        : 'bg-slate-900/60 border-slate-800 text-slate-600 cursor-not-allowed'
-                    }`}
-                    title={rotateRes?.valid ? 'Rotate 90° (3×1 ↔ 1×3)' : rotateRes?.reason}
-                  >
-                    <RotateCw className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleNudge(nudgeRight)}
-                    className={`w-9 h-9 rounded-lg border flex items-center justify-center transition ${
-                      nudgeRight?.valid
-                        ? 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-white active:scale-95'
-                        : 'bg-slate-900/60 border-slate-800 text-slate-600 cursor-not-allowed'
-                    }`}
-                    title={nudgeRight?.valid ? 'Shift platform East (→)' : nudgeRight?.reason}
-                  >
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
+                <HardSwitchKey
+                  tone="dark"
+                  disabled={!nudgeLeft?.valid}
+                  onClick={() => handleNudge(nudgeLeft)}
+                  className="w-[44px] h-[44px] min-h-[44px] p-0"
+                  title={nudgeLeft?.valid ? 'Shift West (←)' : nudgeLeft?.reason}
+                  aria-label="Shift platform West"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </HardSwitchKey>
+                <HardSwitchKey
+                  tone="frost"
+                  active={Boolean(rotateRes?.valid)}
+                  disabled={!rotateRes?.valid}
+                  onClick={handleRotate}
+                  className="w-[44px] h-[44px] min-h-[44px] p-0"
+                  title={rotateRes?.valid ? 'Rotate 90° (3×1 ↔ 1×3)' : rotateRes?.reason}
+                  aria-label="Rotate platform 90 degrees"
+                >
+                  <RotateCw className="w-4 h-4" />
+                </HardSwitchKey>
+                <HardSwitchKey
+                  tone="dark"
+                  disabled={!nudgeRight?.valid}
+                  onClick={() => handleNudge(nudgeRight)}
+                  className="w-[44px] h-[44px] min-h-[44px] p-0"
+                  title={nudgeRight?.valid ? 'Shift East (→)' : nudgeRight?.reason}
+                  aria-label="Shift platform East"
+                >
+                  <ArrowRight className="w-4 h-4" />
+                </HardSwitchKey>
 
-                  <div />
-                  <button
-                    type="button"
-                    onClick={() => handleNudge(nudgeDown)}
-                    className={`w-9 h-9 rounded-lg border flex items-center justify-center transition ${
-                      nudgeDown?.valid
-                        ? 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-white active:scale-95'
-                        : 'bg-slate-900/60 border-slate-800 text-slate-600 cursor-not-allowed'
-                    }`}
-                    title={nudgeDown?.valid ? 'Shift platform South (↓)' : nudgeDown?.reason}
-                  >
-                    <ArrowDown className="w-4 h-4" />
-                  </button>
-                  <div />
-                </div>
-
-                {/* Live Placement Details */}
-                <div className="flex-1 min-w-0 space-y-1">
-                  <div className="text-[11px] font-bold text-white">
-                    {selectedDraftPlat ? 'Move / Rotate Platform' : 'Position New Platform'}
-                  </div>
-                  <div className="text-[11px] text-slate-300 font-mono">
-                    {targetOri === 'H' ? 'Horiz 3×1' : 'Vert 1×3'} · Overlap ({targetAnchorX},{' '}
-                    {targetAnchorY})
-                  </div>
-                  <div
-                    className={`text-[10.5px] leading-snug ${
-                      blockedHint || (!selectedDraftPlat && !validation.valid)
-                        ? 'text-rose-400 font-semibold'
-                        : 'text-emerald-400'
-                    }`}
-                  >
-                    {blockedHint
-                      ? blockedHint
-                      : selectedDraftPlat
-                      ? `Use arrows to shift ${spec.label} or ↻ to rotate`
-                      : validation.valid
-                      ? `Valid placement at ${spec.label}`
-                      : validation.reason}
-                  </div>
-                </div>
+                <div />
+                <HardSwitchKey
+                  tone="dark"
+                  disabled={!nudgeDown?.valid}
+                  onClick={() => handleNudge(nudgeDown)}
+                  className="w-[44px] h-[44px] min-h-[44px] p-0"
+                  title={nudgeDown?.valid ? 'Shift South (↓)' : nudgeDown?.reason}
+                  aria-label="Shift platform South"
+                >
+                  <ArrowDown className="w-4 h-4" />
+                </HardSwitchKey>
+                <div />
               </div>
 
-              {/* Island / Side selector for Surface (0) and Elevated (+1) 3x1 platforms */}
-              {tier >= 0 && (
-                <div className="flex items-center justify-between gap-2 pt-0.5 text-[10.5px]">
-                  <span className="font-bold text-slate-300">Platform Layout</span>
+              {/* Right Info & Action Stack */}
+              <div className="flex-1 min-w-0 space-y-1.5">
+                <div className="text-[10px] font-bold uppercase tracking-wider" style={ENGRAVED_ON_GUNMETAL_STYLE}>
+                  {selectedDraftPlat ? 'Move Platform' : 'New Platform'}
+                </div>
+                <div className="font-lcd text-[10.5px] text-slate-300 truncate">
+                  {targetOri === 'H' ? 'Horiz 3×1' : 'Vert 1×3'} · ({targetAnchorX},{targetAnchorY})
+                </div>
+
+                {tier >= 0 && (
                   <div className="grid grid-cols-2 gap-1">
                     {(['island', 'side'] as const).map((lay) => {
                       const activeLayout = selectedDraftPlat
                         ? (selectedDraftPlat.layout || 'island') === lay
                         : newAboveGroundLayout === lay;
                       return (
-                        <button
+                        <HardSwitchKey
                           key={lay}
-                          type="button"
+                          compact
+                          tone={activeLayout ? 'emerald' : 'dark'}
+                          active={activeLayout}
                           onClick={() => {
                             if (selectedDraftPlat) {
                               onUpdateTool({
@@ -882,207 +935,216 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
                               setNewAboveGroundLayout(lay);
                             }
                           }}
-                          className={`px-2.5 py-1 rounded-lg border text-[10px] font-bold transition ${
-                            activeLayout
-                              ? 'bg-emerald-600/30 border-emerald-400 text-emerald-100'
-                              : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
-                          }`}
+                          className="text-[10px] px-1.5"
                         >
-                          {lay === 'island' ? 'Centre Island' : 'Side Plats'}
-                        </button>
+                          {lay === 'island' ? 'Island' : 'Side'}
+                        </HardSwitchKey>
                       );
                     })}
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* Add / Upgrade / Shaft Buttons when creating a new platform */}
-              {!selectedDraftPlat && (
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {canUpgradeShaftToPlatform ? (
-                    <button
-                      type="button"
-                      disabled={!validation.valid}
-                      onClick={() => handleAddPlatform(true)}
-                      className="flex-1 min-h-[36px] px-3 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-xs font-extrabold text-white flex items-center justify-center gap-1.5"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>
-                        Upgrade Shaft → Platform
-                        {isSandbox
-                          ? ''
-                          : ` (${
-                              wasSavedShaft
-                                ? `$${spec.upgradeShaftCost.toFixed(2)}M · 60%`
-                                : `$${spec.firstPlatformCost.toFixed(2)}M`
-                            })`}
-                      </span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={!validation.valid}
-                      onClick={() => handleAddPlatform(false)}
-                      className="flex-1 min-h-[36px] px-3 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-40 text-xs font-extrabold text-white flex items-center justify-center gap-1.5"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>
-                        Add {tierPlats.length === 1 ? '2nd ' : ''}3×1 Platform
-                        {isSandbox
-                          ? ''
-                          : ` ($${(tierPlats.length === 0
-                              ? spec.firstPlatformCost
-                              : spec.secondPlatformCost
-                            ).toFixed(2)}M)`}
-                      </span>
-                    </button>
-                  )}
+                {!selectedDraftPlat && (
+                  <div className="space-y-1">
+                    {canUpgradeShaftToPlatform ? (
+                      <HardSwitchKey
+                        compact
+                        tone="amber"
+                        active={validation.valid}
+                        disabled={!validation.valid}
+                        onClick={() => handleAddPlatform(true)}
+                        className="w-full"
+                      >
+                        <Plus className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">
+                          Upgrade Shaft
+                          {isSandbox
+                            ? ''
+                            : ` ($${(wasSavedShaft
+                                ? spec.upgradeShaftCost
+                                : spec.firstPlatformCost
+                              ).toFixed(2)}M)`}
+                        </span>
+                      </HardSwitchKey>
+                    ) : (
+                      <HardSwitchKey
+                        compact
+                        tone="frost"
+                        active={validation.valid}
+                        disabled={!validation.valid}
+                        onClick={() => handleAddPlatform(false)}
+                        className="w-full"
+                      >
+                        <Plus className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">
+                          Add {tierPlats.length === 1 ? '2nd ' : ''}3×1
+                          {isSandbox
+                            ? ''
+                            : ` ($${(tierPlats.length === 0
+                                ? spec.firstPlatformCost
+                                : spec.secondPlatformCost
+                              ).toFixed(2)}M)`}
+                        </span>
+                      </HardSwitchKey>
+                    )}
 
-                  {(tier === -1 || tier === -2) && tierPlats.length === 0 && !hasShaftHere && (
-                    <button
-                      type="button"
-                      onClick={handleReserveShaft}
-                      className="min-h-[36px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 text-[11px] font-bold text-cyan-300 flex items-center gap-1"
-                      title="Roughed-in 1x1 elevator shaft to reach deeper tiers (max 1 platform directly below until upgraded at 60%)"
-                    >
-                      <ArrowDownToLine className="w-3.5 h-3.5" />
-                      <span>1×1 Shaft{isSandbox ? '' : ` ($${spec.shaftCost.toFixed(1)}M)`}</span>
-                    </button>
-                  )}
-                </div>
-              )}
+                    {(tier === -1 || tier === -2) && tierPlats.length === 0 && !hasShaftHere && (
+                      <HardSwitchKey
+                        compact
+                        tone="dark"
+                        onClick={handleReserveShaft}
+                        className="w-full text-cyan-300"
+                        title="Roughed-in 1×1 elevator shaft to unlock deeper tiers"
+                      >
+                        <ArrowDownToLine className="w-3.5 h-3.5 shrink-0" />
+                        <span>1×1 Shaft{isSandbox ? '' : ` ($${spec.shaftCost.toFixed(1)}M)`}</span>
+                      </HardSwitchKey>
+                    )}
+                  </div>
+                )}
+
+                {selectedDraftPlat && tierPlats.length < maxAllowed && (
+                  <HardSwitchKey
+                    compact
+                    tone="frost"
+                    active
+                    onClick={handleStartSecondPlatform}
+                    className="w-full"
+                  >
+                    <Plus className="w-3.5 h-3.5 shrink-0" />
+                    <span>2nd 3×1</span>
+                  </HardSwitchKey>
+                )}
+              </div>
             </div>
           )}
 
-          {/* Option to add 2nd platform on +1 / -2 / -3 when 1st draft platform is currently selected */}
-          {selectedDraftPlat && tierPlats.length < maxAllowed && (
-            <button
-              type="button"
+          {!showDPad && selectedDraftPlat && tierPlats.length < maxAllowed && (
+            <HardSwitchKey
+              compact
+              tone="frost"
+              active
               onClick={handleStartSecondPlatform}
-              className="w-full min-h-[34px] px-3 rounded-xl bg-sky-600/25 hover:bg-sky-600/40 border border-sky-400/60 text-xs font-bold text-sky-200 flex items-center justify-center gap-1.5"
+              className="w-full"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add 2nd 3×1 Platform on {spec.label}</span>
-            </button>
+            </HardSwitchKey>
           )}
+        </ConsolePlate>
+      </div>
 
-          {maxAllowed === 0 && (
-            <div className="px-3 py-2 rounded-xl bg-amber-950/35 border border-amber-500/30 text-[11px] text-amber-200">
-              Place a 3×1 Platform or 1×1 Express Shaft at tier {tier + 1} first so passengers can reach this level.
-            </div>
-          )}
-
-          {/* Public Washrooms & Commercial Retail Bays (Surface + Selected Tier) */}
-          <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1.5">
-            <div className="flex items-center justify-between gap-2 text-[10.5px]">
-              <span className="font-bold text-slate-200">
-                Public Amenities · WC{isSandbox ? '' : ' ($0.45M)'} &amp; Retail
-                {isSandbox ? '' : ' ($1.25M)'}
+      {/* 3. BOTTOM-RIGHT POD: Horizontal-Slide Amenities (WC · Shop) Pullout Pill */}
+      <div className="fixed right-2.5 sm:right-4 bottom-2.5 sm:bottom-3.5 z-30 pointer-events-auto flex items-end justify-end">
+        {!amenitiesOpen ? (
+          <ConsolePlate surface="gunmetal" className="p-1 flex items-center gap-1">
+            <HardSwitchKey
+              tone="dark"
+              onClick={() => setAmenitiesOpen(true)}
+              aria-expanded={false}
+              aria-label="Open station amenities pullout"
+              className="min-h-[40px] px-2.5 gap-1.5"
+            >
+              <ChevronLeft className="w-3.5 h-3.5 text-sky-300" />
+              <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-200">
+                Amenities
               </span>
-              <span className="font-mono text-[10px] text-amber-300">
-                {draftRetail.length}/9 bays · {draftWashrooms.length} WC
-              </span>
+              <LcdWell tone="amber" className="px-1.5 py-0.5 text-[10px]">
+                {draftWashrooms.length} WC · {draftRetail.length}/9
+              </LcdWell>
+            </HardSwitchKey>
+          </ConsolePlate>
+        ) : (
+          <ConsolePlate
+            surface="gunmetal"
+            className="p-2.5 w-[min(calc(100vw-1.25rem),384px)] space-y-2 transition-all duration-150"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span
+                  className="text-[10.5px] font-extrabold uppercase tracking-wider truncate"
+                  style={ENGRAVED_ON_GUNMETAL_STYLE}
+                >
+                  Amenities · WC &amp; Shop
+                </span>
+                <LcdWell tone="amber" className="px-1.5 py-0.5 text-[10px] shrink-0">
+                  {draftWashrooms.length} WC · {draftRetail.length}/9
+                </LcdWell>
+              </div>
+              <HardSwitchKey
+                compact
+                tone="dark"
+                onClick={() => setAmenitiesOpen(false)}
+                aria-expanded={true}
+                aria-label="Collapse station amenities pullout"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </HardSwitchKey>
             </div>
 
+            {/* WC Row */}
             <div className="flex flex-wrap gap-1">
-              {([0, tier] as PlatformTier[])
-                .filter((v, i, arr) => arr.indexOf(v) === i)
-                .map((wcT) => {
-                  if (wcT !== 0 && tierPlats.length === 0) return null;
-                  const wcHere = draftWashrooms.find((w) => w.tier === wcT);
-                  const locked = Boolean(wcHere && savedWcIds.has(wcHere.id));
-                  return (
-                    <button
-                      key={wcT}
-                      type="button"
-                      disabled={locked}
-                      onClick={() => toggleWashroomForTier(wcT)}
-                      className={`px-2 py-1 rounded-lg border text-[10px] font-bold transition ${
-                        wcHere
-                          ? 'bg-sky-600/25 border-sky-400 text-sky-100'
-                          : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
-                      }`}
-                    >
+              {wcTierChoices.map((wcT) => {
+                const wcHere = draftWashrooms.find((w) => w.tier === wcT);
+                const locked = Boolean(wcHere && savedWcIds.has(wcHere.id));
+                return (
+                  <HardSwitchKey
+                    key={wcT}
+                    compact
+                    tone={wcHere ? 'frost' : 'dark'}
+                    active={Boolean(wcHere)}
+                    disabled={locked}
+                    onClick={() => toggleWashroomForTier(wcT)}
+                    className="text-[10px]"
+                  >
+                    <Toilet className="w-3 h-3 shrink-0" />
+                    <span>
                       {wcHere ? '✓ ' : '+ '}
-                      {wcT === 0 ? 'Surface L0 WC' : `Tier ${wcT > 0 ? `+${wcT}` : wcT} WC`}
+                      {wcT === 0 ? 'L0 WC' : `${wcT > 0 ? `+${wcT}` : wcT} WC`}
                       {locked
                         ? ' (Built)'
                         : isSandbox
                         ? ''
                         : ` ($${(INFRA_SPECS.public_washroom.cost ?? 0.45).toFixed(2)}M)`}
-                    </button>
-                  );
-                })}
+                    </span>
+                  </HardSwitchKey>
+                );
+              })}
             </div>
 
-            <div className="flex flex-wrap gap-1 max-h-[68px] overflow-y-auto">
-              {allRetailSlotSpecs
-                .filter((s) => s.tier === 0 || s.tier === tier)
-                .map((slot) => {
-                  const built = draftRetail.find((r) => r.slotKey === slot.slotKey);
-                  const locked = Boolean(built && savedRetailIds.has(built.id));
-                  const nextThresh = getRetailThreshold(draftRetail.length);
-                  return (
-                    <button
-                      key={slot.slotKey}
-                      type="button"
-                      disabled={locked || (!built && draftRetail.length >= 9)}
-                      onClick={() => toggleRetailSlot(slot)}
-                      title={`Opens at ${nextThresh.toLocaleString()} pax/day (30d streak)`}
-                      className={`px-2 py-1 rounded-lg border text-[10px] font-bold transition ${
-                        built
-                          ? built.status === 'active'
-                            ? 'bg-amber-600/30 border-amber-400 text-amber-100'
-                            : 'bg-slate-800 border-amber-500/50 text-amber-200'
-                          : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
-                      }`}
-                    >
+            {/* Retail Bays Row */}
+            <div className="flex flex-wrap gap-1 max-h-[80px] overflow-y-auto">
+              {retailChoices.map((slot) => {
+                const built = draftRetail.find((r) => r.slotKey === slot.slotKey);
+                const locked = Boolean(built && savedRetailIds.has(built.id));
+                const nextThresh = getRetailThreshold(draftRetail.length);
+                return (
+                  <HardSwitchKey
+                    key={slot.slotKey}
+                    compact
+                    tone={built ? 'amber' : 'dark'}
+                    active={Boolean(built)}
+                    disabled={locked || (!built && draftRetail.length >= 9)}
+                    onClick={() => toggleRetailSlot(slot)}
+                    title={`Opens at ${nextThresh.toLocaleString()} pax/day (30d streak)`}
+                    className="text-[10px]"
+                  >
+                    <Store className="w-3 h-3 shrink-0" />
+                    <span>
                       {built ? (built.status === 'active' ? '★ ' : '○ ') : '+ '}
-                      {slot.isSameLevelTransfer ? 'Transfer Retail' : slot.tier === 0 ? 'L0 Retail' : `${slot.tier} Retail`}
-                    </button>
-                  );
-                })}
+                      {slot.isSameLevelTransfer
+                        ? 'Xfer Shop'
+                        : slot.tier === 0
+                        ? 'L0 Shop'
+                        : `${slot.tier} Shop`}
+                    </span>
+                  </HardSwitchKey>
+                );
+              })}
             </div>
-          </div>
-
-          {/* Confirm / Cost Footer */}
-          <div className="pt-1 border-t border-slate-800 flex items-center justify-between gap-2">
-            <div>
-              {isSandbox ? (
-                <div className="text-[11px] font-bold text-slate-300">Sandbox Station Box</div>
-              ) : (
-                <>
-                  <div className="text-[11px] font-bold text-slate-300">
-                    {isDrafting ? 'Draft Estimate' : existingStation ? 'Upgrade Cost' : 'Total Station Cost'}
-                  </div>
-                  <div className="text-sm font-mono font-extrabold text-emerald-400">
-                    ${deltaCost.toFixed(2)}M
-                  </div>
-                </>
-              )}
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={onCancel}
-                className="min-h-[38px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={!hasChanges || !hasAtLeastOnePlatform}
-                onClick={onConfirm}
-                className="min-h-[38px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-extrabold text-white flex items-center gap-1.5"
-              >
-                <Check className="w-4 h-4" />
-                <span>{isDrafting ? 'Add to Draft' : 'Confirm'}</span>
-              </button>
-            </div>
-          </div>
-        </div>
+          </ConsolePlate>
+        )}
       </div>
-    </div>
+    </>
   );
 };

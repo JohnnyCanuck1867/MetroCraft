@@ -727,6 +727,7 @@ export default function App() {
         gameState={gameState}
         activeTool={activeTool}
         inlineToast={toastMsg}
+        topOffsetPx={topHeaderBottom + 6}
         rampDirIdx={rampDirIdx}
         dragBuildEnabled={dragBuildEnabled}
         onRotateRampDir={() => setRampDirIdx((i) => (i + 1) % 4)}
@@ -862,7 +863,7 @@ export default function App() {
       />
 
       {/* Toast Notification Pill (suppressed while build bar renders inline toast) */}
-      {toastMsg && (!activeTool || activeTool.kind === 'edit_station_box') && (
+      {toastMsg && !activeTool && (
         <div
           className="fixed top-[78px] left-1/2 -translate-x-1/2 z-40 px-3.5 py-2 rounded-xl border border-zinc-950/90 text-xs font-bold text-[#fff1d0] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_6px_16px_rgba(0,0,0,0.65)] pointer-events-none max-w-[92vw] truncate"
           style={{

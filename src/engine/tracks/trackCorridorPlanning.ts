@@ -20,6 +20,7 @@ import {
   isAtGradeRegionalCrossingTile,
   isOnRegionalRailCrossingTile,
 } from '../city/genHelpers';
+import { checkAirportClearway } from '../city/airportGen';
 import { getStationsCoveringTile } from '../stations';
 import { archiveMajorCorridorProject } from './projectArchiving';
 import {
@@ -154,8 +155,8 @@ function isHardObstacle(gameState: GameState, tx: number, ty: number, tier: numb
     return true;
   }
 
-  // Municipal POIs, Airport, University, Schools cannot be demolished at surface/elevated
-  if (gameState.airportComplex?.tiles.some((t) => t.x === tx && t.y === ty)) return true;
+  // Municipal POIs, Airport (+ graded clearways), University, Schools cannot be demolished at surface/elevated
+  if (checkAirportClearway(gameState, tx, ty, { tier, kind: 'track' }).blocked) return true;
   if (gameState.universityComplex?.tiles.some((t) => t.x === tx && t.y === ty)) return true;
   if (
     (gameState.schools || []).some(
@@ -409,7 +410,13 @@ export function planCurvedCorridor(
     const ti = idxOf(t.x, t.y);
     const key = `${t.x},${t.y}`;
 
-    // 1. Hard municipal obstacles / depots
+    // 1. Airport runway clearway & hard municipal obstacles / depots
+    const cwCheck = checkAirportClearway(gameState, t.x, t.y, { tier, kind: 'track' });
+    if (cwCheck.blocked) {
+      valid = false;
+      reason = cwCheck.reason || 'Blocked by Airport Runway Clearway';
+      break;
+    }
     if (isHardObstacle(gameState, t.x, t.y, tier)) {
       valid = false;
       reason = 'Blocked by bus depot or protected civic infrastructure';

@@ -15,6 +15,12 @@ import {
   getServiceHeadwayColorClass,
 } from '../../../utils/format';
 import { CompactStepper } from '../../CompactStepper';
+import { HardSwitchKey } from '../../console/ConsolePrimitives';
+import {
+  CONSOLE_SECTION_HEADER_STYLE,
+  CONSOLE_SELECT_CLASS,
+  CONSOLE_SUBWELL_CLASS,
+} from '../../governance/governanceShared';
 import { RouteDraft } from './routeDraft';
 
 interface RouteFleetTableProps {
@@ -102,15 +108,18 @@ export const RouteFleetTable: React.FC<RouteFleetTableProps> = ({
   );
 
   return (
-    <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 space-y-2.5">
+    <div className={`${CONSOLE_SUBWELL_CLASS} space-y-2.5`}>
       <div>
-        <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
+        <label
+          className="block text-[10px] font-extrabold uppercase tracking-wider mb-1"
+          style={CONSOLE_SECTION_HEADER_STYLE}
+        >
           Pull Out From Division / Yard
         </label>
         <select
           value={draft.divisionId || ''}
           onChange={(e) => onChangeDivisionId(e.target.value || null)}
-          className="w-full min-h-[34px] px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-semibold text-white"
+          className={`w-full ${CONSOLE_SELECT_CLASS}`}
         >
           <option value="">-- Select Depot / Yard --</option>
           {compatibleDepots.map((d) => {
@@ -143,7 +152,7 @@ export const RouteFleetTable: React.FC<RouteFleetTableProps> = ({
 
         {contributingDepots.length > 0 && (
           <div className="mt-1.5 flex flex-wrap items-center gap-1">
-            <span className="text-[9.5px] font-semibold uppercase tracking-wide text-slate-400">
+            <span className="text-[9.5px] font-bold uppercase tracking-wide text-slate-400 mr-0.5">
               Divisions:
             </span>
             {contributingDepots.map((cd) => {
@@ -152,18 +161,16 @@ export const RouteFleetTable: React.FC<RouteFleetTableProps> = ({
                 ? `${cd.night}N`
                 : `${cd.peak}P|${cd.offPeak}OP`;
               return (
-                <button
+                <HardSwitchKey
                   key={cd.depotId}
-                  type="button"
+                  compact
+                  tone="frost"
+                  active={activeDiv}
                   onClick={() => onChangeDivisionId(cd.depotId)}
-                  className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-semibold transition ${
-                    activeDiv
-                      ? 'bg-sky-600/35 border border-sky-400/70 text-sky-200'
-                      : 'bg-slate-950 border border-slate-700/80 text-slate-300 hover:border-slate-500'
-                  }`}
+                  className="!min-h-[26px] !px-2 !py-0.5 !text-[9.5px] font-lcd"
                 >
                   {cd.depotName}: {tag}
-                </button>
+                </HardSwitchKey>
               );
             })}
           </div>
@@ -171,15 +178,15 @@ export const RouteFleetTable: React.FC<RouteFleetTableProps> = ({
       </div>
 
       {/* 3-Column Assignment Table (or 2-Column for Night) */}
-      <div className="rounded-lg border border-slate-800 bg-slate-950/75 overflow-hidden">
+      <div className="rounded-lg border border-zinc-950/95 bg-[#0b1016] shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)] overflow-hidden">
         <table className="w-full table-fixed border-collapse">
           <thead>
-            <tr className="border-b border-slate-800 bg-slate-900/80 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <tr className="border-b border-zinc-950 bg-[#18202a] text-[10px] font-extrabold uppercase tracking-wider text-slate-300">
               <th className="py-1.5 pl-2 pr-1 text-left font-semibold" aria-label="Vehicle" />
               {isNightRoute ? (
                 <th className="w-[108px] py-1.5 px-1 text-center font-bold text-indigo-300">
                   <div>Overnight</div>
-                  <div className="text-[9px] font-mono font-normal text-slate-400 normal-case">
+                  <div className="text-[9px] font-lcd font-normal text-slate-400 normal-case">
                     Tgt {nightTargetHw}m
                   </div>
                 </th>
@@ -187,13 +194,13 @@ export const RouteFleetTable: React.FC<RouteFleetTableProps> = ({
                 <>
                   <th className="w-[82px] py-1.5 px-1 text-center font-bold text-slate-200">
                     <div>Peak</div>
-                    <div className="text-[9px] font-mono font-normal text-slate-400 normal-case">
+                    <div className="text-[9px] font-lcd font-normal text-slate-400 normal-case">
                       Tgt {draft.peakHeadway}m
                     </div>
                   </th>
                   <th className="w-[82px] py-1.5 px-1 text-center font-bold text-slate-200">
                     <div>Off-Peak</div>
-                    <div className="text-[9px] font-mono font-normal text-slate-400 normal-case">
+                    <div className="text-[9px] font-lcd font-normal text-slate-400 normal-case">
                       Tgt {draft.offPeakHeadway}m
                     </div>
                   </th>
@@ -203,7 +210,7 @@ export const RouteFleetTable: React.FC<RouteFleetTableProps> = ({
           </thead>
           <tbody>
             {/* Dynamic Service Headways */}
-            <tr className="border-b border-slate-800/90">
+            <tr className="border-b border-zinc-900 bg-[#0d1412]/70">
               <td className="py-2 pl-2 pr-1 align-middle">
                 <div className="text-[11px] font-bold text-slate-200 leading-tight">
                   Service Headway
@@ -215,7 +222,7 @@ export const RouteFleetTable: React.FC<RouteFleetTableProps> = ({
               {isNightRoute ? (
                 <td className="py-2 px-1 text-center align-middle tabular-nums">
                   <div
-                    className={`font-mono text-[13px] font-extrabold leading-tight ${getServiceHeadwayColorClass(
+                    className={`font-lcd text-[13px] font-extrabold leading-tight ${getServiceHeadwayColorClass(
                       metrics.nightServiceHeadwayMin,
                       nightTargetHw,
                       metrics.nightFleetCount,
@@ -224,7 +231,7 @@ export const RouteFleetTable: React.FC<RouteFleetTableProps> = ({
                   >
                     {formatServiceHeadway(metrics.nightServiceHeadwayMin)}
                   </div>
-                  <div className="text-[9px] font-mono text-slate-400 leading-tight">
+                  <div className="text-[9px] font-lcd text-slate-400 leading-tight">
                     {metrics.nightFleetCount}/{metrics.reqNight} veh
                   </div>
                 </td>
@@ -232,7 +239,7 @@ export const RouteFleetTable: React.FC<RouteFleetTableProps> = ({
                 <>
                   <td className="py-2 px-1 text-center align-middle tabular-nums">
                     <div
-                      className={`font-mono text-[13px] font-extrabold leading-tight ${getServiceHeadwayColorClass(
+                      className={`font-lcd text-[13px] font-extrabold leading-tight ${getServiceHeadwayColorClass(
                         metrics.peakServiceHeadwayMin,
                         draft.peakHeadway,
                         metrics.peakFleetCount,
@@ -241,13 +248,13 @@ export const RouteFleetTable: React.FC<RouteFleetTableProps> = ({
                     >
                       {formatServiceHeadway(metrics.peakServiceHeadwayMin)}
                     </div>
-                    <div className="text-[9px] font-mono text-slate-400 leading-tight">
+                    <div className="text-[9px] font-lcd text-slate-400 leading-tight">
                       {metrics.peakFleetCount}/{metrics.reqPeak} veh
                     </div>
                   </td>
                   <td className="py-2 px-1 text-center align-middle tabular-nums">
                     <div
-                      className={`font-mono text-[13px] font-extrabold leading-tight ${getServiceHeadwayColorClass(
+                      className={`font-lcd text-[13px] font-extrabold leading-tight ${getServiceHeadwayColorClass(
                         metrics.offPeakServiceHeadwayMin,
                         draft.offPeakHeadway,
                         metrics.offPeakFleetCount,
@@ -256,7 +263,7 @@ export const RouteFleetTable: React.FC<RouteFleetTableProps> = ({
                     >
                       {formatServiceHeadway(metrics.offPeakServiceHeadwayMin)}
                     </div>
-                    <div className="text-[9px] font-mono text-slate-400 leading-tight">
+                    <div className="text-[9px] font-lcd text-slate-400 leading-tight">
                       {metrics.offPeakFleetCount}/{metrics.reqOffPeak} veh
                     </div>
                   </td>
@@ -328,7 +335,7 @@ export const RouteFleetTable: React.FC<RouteFleetTableProps> = ({
               return (
                 <tr
                   key={vSpec.id}
-                  className="border-b last:border-b-0 border-slate-800/70"
+                  className="border-b last:border-b-0 border-zinc-900/90"
                 >
                   <td className="py-2 pl-2 pr-1 align-middle">
                     <div className="text-[11px] font-bold text-white leading-tight break-words">
@@ -344,7 +351,7 @@ export const RouteFleetTable: React.FC<RouteFleetTableProps> = ({
                               (isNightRoute
                                 ? avail.nightAvail
                                 : avail.peakAvail + avail.offPeakAvail) > 0
-                                ? 'text-emerald-400 font-semibold'
+                                ? 'font-lcd text-[#7dff9b] font-semibold'
                                 : 'text-slate-500'
                             }
                           >
@@ -387,7 +394,7 @@ export const RouteFleetTable: React.FC<RouteFleetTableProps> = ({
                           }}
                         />
                         <div
-                          className={`text-[9.5px] font-mono tabular-nums leading-tight ${
+                          className={`text-[9.5px] font-lcd tabular-nums leading-tight ${
                             totalNight > depotNight
                               ? 'text-sky-300 font-bold'
                               : 'text-slate-500'
@@ -414,7 +421,7 @@ export const RouteFleetTable: React.FC<RouteFleetTableProps> = ({
                             }}
                           />
                           <div
-                            className={`text-[9.5px] font-mono tabular-nums leading-tight ${
+                            className={`text-[9.5px] font-lcd tabular-nums leading-tight ${
                               totalPeak > depotPeak
                                 ? 'text-sky-300 font-bold'
                                 : 'text-slate-500'
@@ -440,7 +447,7 @@ export const RouteFleetTable: React.FC<RouteFleetTableProps> = ({
                             }}
                           />
                           <div
-                            className={`text-[9.5px] font-mono tabular-nums leading-tight ${
+                            className={`text-[9.5px] font-lcd tabular-nums leading-tight ${
                               totalOffPeak > depotOffPeak
                                 ? 'text-sky-300 font-bold'
                                 : 'text-slate-500'
@@ -461,12 +468,12 @@ export const RouteFleetTable: React.FC<RouteFleetTableProps> = ({
 
       {/* Footer Capacity & Quick Clear */}
       <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-400">
-        <div className="font-mono tabular-nums">
+        <div className="font-lcd tabular-nums">
           {isNightRoute ? (
             nightProfile && nightProfile.count > 0 ? (
               <span>
                 Avg Cap:{' '}
-                <strong className="text-sky-300">
+                <strong className="text-[#7dff9b]">
                   {Math.round(nightProfile.avgCap)}
                 </strong>{' '}
                 pax
@@ -478,13 +485,13 @@ export const RouteFleetTable: React.FC<RouteFleetTableProps> = ({
             (offPeakProfile && offPeakProfile.count > 0) ? (
             <span>
               Avg Cap:{' '}
-              <strong className="text-sky-300">
+              <strong className="text-[#7dff9b]">
                 {peakProfile && peakProfile.count > 0
                   ? Math.round(peakProfile.avgCap)
                   : '—'}
               </strong>
               P |{' '}
-              <strong className="text-sky-300">
+              <strong className="text-[#7dff9b]">
                 {offPeakProfile && offPeakProfile.count > 0
                   ? Math.round(offPeakProfile.avgCap)
                   : '—'}
@@ -496,23 +503,24 @@ export const RouteFleetTable: React.FC<RouteFleetTableProps> = ({
           )}
         </div>
         {totalAnyAssigned > 0 && (
-          <button
-            type="button"
+          <HardSwitchKey
+            compact
+            tone="cherry"
             onClick={onClearAllFleet}
-            className="px-2 py-1 rounded bg-slate-800 hover:bg-rose-900/60 border border-slate-700 text-[10px] font-bold text-slate-200 transition"
+            className="!min-h-[26px] !px-2 !py-0.5 !text-[10px]"
           >
             Clear All
-          </button>
+          </HardSwitchKey>
         )}
       </div>
 
       {!loopCheck?.closed && (
-        <div className="text-[11px] text-amber-300 font-semibold">
+        <div className="p-2 rounded-lg bg-[#1f1407] border border-amber-500/50 text-[11px] text-amber-200 font-semibold">
           {loopCheck?.reason}
         </div>
       )}
       {isRailRoute && connectedRailDepotIds.size === 0 && (
-        <div className="p-2 rounded-lg bg-amber-950/75 border border-amber-500/45 text-[11px] text-amber-200 font-semibold flex items-start gap-2 leading-snug">
+        <div className="p-2 rounded-lg bg-[#1f1407] border border-amber-500/50 text-[11px] text-amber-200 font-semibold flex items-start gap-2 leading-snug">
           <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
           <span>
             Warning: No rail depot is connected to this section of track. This route will not be able to enter service until trains can reach this area!
@@ -523,7 +531,7 @@ export const RouteFleetTable: React.FC<RouteFleetTableProps> = ({
         connectedRailDepotIds.size > 0 &&
         draft.divisionId &&
         !selectedDepotConnected && (
-          <div className="p-2 rounded-lg bg-amber-950/75 border border-amber-500/45 text-[11px] text-amber-200 font-semibold flex items-start gap-2 leading-snug">
+          <div className="p-2 rounded-lg bg-[#1f1407] border border-amber-500/50 text-[11px] text-amber-200 font-semibold flex items-start gap-2 leading-snug">
             <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
             <span>
               Selected yard cannot reach this isolated track section. Pick a Linked depot above or link tracks.

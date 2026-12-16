@@ -5,6 +5,7 @@ import {
   isStreetcarForbiddenRoadTier,
 } from '../../types/game';
 import { idxOf, inBounds } from '../../engine/cityGenerator';
+import { checkAirportClearway } from '../../engine/city/airportGen';
 import { isAtGradeRegionalCrossingTile } from '../../engine/city/genHelpers';
 import {
   canPlaceMixedStreetcarAt,
@@ -105,6 +106,9 @@ export function handleTrackBuildAndUpgradeTool(ctx: TileToolContext): boolean {
       const cti = idxOf(cx, cy);
       if (!inBounds(cx, cy)) return false;
       if (spec.tier! >= 0 && st.zoneArr[cti] === 0 && spec.tier === 0) {
+        return false;
+      }
+      if (checkAirportClearway(st, cx, cy, { tier: spec.tier!, kind: 'track' }).blocked) {
         return false;
       }
       if (tool.specId === 'track_sub_grade' && st.roadTierArr[cti] > 0) {
@@ -303,6 +307,11 @@ export function handleTrackBuildAndUpgradeTool(ctx: TileToolContext): boolean {
         showToast('Surface track cannot be laid directly over deep water.');
         return true;
       }
+      const stretchCw = checkAirportClearway(st, tx, ty, { tier: spec.tier, kind: 'track' });
+      if (stretchCw.blocked) {
+        showToast(stretchCw.reason || 'Blocked by Airport Runway Clearway.');
+        return true;
+      }
       if (tool.specId === 'track_lrt_grade_row' && st.roadTierArr[ti] > 0) {
         showToast('Closed-ROW Surface LRT/ICTS cannot cross surface roads at grade.');
         return true;
@@ -372,6 +381,11 @@ export function handleTrackBuildAndUpgradeTool(ctx: TileToolContext): boolean {
 
     if (spec.tier >= 0 && st.zoneArr[ti] === 0 && spec.tier === 0) {
       if (!isSweep) showToast('Surface track cannot be laid directly over deep water.');
+      return true;
+    }
+    const tapCw = checkAirportClearway(st, tx, ty, { tier: spec.tier, kind: 'track' });
+    if (tapCw.blocked) {
+      if (!isSweep) showToast(tapCw.reason || 'Blocked by Airport Runway Clearway.');
       return true;
     }
     if (tool.specId === 'track_sub_grade' && st.roadTierArr[ti] > 0) {
@@ -563,6 +577,11 @@ export function handleTrackBuildAndUpgradeTool(ctx: TileToolContext): boolean {
       }
       if (adjTr.tier === 0 && st.zoneArr[ti] === 0) {
         showToast('Surface tail track cannot sit over deep water.');
+        return true;
+      }
+      const tailCw = checkAirportClearway(st, tx, ty, { tier: adjTr.tier, kind: 'track' });
+      if (tailCw.blocked) {
+        showToast(tailCw.reason || 'Blocked by Airport Runway Clearway.');
         return true;
       }
       if (adjTr.id === 'track_sub_grade' && st.roadTierArr[ti] > 0) {
