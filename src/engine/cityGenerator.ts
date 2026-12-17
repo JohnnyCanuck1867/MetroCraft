@@ -27,6 +27,7 @@ import {
   inBounds,
   mulberry32,
 } from './city/genHelpers';
+import { placeBeachesMarinaAndIslandLife } from './city/islandAndBeachGen';
 import { generateRegionalRailLines } from './city/regionalRailGen';
 import {
   buildInitialRoadsParksAndHighways,
@@ -480,8 +481,16 @@ export function generateNewCity(
     }
   }
 
-  // 5. 2x2 Waterfront & Island Ferry Terminals + Water-Bound Ferry Route
+  // 5. 2x2 Waterfront & Island Ferry Terminals + Smooth Water-Bound Ferry Route
   const { ferryTerminals, ferryCalc } = placeFerryTerminalsAndRoute(buf, pois);
+
+  // 6. Beaches, 4x4/4x5 Marina/Yacht Club, Size-Scaled Island POIs, Cottages, Island & Park Footpaths
+  const { beachTiles, islandTiles, footpathPolylines } = placeBeachesMarinaAndIslandLife(
+    buf,
+    pois,
+    ferryTerminals,
+    roadMeta.anchorParks
+  );
 
   const initialStations = [
     {
@@ -599,6 +608,9 @@ export function generateNewCity(
     },
     ferryTerminals,
     ferryWaterPath: ferryCalc.path,
+    beachTiles,
+    islandTiles,
+    footpathPolylines,
     tracks: [],
     trackCorridors: [],
     portals: [],

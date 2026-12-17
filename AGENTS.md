@@ -9,7 +9,7 @@ Single source of truth for editing rules, workflow guardrails, and multi-assista
 1. **Plan First, Never Edit Without Approval:** List only the exact files to read/modify and summarize planned edits in bullets; wait for explicit `"Go"` (or plan approval) before editing code.
 2. **Minimal File Access:** Never run whole-repo scans, broad cleanup sweeps, or read unrelated files.
 3. **Patch Only Changed Sections:** Use localized, surgical edits on changed sections only; keep responses concise and skip long recaps.
-4. **Maintain Documentation Boundaries & Version:** Keep the app version strictly at **`Beta 1.13.7`** (`1.13.7`, single source in `src/version.ts` plus synced metadata/docs) unless instructed otherwise, and keep project documentation updated according to the protocol below.
+4. **Maintain Documentation Boundaries & Version:** Keep the app version strictly at **`Beta 1.13.8`** (`1.13.8`, single source in `src/version.ts` plus synced metadata/docs) unless instructed otherwise, and keep project documentation updated according to the protocol below.
 5. **One Batch Per Session / Commit:** Execute only the single named batch or phase per session/commit; never mix bug fixes or new features into pure code moves (log observations in `HANDOFF.md` instead).
 6. **Pure-Move Verification Gate:** Pure-move refactor batches must be visually or numerically verified by the user before starting the next batch.
 

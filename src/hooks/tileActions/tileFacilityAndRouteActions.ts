@@ -5,10 +5,13 @@ import {
   findClosestCurbPathIndex,
   findClosestPathIndex,
   findCorridorPath,
+  findLoopForTile,
+  findSafetyIslandForTile,
   getAvailableRailTiersAtTile,
   getCurbDirectionLabel,
   getRouteDirectionAt,
   getStreetIntersectionName,
+  resolveStreetTierFacilityName,
 } from '../../engine/pathfinding';
 import { checkAirportClearway } from '../../engine/city/airportGen';
 import { isNearAtGradeRegionalCrossing, isOnRegionalRailCrossingTile } from '../../engine/city/genHelpers';
@@ -303,7 +306,17 @@ export function handleFacilityAndRouteTool(ctx: TileToolContext): boolean {
       return true;
     });
     if (!exists) {
-      const stopName = getStreetIntersectionName(st, pt.x, pt.y);
+      const matchedLoop = findLoopForTile(st, pt.x, pt.y, ptTier);
+      const matchedIsland =
+        ptTier === 0 || ptTier === 1 ? findSafetyIslandForTile(st, pt.x, pt.y, ptTier) : null;
+      const stopName =
+        matchedLoop?.name?.trim() ||
+        matchedIsland?.name?.trim() ||
+        (route.mode !== 'bus'
+          ? resolveStreetTierFacilityName(st, pt.x, pt.y, '', {
+              extraUsedNames: route.stops.map((s) => s.name),
+            })
+          : getStreetIntersectionName(st, pt.x, pt.y));
       route.stops.push({
         id: `stp_m_${pt.x}_${pt.y}_${ptTier}_${dir.dx}_${dir.dy}_${Date.now()}`,
         x: pt.x,

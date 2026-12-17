@@ -12,7 +12,7 @@ import {
   isNearAtGradeRegionalCrossing,
   isOnRegionalRailCrossingTile,
 } from '../../engine/city/genHelpers';
-import { getStreetIntersectionName } from '../../engine/pathfinding';
+import { resolveStreetTierFacilityName } from '../../engine/pathfinding';
 import { recomputeAccessibilityAndDemand } from '../../engine/simulation';
 import {
   buildPlatformTiles,
@@ -278,7 +278,15 @@ export function handleStationAndStopTool(ctx: TileToolContext): boolean {
     ) {
       return true;
     }
-    st.safetyIslands.push({ x: tx, y: ty, tier: islTier, islandType, ...draftFields });
+    const islandName = resolveStreetTierFacilityName(st, tx, ty, '');
+    st.safetyIslands.push({
+      x: tx,
+      y: ty,
+      tier: islTier,
+      islandType,
+      name: islandName,
+      ...draftFields,
+    });
     syncHud();
     return true;
   }
@@ -351,6 +359,7 @@ export function handleStationAndStopTool(ctx: TileToolContext): boolean {
     ) {
       return true;
     }
+    const loopName = resolveStreetTierFacilityName(st, tx, ty, 'Loop');
     st.loops.push({
       x: tx,
       y: ty,
@@ -358,18 +367,19 @@ export function handleStationAndStopTool(ctx: TileToolContext): boolean {
       shape,
       orientation: ori,
       tiles: loopTiles,
+      name: loopName,
       ...draftFields,
     });
     syncHud();
     if (!isSweep) {
       showToast(
-        `${
+        `${loopName} (${
           loopTier === 1
-            ? 'Elevated (+1)'
+            ? 'Elevated +1'
             : shape === '1x2'
-            ? `Compact 1×2 (${ori})`
+            ? `Compact 1×2 ${ori}`
             : 'Surface 1×1'
-        } Turnaround Loop ${isDraft ? 'drafted' : 'placed'}.`
+        }) ${isDraft ? 'drafted' : 'placed'}.`
       );
     }
     return true;
@@ -386,7 +396,7 @@ export function handleStationAndStopTool(ctx: TileToolContext): boolean {
     }
     const cost = INFRA_SPECS.station_hub.cost || 2.0;
     if (!isDraft && !chargeCapital(st, cost, 'infra', 'Station Entrance Shell')) return true;
-    const name = getStreetIntersectionName(st, tx, ty);
+    const name = resolveStreetTierFacilityName(st, tx, ty, 'Station');
     st.stations.push({
       id: `stn_${Date.now()}_${tx}_${ty}`,
       x: tx,
@@ -402,7 +412,7 @@ export function handleStationAndStopTool(ctx: TileToolContext): boolean {
     });
     if (!isDraft) recomputeAccessibilityAndDemand(st);
     syncHud();
-    showToast(`Built ${name} Station Shell (attach platforms from Rail tabs or tap to upgrade).`);
+    showToast(`Built ${name} Shell (attach platforms from Rail tabs or tap to upgrade).`);
     return true;
   }
 
@@ -552,7 +562,7 @@ export function handleStationAndStopTool(ctx: TileToolContext): boolean {
     ) {
       return true;
     }
-    const newName = getStreetIntersectionName(st, tx, ty);
+    const newName = resolveStreetTierFacilityName(st, tx, ty, 'Station');
     st.stations.push({
       id: `stn_${Date.now()}_${tx}_${ty}`,
       x: tx,
@@ -581,9 +591,9 @@ export function handleStationAndStopTool(ctx: TileToolContext): boolean {
     if (!isDraft) recomputeAccessibilityAndDemand(st);
     syncHud();
     showToast(
-      `Built ${newName} Tier ${platTier > 0 ? '+1' : '0'} 3×1 (${
+      `Built ${newName} (Tier ${platTier > 0 ? '+1' : '0'} 3×1 ${
         layout === 'island' ? 'Island' : 'Side'
-      }) station. Tap station to move/rotate.`
+      }). Tap station to move/rotate.`
     );
     return true;
   }
@@ -684,7 +694,9 @@ export function handleStationAndStopTool(ctx: TileToolContext): boolean {
     setActiveTool({
       kind: 'edit_station_box',
       stationId: existing?.id || null,
-      stationName: existing ? existing.name : `${getStreetIntersectionName(st, sx, sy)} Station`,
+      stationName: existing
+        ? existing.name
+        : resolveStreetTierFacilityName(st, sx, sy, 'Station'),
       railSystem: tool.railSystem,
       selectedPlatId: initSelectedPlatId,
       sx,

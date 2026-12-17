@@ -22,7 +22,7 @@ import {
   tryRotatePlatform,
   validatePlatformPlacement,
 } from '../engine/stations';
-import { getStreetIntersectionName } from '../engine/pathfinding';
+import { resolveStreetTierFacilityName } from '../engine/pathfinding';
 import {
   ArrowDown,
   ArrowDownToLine,
@@ -81,7 +81,8 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
   const savedShafts = new Set(existingStation?.shaftTiers || []);
 
   const defaultStationName =
-    existingStation?.name || `${getStreetIntersectionName(gameState, tool.sx, tool.sy)} Station`;
+    existingStation?.name ||
+    resolveStreetTierFacilityName(gameState, tool.sx, tool.sy, 'Station');
   const stationNameValue = tool.stationName ?? defaultStationName;
 
   const tier = tool.activeTier;

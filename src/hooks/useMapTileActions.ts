@@ -22,6 +22,7 @@ export function useMapTileActions({
   setTerminalPopover,
   setStationPopover,
   setTrackPopover,
+  setLoopOrIslandPopover,
   findCurbClusterAtWorld,
   worldToScreen,
   chargeCapital,
@@ -60,6 +61,7 @@ export function useMapTileActions({
           setTerminalPopover,
           setStationPopover,
           setTrackPopover,
+          setLoopOrIslandPopover,
           findCurbClusterAtWorld,
           worldToScreen,
           showToast,
@@ -68,6 +70,7 @@ export function useMapTileActions({
       }
 
       setTrackPopover(null);
+      setLoopOrIslandPopover(null);
 
       const draftProj = st.activeDraftProjectId
         ? (st.projects || []).find(
@@ -137,6 +140,7 @@ export function useMapTileActions({
       setStopPopover,
       setTerminalPopover,
       setTrackPopover,
+      setLoopOrIslandPopover,
       showToast,
       syncHud,
       worldToScreen,

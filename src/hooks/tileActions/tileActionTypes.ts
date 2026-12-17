@@ -8,6 +8,7 @@ import {
 import { CurbStopCluster, CurbStopEntry } from '../../engine/pathfinding';
 import { CameraState } from '../../engine/renderer';
 import { StopClusterOverlayData } from '../../components/CurbStopOverlays';
+import { LoopOrIslandOverlayData } from '../../components/InlineFacilityRename';
 import {
   StationOverlayData,
   TerminalOverlayData,
@@ -33,6 +34,7 @@ export interface UseMapTileActionsDeps {
   setTerminalPopover: React.Dispatch<React.SetStateAction<TerminalOverlayData | null>>;
   setStationPopover: React.Dispatch<React.SetStateAction<StationOverlayData | null>>;
   setTrackPopover: React.Dispatch<React.SetStateAction<TrackTechOverlayData | null>>;
+  setLoopOrIslandPopover: React.Dispatch<React.SetStateAction<LoopOrIslandOverlayData | null>>;
   findCurbClusterAtWorld: (
     st: GameState,
     wx: number,
@@ -71,6 +73,7 @@ export interface TileInspectContext {
   setTerminalPopover: UseMapTileActionsDeps['setTerminalPopover'];
   setStationPopover: UseMapTileActionsDeps['setStationPopover'];
   setTrackPopover: UseMapTileActionsDeps['setTrackPopover'];
+  setLoopOrIslandPopover: UseMapTileActionsDeps['setLoopOrIslandPopover'];
   findCurbClusterAtWorld: UseMapTileActionsDeps['findCurbClusterAtWorld'];
   worldToScreen: UseMapTileActionsDeps['worldToScreen'];
   showToast: UseMapTileActionsDeps['showToast'];

@@ -106,8 +106,67 @@ export function computeWaterFerryPath(
         waterChain.unshift({ x: cx, y: cy });
         curK = parent.get(curK) ?? null;
       }
+
+      // String-pull open-water waypoints via line-of-sight checks so ferries travel directly/smoothly without 90-degree steps
+      const isClearWaterSegment = (a: TileCoord, b: TileCoord): boolean => {
+        const dist = Math.hypot(b.x - a.x, b.y - a.y);
+        const steps = Math.max(4, Math.ceil(dist * 4));
+        for (let s = 0; s <= steps; s++) {
+          const t = s / steps;
+          const sx = a.x + 0.5 + (b.x - a.x) * t;
+          const sy = a.y + 0.5 + (b.y - a.y) * t;
+          const tx = Math.floor(sx);
+          const ty = Math.floor(sy);
+          if (!inBounds(tx, ty) || zoneArr[idxOf(tx, ty)] !== 0) return false;
+        }
+        return true;
+      };
+
+      const pulled: TileCoord[] = [];
+      if (waterChain.length > 0) {
+        let anchor = 0;
+        pulled.push(waterChain[0]);
+        while (anchor < waterChain.length - 1) {
+          let farthest = anchor + 1;
+          for (let j = waterChain.length - 1; j > anchor + 1; j--) {
+            if (isClearWaterSegment(waterChain[anchor], waterChain[j])) {
+              farthest = j;
+              break;
+            }
+          }
+          pulled.push(waterChain[farthest]);
+          anchor = farthest;
+        }
+      }
+
+      // For a direct single-leg crossing over wide harbour water, add a gentle curved channel midpoint when clear
+      if (pulled.length === 2) {
+        const a = pulled[0];
+        const b = pulled[1];
+        const span = Math.hypot(b.x - a.x, b.y - a.y);
+        if (span >= 5.5) {
+          const ux = (b.x - a.x) / span;
+          const uy = (b.y - a.y) / span;
+          const bow = Math.min(2.2, span * 0.14);
+          for (const sign of [1, -1]) {
+            const mx = Math.round((a.x + b.x) * 0.5 - uy * bow * sign);
+            const my = Math.round((a.y + b.y) * 0.5 + ux * bow * sign);
+            const mid = { x: mx, y: my };
+            if (
+              inBounds(mx, my) &&
+              zoneArr[idxOf(mx, my)] === 0 &&
+              isClearWaterSegment(a, mid) &&
+              isClearWaterSegment(mid, b)
+            ) {
+              pulled.splice(1, 0, mid);
+              break;
+            }
+          }
+        }
+      }
+
       return {
-        path: [startDock, ...waterChain, endDock],
+        path: [startDock, ...pulled, endDock],
         isSightseeingLoop: false,
       };
     }

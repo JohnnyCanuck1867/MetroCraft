@@ -512,11 +512,81 @@ export function placeCivicPoisAndSchools(
     return false;
   };
 
-  // 1 Downtown flagship mall + 3 suburban regional shopping centres
-  stampContiguousMall(dtX - 4, dtY - 10, 5, 4, 12, 18, 2, `${cityName} Eaton Centre`, 88);
-  stampContiguousMall(68, 72, 6, 5, 16, 24, 2, 'Yorkdale Mall', 84);
-  stampContiguousMall(134, 48, 5, 6, 15, 24, 2, 'Fairview Mall', 82);
-  stampContiguousMall(198, 56, 6, 6, 16, 24, 2, 'Scarborough Town Centre', 84);
+  // 1 Downtown flagship mall + 3 suburban regional shopping centres (fictional regional & street-anchored names)
+  const usedMallNames = new Set<string>();
+  const cleanStreetBase = (rawName: string): string =>
+    rawName.replace(/\s+(St|Ave|Rd|Blvd|Pkwy|Dr|Way|Cres|Line)$/i, '').trim();
+  const findNearestSurfaceStreetBase = (cx: number, cy: number): string | null => {
+    let bestTier = -1;
+    let bestDist = Infinity;
+    let bestName: string | null = null;
+    for (let dy = -6; dy <= 6; dy++) {
+      for (let dx = -6; dx <= 6; dx++) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (!inBounds(nx, ny)) continue;
+        const ni = idxOf(nx, ny);
+        const rt = roadTierArr[ni];
+        if (!isSurfaceRoadTier(rt) || rt < 2) continue;
+        const ax = roadAxisArr[ni];
+        const raw =
+          ax === 'V'
+            ? buf.vStreetNames[nx] || buf.hStreetNames[ny]
+            : buf.hStreetNames[ny] || buf.vStreetNames[nx];
+        if (!raw) continue;
+        const d = Math.hypot(dx, dy);
+        if (rt > bestTier || (rt === bestTier && d < bestDist)) {
+          bestTier = rt;
+          bestDist = d;
+          bestName = cleanStreetBase(raw);
+        }
+      }
+    }
+    return bestName;
+  };
+  const pickMallName = (cx: number, cy: number, isDowntown: boolean): string => {
+    if (isDowntown) {
+      const dtOpts = [
+        `${cityName} City Centre`,
+        `${cityName} Galleria`,
+        `The ${cityName} Exchange`,
+      ];
+      const chosen = dtOpts[Math.floor(buf.rng() * dtOpts.length)];
+      usedMallNames.add(chosen);
+      return chosen;
+    }
+    const streetBase = findNearestSurfaceStreetBase(cx, cy);
+    const suffixes = ['Town Centre', 'Square', 'Commons', 'Promenade'];
+    if (streetBase) {
+      for (const suf of suffixes) {
+        const cand = `${streetBase} ${suf}`;
+        if (!usedMallNames.has(cand)) {
+          usedMallNames.add(cand);
+          return cand;
+        }
+      }
+    }
+    const fallbacks = [
+      'Northgate Mills',
+      'Cedarbrook Crossing',
+      'Westview Promenade',
+      'Oakridge Galleria',
+      'Highland Commons',
+      'Maplewood Market',
+    ];
+    for (const fb of fallbacks) {
+      if (!usedMallNames.has(fb)) {
+        usedMallNames.add(fb);
+        return fb;
+      }
+    }
+    return `${cityName} Regional Centre`;
+  };
+
+  stampContiguousMall(dtX - 4, dtY - 10, 5, 4, 12, 18, 2, pickMallName(dtX - 2, dtY - 8, true), 88);
+  stampContiguousMall(68, 72, 6, 5, 16, 24, 2, pickMallName(71, 74, false), 84);
+  stampContiguousMall(134, 48, 5, 6, 15, 24, 2, pickMallName(136, 51, false), 82);
+  stampContiguousMall(198, 56, 6, 6, 16, 24, 2, pickMallName(201, 59, false), 84);
   placePOI(38, 122, 'industrial', 'Westport Logistics & Tech Park', '🏭', 76, 'industrial');
   placePOI(218, 84, 'industrial', 'Eastside Manufacturing Park', '🏭', 72, 'industrial');
   placePOI(148, 22, 'park_zoo', 'Highland Park & Metro Zoo', '🦁', 64, 'weekend');

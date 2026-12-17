@@ -43,6 +43,10 @@ import { ProjectCornerHud } from './components/ProjectCornerHud';
 import { TutorialTracker } from './components/TutorialTracker';
 import { CurbStopOverlays } from './components/CurbStopOverlays';
 import {
+  LoopOrIslandOverlay,
+  LoopOrIslandOverlayData,
+} from './components/InlineFacilityRename';
+import {
   StationOverlayData,
   StationOverlays,
   TerminalOverlays,
@@ -100,6 +104,9 @@ export default function App() {
   const [governanceTab, setGovernanceTab] = useState<GovernanceTab | null>(null);
   const [trackPopover, setTrackPopover] = useState<TrackTechOverlayData | null>(null);
   const [stationPopover, setStationPopover] = useState<StationOverlayData | null>(null);
+  const [loopOrIslandPopover, setLoopOrIslandPopover] = useState<LoopOrIslandOverlayData | null>(
+    null
+  );
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [topHeaderBottom, setTopHeaderBottom] = useState<number>(76);
   const [launchTunnelActive, setLaunchTunnelActive] = useState<boolean>(false);
@@ -437,6 +444,7 @@ export default function App() {
     setTerminalPopover,
     setStationPopover,
     setTrackPopover,
+    setLoopOrIslandPopover,
     findCurbClusterAtWorld,
     worldToScreen,
     chargeCapital,
@@ -518,6 +526,10 @@ export default function App() {
     handleStartSuggestRowStops,
     handleRecomputeSuggestRowStops,
     handleConfirmSuggestRowStops,
+    handleRenameTerminal,
+    handleRenameStation,
+    handleRenameStopCluster,
+    handleRenameLoopOrIsland,
   } = useFacilityAndProjectHandlers({
     gameStateRef,
     activeToolRef,
@@ -533,6 +545,8 @@ export default function App() {
     setHoveredTerminal,
     setTerminalPopover,
     setStationPopover,
+    setStopPopover,
+    setLoopOrIslandPopover,
     handleLocateTile,
     chargeCapital,
     showToast,
@@ -556,12 +570,15 @@ export default function App() {
     setShowLedgerModal,
     showRedevelopmentModal,
     setShowRedevelopmentModal,
-    hasOpenPopover: Boolean(stopPopover || terminalPopover || stationPopover || trackPopover),
+    hasOpenPopover: Boolean(
+      stopPopover || terminalPopover || stationPopover || trackPopover || loopOrIslandPopover
+    ),
     onCloseAllPopovers: () => {
       setStopPopover(null);
       setTerminalPopover(null);
       setStationPopover(null);
       setTrackPopover(null);
+      setLoopOrIslandPopover(null);
     },
     setActiveTool,
     setRampDirIdx,
@@ -813,6 +830,7 @@ export default function App() {
         hoveredStopCluster={hoveredStopCluster}
         stopPopover={stopPopover}
         onClosePopover={() => setStopPopover(null)}
+        onRenameStopCluster={handleRenameStopCluster}
         onSelectRouteFromPopover={(routeId) => {
           setSelectedRouteId(routeId);
           setHighlightRouteStopsId(routeId);
@@ -835,6 +853,7 @@ export default function App() {
           setTerminalPopover(null);
         }}
         onExpandTerminal={handleStartExpandTerminal}
+        onRenameTerminal={handleRenameTerminal}
         onUpdateTerminalSpeedLimit={handleUpdateTerminalSpeedLimit}
         onBuyTerminalWashroom={handleBuyTerminalWashroom}
         onBuyTerminalRetail={handleBuyTerminalRetail}
@@ -847,6 +866,7 @@ export default function App() {
         buskerPermitFee={gameState.buskerPermitFee ?? 75}
         isSandbox={gameState.gameMode === 'sandbox'}
         onClose={() => setStationPopover(null)}
+        onRenameStation={handleRenameStation}
         onBuyStationWashroom={handleBuyStationWashroom}
         onBuyStationRetail={handleBuyStationRetail}
         onBuyStationBikeRacks={handleBuyStationBikeRacks}
@@ -854,6 +874,19 @@ export default function App() {
         onToggleStationBusker={handleToggleStationBusker}
         onToggleAboveGroundPlatformLayout={handleToggleAboveGroundPlatformLayout}
         onOpenStationBoxEditor={handleOpenStationBoxEditor}
+      />
+
+      {/* Turnaround Loop & ROW/Safety Island Inspect & Rename Popover */}
+      <LoopOrIslandOverlay
+        popover={loopOrIslandPopover}
+        onClose={() => setLoopOrIslandPopover(null)}
+        onRename={handleRenameLoopOrIsland}
+        onSelectRoute={(routeId) => {
+          setSelectedRouteId(routeId);
+          setHighlightRouteStopsId(routeId);
+          setActiveDrawer('routes');
+          setLoopOrIslandPopover(null);
+        }}
       />
 
       {/* Clickable Track Leg Tech Specs Inspector */}

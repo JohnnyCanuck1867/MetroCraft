@@ -25,6 +25,50 @@ import {
   isSurfaceIntersectionTile,
 } from './routing/roadLanesAndStreetcar';
 import { getStationsCoveringTile } from './stations';
+import { resolveStreetTierFacilityName } from './naming/facilityNaming';
+
+export function findSafetyIslandForTile(
+  gameState: GameState,
+  x: number,
+  y: number,
+  tier = 0
+): GameState['safetyIslands'][number] | null {
+  const direct = gameState.safetyIslands.find(
+    (isl) =>
+      isInfraOperational(isl) &&
+      (isl.tier ?? 0) === tier &&
+      Math.abs(isl.x - x) + Math.abs(isl.y - y) <= 1
+  );
+  if (direct) return direct;
+  if (tier === 0) {
+    const twin = getArterialTwinTile(gameState, x, y);
+    if (twin) {
+      const twinIsl = gameState.safetyIslands.find(
+        (isl) =>
+          isInfraOperational(isl) &&
+          (isl.tier ?? 0) === 0 &&
+          Math.abs(isl.x - twin.x) + Math.abs(isl.y - twin.y) <= 1
+      );
+      if (twinIsl) return twinIsl;
+    }
+  }
+  return null;
+}
+
+export function findLoopForTile(
+  gameState: GameState,
+  x: number,
+  y: number,
+  tier = 0
+): GameState['loops'][number] | null {
+  return (
+    gameState.loops.find((l) => {
+      if (!isInfraOperational(l) || (l.tier ?? 0) !== tier) return false;
+      const tiles = l.tiles && l.tiles.length > 0 ? l.tiles : [{ x: l.x, y: l.y }];
+      return tiles.some((lt) => Math.abs(lt.x - x) + Math.abs(lt.y - y) <= 1);
+    }) || null
+  );
+}
 
 export function hasSafetyIslandForTile(
   gameState: GameState,
@@ -32,31 +76,7 @@ export function hasSafetyIslandForTile(
   y: number,
   tier = 0
 ): boolean {
-  if (
-    gameState.safetyIslands.some(
-      (isl) =>
-        isInfraOperational(isl) &&
-        (isl.tier ?? 0) === tier &&
-        Math.abs(isl.x - x) + Math.abs(isl.y - y) <= 1
-    )
-  ) {
-    return true;
-  }
-  if (tier === 0) {
-    const twin = getArterialTwinTile(gameState, x, y);
-    if (
-      twin &&
-      gameState.safetyIslands.some(
-        (isl) =>
-          isInfraOperational(isl) &&
-          (isl.tier ?? 0) === 0 &&
-          Math.abs(isl.x - twin.x) + Math.abs(isl.y - twin.y) <= 1
-      )
-    ) {
-      return true;
-    }
-  }
-  return false;
+  return Boolean(findSafetyIslandForTile(gameState, x, y, tier));
 }
 
 /**
@@ -692,6 +712,43 @@ export function buildRouteStopsList(
     }
   };
 
+  const findManualStopMatch = (pt: TileCoord, dx: number, dy: number) =>
+    manualStops.find((s) => {
+      if (s.x !== pt.x || s.y !== pt.y) return false;
+      if ((s.tier ?? 0) !== (pt.tier ?? 0)) return false;
+      if (s.dirX !== undefined && s.dirY !== undefined) {
+        return s.dirX === dx && s.dirY === dy;
+      }
+      return true;
+    });
+
+  const resolveStopName = (
+    stopPt: TileCoord,
+    dir: { dx: number; dy: number },
+    adjStation: GameState['stations'][number] | null,
+    isManual: boolean
+  ): string => {
+    if (adjStation) return adjStation.name;
+    if (isManual) {
+      const existingManual = findManualStopMatch(stopPt, dir.dx, dir.dy);
+      if (existingManual?.name?.trim()) return existingManual.name.trim();
+    }
+    const ptTier = stopPt.tier ?? 0;
+    const lp = findLoopForTile(gameState, stopPt.x, stopPt.y, ptTier);
+    if (lp?.name?.trim()) return lp.name.trim();
+    const isl =
+      ptTier === 0 || ptTier === 1
+        ? findSafetyIslandForTile(gameState, stopPt.x, stopPt.y, ptTier)
+        : null;
+    if (isl?.name?.trim()) return isl.name.trim();
+    if (mode !== 'bus') {
+      return resolveStreetTierFacilityName(gameState, stopPt.x, stopPt.y, '', {
+        extraUsedNames: stops.map((s) => s.name),
+      });
+    }
+    return getStreetIntersectionName(gameState, stopPt.x, stopPt.y);
+  };
+
   let distSinceLastStopM = 0;
   let lastStationStopId: string | null = null;
 
@@ -712,7 +769,7 @@ export function buildRouteStopsList(
             info.pt,
             i,
             info.dir,
-            info.adjStation ? info.adjStation.name : getStreetIntersectionName(gameState, info.pt.x, info.pt.y),
+            resolveStopName(info.pt, info.dir, info.adjStation, info.isManual),
             info.isManual
           );
         }
@@ -742,7 +799,7 @@ export function buildRouteStopsList(
           stopPt,
           i,
           info.dir,
-          info.adjStation ? info.adjStation.name : getStreetIntersectionName(gameState, stopPt.x, stopPt.y),
+          resolveStopName(stopPt, info.dir, info.adjStation, info.isManual),
           info.isManual
         );
       }
@@ -829,7 +886,11 @@ export function buildRouteStopsList(
           chosenPt,
           bestK,
           chosenDir,
-          getStreetIntersectionName(gameState, chosenPt.x, chosenPt.y),
+          mode !== 'bus'
+            ? resolveStreetTierFacilityName(gameState, chosenPt.x, chosenPt.y, '', {
+                extraUsedNames: stops.map((s) => s.name),
+              })
+            : getStreetIntersectionName(gameState, chosenPt.x, chosenPt.y),
           false
         );
         i = bestK;

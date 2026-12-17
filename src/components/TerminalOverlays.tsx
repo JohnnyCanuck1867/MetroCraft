@@ -16,6 +16,7 @@ import { Gauge, Layers, Music, PlusSquare, Store, Toilet, Bike } from 'lucide-re
 import { ConsolePlate, HardSwitchKey, LcdWell } from './console/ConsolePrimitives';
 import { ENGRAVED_ON_GUNMETAL_STYLE } from './console/consoleTokens';
 import { CONSOLE_SUBWELL_CLASS } from './governance/governanceShared';
+import { InlineFacilityRename } from './InlineFacilityRename';
 
 export interface TerminalOverlayData {
   terminal: BusTerminal;
@@ -47,6 +48,7 @@ interface TerminalOverlaysProps {
   onClosePopover: () => void;
   onSelectRouteFromPopover: (routeId: string) => void;
   onExpandTerminal: (terminal: BusTerminal) => void;
+  onRenameTerminal: (terminalId: string, name: string) => void;
   onUpdateTerminalSpeedLimit: (terminalId: string, speedKmh: number | undefined) => void;
   onBuyTerminalWashroom: (terminalId: string) => void;
   onBuyTerminalRetail: (terminalId: string) => void;
@@ -60,6 +62,7 @@ export const TerminalOverlays: React.FC<TerminalOverlaysProps> = ({
   onClosePopover,
   onSelectRouteFromPopover,
   onExpandTerminal,
+  onRenameTerminal,
   onUpdateTerminalSpeedLimit,
   onBuyTerminalWashroom,
   onBuyTerminalRetail,
@@ -171,15 +174,20 @@ export const TerminalOverlays: React.FC<TerminalOverlaysProps> = ({
         >
           <ConsolePlate surface="gunmetal" className="overflow-hidden border-emerald-500/65">
             <div className="px-3 py-2 bg-[#12171e] border-b border-zinc-950/90 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 min-w-0">
                   <span
                     className="w-2.5 h-2.5 rounded-sm border border-white/60 shrink-0"
                     style={{ backgroundColor: terminalPopover.stats.canopyColor }}
                   />
-                  <div className="text-xs font-extrabold text-white truncate">
-                    {terminalPopover.terminal.name}
-                  </div>
+                  <InlineFacilityRename
+                    entityKey={terminalPopover.terminal.id}
+                    value={terminalPopover.terminal.name}
+                    ariaLabel="Rename Terminal"
+                    onSave={(nextName) =>
+                      onRenameTerminal(terminalPopover.terminal.id, nextName)
+                    }
+                  />
                 </div>
                 <div className="text-[10px]" style={ENGRAVED_ON_GUNMETAL_STYLE}>
                   {terminalPopover.stats.bayTileCount} bay tile
@@ -553,6 +561,7 @@ interface StationOverlaysProps {
   buskerPermitFee: 0 | 75 | 250;
   isSandbox?: boolean;
   onClose: () => void;
+  onRenameStation: (stationId: string, name: string) => void;
   onBuyStationWashroom: (stationId: string, tier: number) => void;
   onBuyStationRetail: (stationId: string, slot: StationRetailSlotSpec) => void;
   onBuyStationBikeRacks: (stationId: string) => void;
@@ -568,6 +577,7 @@ export const StationOverlays: React.FC<StationOverlaysProps> = ({
   buskerPermitFee,
   isSandbox = false,
   onClose,
+  onRenameStation,
   onBuyStationWashroom,
   onBuyStationRetail,
   onBuyStationBikeRacks,
@@ -611,8 +621,13 @@ export const StationOverlays: React.FC<StationOverlaysProps> = ({
         className="max-h-[82vh] overflow-y-auto border-sky-400/65"
       >
         <div className="px-3 py-2 bg-[#12171e] border-b border-zinc-950/90 flex items-center justify-between gap-2 sticky top-0 z-10">
-          <div className="min-w-0">
-            <div className="text-xs font-extrabold text-white truncate">{station.name}</div>
+          <div className="min-w-0 flex-1">
+            <InlineFacilityRename
+              entityKey={station.id}
+              value={station.name}
+              ariaLabel="Rename Station"
+              onSave={(nextName) => onRenameStation(station.id, nextName)}
+            />
             <div className="text-[10px] text-sky-300 truncate">
               {isBareShell
                 ? 'Mode-Neutral Shell · Attach Platforms'

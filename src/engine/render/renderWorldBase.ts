@@ -21,6 +21,7 @@ import {
   drawHighwayTileMarkings,
   hexToRgba,
   isSurfaceIntersectionBox,
+  traceSmoothPolyline,
 } from './renderUtils';
 import { getRegionalWorldCenterline, traceQuadraticSmoothPolyline } from '../regionalCurve';
 import { renderRoadLabels } from './renderRoadLabels';
@@ -39,6 +40,10 @@ export function renderWorldBase(
     if (tr.tier === 0 && tr.id === 'track_sc_row') {
       scRowSet.add(`${tr.x},${tr.y}`);
     }
+  }
+  const beachSet = new Set<number>();
+  for (const bt of gameState.beachTiles || []) {
+    if (inBounds(bt.x, bt.y)) beachSet.add(idxOf(bt.x, bt.y));
   }
 
   // 1A. Render Water, Zones & Overlays (Non-Road Terrain Pass)
@@ -104,7 +109,25 @@ export function renderWorldBase(
         ctx.fillStyle = '#0f172a';
         ctx.fillRect(px, py, TILE_SIZE + 0.5, TILE_SIZE + 0.5);
 
-        if (z === 5) {
+        if (z === 5 && beachSet.has(i)) {
+          ctx.fillStyle = isElevatedView ? 'rgba(241, 213, 137, 0.35)' : isOverlay ? '#a89f74' : '#f1d589';
+          ctx.fillRect(px + 0.5, py + 0.5, TILE_SIZE - 1, TILE_SIZE - 1);
+          if (!isOverlay && !isElevatedView) {
+            ctx.fillStyle = 'rgba(224, 242, 254, 0.85)';
+            if (y + 1 < GRID_H && gameState.zoneArr[idxOf(x, y + 1)] === 0) {
+              ctx.fillRect(px, py + TILE_SIZE - 2.6, TILE_SIZE + 0.5, 2.6);
+            }
+            if (y > 0 && gameState.zoneArr[idxOf(x, y - 1)] === 0) {
+              ctx.fillRect(px, py, TILE_SIZE + 0.5, 2.6);
+            }
+            if (x > 0 && gameState.zoneArr[idxOf(x - 1, y)] === 0) {
+              ctx.fillRect(px, py, 2.6, TILE_SIZE + 0.5);
+            }
+            if (x + 1 < GRID_W && gameState.zoneArr[idxOf(x + 1, y)] === 0) {
+              ctx.fillRect(px + TILE_SIZE - 2.6, py, 2.6, TILE_SIZE + 0.5);
+            }
+          }
+        } else if (z === 5) {
           ctx.fillStyle = hexToRgba(ZONE_PALETTE.parkland, isElevatedView ? 0.3 : isOverlay ? 0.35 : 0.82);
           ctx.fillRect(px + 0.5, py + 0.5, TILE_SIZE - 1, TILE_SIZE - 1);
         } else if (z === 6) {
@@ -146,6 +169,34 @@ export function renderWorldBase(
         ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
       }
     }
+  }
+
+  // 1A-ii. Render Car-Free Crushed-Stone Island Footpaths
+  if (
+    !isUndergroundView &&
+    cam.zoom >= 0.42 &&
+    (opts.activeElevationView === 'all' || opts.activeElevationView === '0') &&
+    gameState.footpathPolylines?.length
+  ) {
+    ctx.save();
+    if (isElevatedView) ctx.globalAlpha = 0.35;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const trail of gameState.footpathPolylines) {
+      if (trail.length < 2) continue;
+      const worldPts = trail.map((pt) => ({
+        x: (pt.x + 0.5) * TILE_SIZE,
+        y: (pt.y + 0.5) * TILE_SIZE,
+      }));
+      traceSmoothPolyline(ctx, worldPts, TILE_SIZE * 0.44);
+      ctx.strokeStyle = 'rgba(120, 113, 108, 0.55)';
+      ctx.lineWidth = 4.2;
+      ctx.stroke();
+      ctx.strokeStyle = '#e7e5e4';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   // 1B. Render Smooth Angled Regional Railbed & Stone Ballast Embankment (under roads, trimming diagonal borders cleanly)

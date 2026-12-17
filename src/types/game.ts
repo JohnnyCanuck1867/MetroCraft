@@ -138,6 +138,7 @@ export interface POI {
   x: number;
   y: number;
   rect?: { x: number; y: number; w: number; h: number };
+  waterRect?: { x: number; y: number; w: number; h: number };
   tiles?: TileCoord[];
   type: string;
   name: string;
@@ -648,6 +649,7 @@ export interface GameState {
     y: number;
     tier?: number;
     islandType?: 'side_pills' | 'centre_island';
+    name?: string;
     isBlueprint?: boolean;
     projectId?: string;
     phaseIdx?: number;
@@ -660,6 +662,7 @@ export interface GameState {
     shape?: '1x1' | '1x2';
     orientation?: 'H' | 'V';
     tiles?: TileCoord[];
+    name?: string;
     isBlueprint?: boolean;
     projectId?: string;
     phaseIdx?: number;
@@ -690,6 +693,9 @@ export interface GameState {
   ferryRoute: FerryRoute;
   ferryTerminals: { x: number; y: number; name: string }[];
   ferryWaterPath: TileCoord[];
+  beachTiles?: TileCoord[];
+  islandTiles?: TileCoord[];
+  footpathPolylines?: TileCoord[][];
   tracks: TrackSegment[];
   trackCorridors: TrackCorridor[];
   archivedProjects: ArchivedInfraProject[];

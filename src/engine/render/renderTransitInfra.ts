@@ -132,12 +132,8 @@ export function renderTransitInfra(
     ctx.strokeStyle = '#e0f2fe';
     ctx.lineWidth = 2.5;
     ctx.setLineDash([6, 5]);
-    ctx.beginPath();
-    gameState.ferryWaterPath.forEach((pt, idx) => {
-      const p = tileToWorldCenter(pt.x, pt.y);
-      if (idx === 0) ctx.moveTo(p.x, p.y);
-      else ctx.lineTo(p.x, p.y);
-    });
+    const ferryWorldPts = gameState.ferryWaterPath.map((pt) => tileToWorldCenter(pt.x, pt.y));
+    traceQuadraticSmoothPolyline(ctx, ferryWorldPts, TILE_SIZE * 2.8);
     ctx.stroke();
     ctx.restore();
 
@@ -237,14 +233,20 @@ export function renderTransitInfra(
         : poi.x >= minX - 2 && poi.x <= maxX + 2 && poi.y >= minY - 2 && poi.y <= maxY + 2;
       if (!inRect) continue;
 
-      const p = poi.tiles?.length
-        ? tileToWorldCenter(poi.x, poi.y)
-        : poi.rect
-        ? {
-            x: (poi.rect.x + poi.rect.w / 2) * TILE_SIZE,
-            y: (poi.rect.y + poi.rect.h / 2) * TILE_SIZE,
-          }
-        : tileToWorldCenter(poi.x, poi.y);
+      const p =
+        poi.type === 'marina' && poi.rect
+          ? {
+              x: (poi.rect.x + poi.rect.w / 2) * TILE_SIZE,
+              y: (poi.rect.y + 1) * TILE_SIZE,
+            }
+          : poi.tiles?.length
+          ? tileToWorldCenter(poi.x, poi.y)
+          : poi.rect
+          ? {
+              x: (poi.rect.x + poi.rect.w / 2) * TILE_SIZE,
+              y: (poi.rect.y + poi.rect.h / 2) * TILE_SIZE,
+            }
+          : tileToWorldCenter(poi.x, poi.y);
 
       const isSchoolPoi = poi.type === 'high_school' || poi.type === 'grade_school';
       const isCampusPoi = poi.type === 'university' && Boolean(gameState.universityComplex);
@@ -363,7 +365,7 @@ export function renderTransitInfra(
           ctx.fill();
         }
         ctx.restore();
-      } else {
+      } else if (poi.type !== 'marina') {
         ctx.font = poi.rect ? '14px sans-serif' : '12px sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -378,7 +380,11 @@ export function renderTransitInfra(
         poi.type === 'union_hub' ||
         poi.type === 'exhibition' ||
         poi.type === 'mall' ||
-        poi.type === 'ferry_terminal';
+        poi.type === 'ferry_terminal' ||
+        poi.type === 'marina' ||
+        poi.type === 'beach_pavilion' ||
+        poi.type === 'lighthouse' ||
+        poi.type === 'island_attraction';
       const labelZoom = isMajorPark
         ? 0.45
         : isCampusPoi || isCivicComplex

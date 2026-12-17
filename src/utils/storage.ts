@@ -322,11 +322,13 @@ export function normalizeLoadedState(raw: Partial<GameState>): GameState {
     safetyIslands: (raw.safetyIslands || []).map((si) => ({
       ...si,
       islandType: si.islandType || 'side_pills',
+      name: typeof si.name === 'string' && si.name.trim() ? si.name.trim() : undefined,
     })),
     loops: (raw.loops || []).map((l) => ({
       ...l,
       tier: l.tier ?? 0,
       shape: l.shape || (l.tiles && l.tiles.length > 1 ? '1x2' : '1x1'),
+      name: typeof l.name === 'string' && l.name.trim() ? l.name.trim() : undefined,
     })),
     parkRides: raw.parkRides || [],
     kissRides: raw.kissRides || [],
@@ -388,6 +390,9 @@ export function normalizeLoadedState(raw: Partial<GameState>): GameState {
     ferryRoute,
     ferryTerminals,
     ferryWaterPath,
+    beachTiles: Array.isArray(raw.beachTiles) ? raw.beachTiles : [],
+    islandTiles: Array.isArray(raw.islandTiles) ? raw.islandTiles : [],
+    footpathPolylines: Array.isArray(raw.footpathPolylines) ? raw.footpathPolylines : [],
     tracks: (raw.tracks || []).map((t) => ({
       ...t,
       trackCount: t.trackCount ?? 2,

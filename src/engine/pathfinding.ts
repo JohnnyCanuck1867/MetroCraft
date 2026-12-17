@@ -24,3 +24,10 @@ export {
 export * from './stopPlacement';
 export * from './routeMetrics';
 export * from './railConnectivity';
+export {
+  getRankedNearbySurfaceStreets,
+  getSurfaceNamingTierPriority,
+  resolveStreetTierFacilityName,
+  type FacilityNamingOptions,
+  type RankedSurfaceStreet,
+} from './naming/facilityNaming';

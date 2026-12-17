@@ -287,6 +287,13 @@ export function recomputeAccessibilityAndDemand(gameState: GameState): void {
       gameState.demandArr[ai] = Math.min(100, (gameState.demandArr[ai] || 0) + 18);
     }
   }
+
+  for (const bt of gameState.beachTiles || []) {
+    if (!inBounds(bt.x, bt.y)) continue;
+    const bi = idxOf(bt.x, bt.y);
+    if (gameState.zoneArr[bi] === 0) continue;
+    gameState.demandArr[bi] = Math.min(100, Math.max(gameState.demandArr[bi] || 0, 26) + 14);
+  }
 }
 
 export function processDailyTODGrowth(gameState: GameState): void {
@@ -323,6 +330,7 @@ export function processDailyTODGrowth(gameState: GameState): void {
   }
 
   const exemptTiles = new Uint8Array(TOTAL_TILES);
+  const islandMask = new Uint8Array(TOTAL_TILES);
   for (const t of gameState.airportComplex?.tiles || []) {
     if (inBounds(t.x, t.y)) exemptTiles[idxOf(t.x, t.y)] = 1;
   }
@@ -332,10 +340,20 @@ export function processDailyTODGrowth(gameState: GameState): void {
   for (const t of gameState.portComplex?.tiles || []) {
     if (inBounds(t.x, t.y)) exemptTiles[idxOf(t.x, t.y)] = 1;
   }
+  for (const t of gameState.islandTiles || []) {
+    if (inBounds(t.x, t.y)) {
+      const idx = idxOf(t.x, t.y);
+      exemptTiles[idx] = 1;
+      islandMask[idx] = 1;
+    }
+  }
+  for (const t of gameState.beachTiles || []) {
+    if (inBounds(t.x, t.y)) exemptTiles[idxOf(t.x, t.y)] = 1;
+  }
 
   for (let i = 0; i < TOTAL_TILES; i++) {
     const z = gameState.zoneArr[i];
-    if (z === 0 || z === 5 || gameState.roadTierArr[i] > 0) continue;
+    if (z === 0 || z === 5 || islandMask[i] || gameState.roadTierArr[i] > 0) continue;
     if (distToRoad[i] > 4 && !exemptTiles[i] && (gameState.regionalRowArr?.[i] ?? 0) === 0) {
       continue;
     }

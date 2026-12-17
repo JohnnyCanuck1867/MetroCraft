@@ -3,6 +3,7 @@ import { DrawerKey, RouteServiceType } from '../types/game';
 import { CurbStopCluster } from '../engine/pathfinding';
 import { ConsolePlate, HardSwitchKey } from './console/ConsolePrimitives';
 import { ENGRAVED_ON_GUNMETAL_STYLE } from './console/consoleTokens';
+import { InlineFacilityRename } from './InlineFacilityRename';
 
 export interface StopClusterOverlayData {
   cluster: CurbStopCluster;
@@ -16,6 +17,7 @@ interface CurbStopOverlaysProps {
   hoveredStopCluster: StopClusterOverlayData | null;
   stopPopover: StopClusterOverlayData | null;
   onClosePopover: () => void;
+  onRenameStopCluster: (cluster: CurbStopCluster, nextName: string) => void;
   onSelectRouteFromPopover: (routeId: string) => void;
   setActiveDrawer?: (drawer: DrawerKey) => void;
 }
@@ -36,6 +38,7 @@ export const CurbStopOverlays: React.FC<CurbStopOverlaysProps> = ({
   hoveredStopCluster,
   stopPopover,
   onClosePopover,
+  onRenameStopCluster,
   onSelectRouteFromPopover,
 }) => {
   return (
@@ -97,10 +100,13 @@ export const CurbStopOverlays: React.FC<CurbStopOverlaysProps> = ({
         >
           <ConsolePlate surface="gunmetal" className="overflow-hidden border-sky-400/65">
             <div className="px-3 py-2 bg-[#12171e] border-b border-zinc-950/90 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="text-xs font-extrabold text-white truncate">
-                  {stopPopover.stopName}
-                </div>
+              <div className="min-w-0 flex-1">
+                <InlineFacilityRename
+                  entityKey={stopPopover.cluster.id}
+                  value={stopPopover.stopName}
+                  ariaLabel="Rename Stop"
+                  onSave={(nextName) => onRenameStopCluster(stopPopover.cluster, nextName)}
+                />
                 <div className="text-[10px]" style={ENGRAVED_ON_GUNMETAL_STYLE}>
                   {stopPopover.dirLabel} Curb ·{' '}
                   {stopPopover.cluster.category === 'Express'

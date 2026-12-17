@@ -168,6 +168,10 @@ function isHardObstacle(gameState: GameState, tx: number, ty: number, tier: numb
   if (
     gameState.pois.some((p) => {
       if (p.type === 'port_harbour') return false;
+      if (p.waterRect) {
+        const wr = p.waterRect;
+        if (tx >= wr.x && tx < wr.x + wr.w && ty >= wr.y && ty < wr.y + wr.h) return true;
+      }
       return p.tiles?.length
         ? p.tiles.some((t) => t.x === tx && t.y === ty)
         : p.rect
