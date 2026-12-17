@@ -2,6 +2,11 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { GUNMETAL_PLATE_BG, SILVER_PLATE_BG } from './consoleTokens';
 import { InboxMessage } from './inboxMessages';
+import {
+  CabFootwellBay,
+  CabOverheadCanopy,
+  LeftConsoleGauges,
+} from './InboxCabDetails';
 
 interface InboxConsoleProps {
   messages: InboxMessage[];
@@ -205,8 +210,9 @@ export const InboxConsole: React.FC<InboxConsoleProps> = ({
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0 h-[33%] sm:h-[36%] md:h-[38%] flex flex-col bg-[#10161f]"
       >
-        {/* Upper Cab Steel Header Lintel & Rubber Weatherstrip */}
-        <div className="h-3 sm:h-4 w-full bg-[#131922] border-b border-zinc-700/75 shadow-[0_2px_8px_rgba(0,0,0,0.85)] shrink-0" />
+        {/* Upper Cab Steel Header Lintel (Mobile) / Sculpted Roof Canopy & Sun Visor (Tablet/PC) */}
+        <div className="h-3 sm:h-4 md:hidden w-full bg-[#131922] border-b border-zinc-700/75 shadow-[0_2px_8px_rgba(0,0,0,0.85)] shrink-0" />
+        <CabOverheadCanopy />
 
         {/* Single Continuous Tunnel Exterior Behind Foreground Cab Corner A-Pillar & Window Gaskets */}
         <div className="relative flex-1 min-h-0 overflow-hidden bg-[#131b26]">
@@ -369,13 +375,13 @@ export const InboxConsole: React.FC<InboxConsoleProps> = ({
           </svg>
 
           {/* Foreground Cab Window Gaskets & Corner A-Pillar ("CAB FRAME") Overlaid Over Continuous Scene */}
-          <div className="pointer-events-none absolute inset-0 flex items-stretch">
+          <div className="pointer-events-none absolute inset-0 flex items-stretch md:p-1 md:gap-0.5">
             {/* Front Windshield Gasket */}
-            <div className="w-[62%] shrink-0 border-2 border-[#0b0f16]/90 shadow-[inset_0_0_12px_rgba(0,0,0,0.65)]" />
+            <div className="w-[62%] shrink-0 border-2 border-[#0b0f16]/90 md:rounded-[10px] shadow-[inset_0_0_12px_rgba(0,0,0,0.65)]" />
 
             {/* Corner Cab Frame A-Pillar ("CAB FRAME") */}
             <div
-              className="relative z-10 w-[20px] sm:w-[28px] md:w-[36px] shrink-0 bg-[#151c26] border-x-[2px] border-[#070a0f] shadow-[0_0_18px_rgba(0,0,0,0.85),inset_2px_0_4px_rgba(255,255,255,0.1),inset_-2px_0_5px_rgba(0,0,0,0.8)] flex flex-col items-center justify-around py-4"
+              className="relative z-10 w-[20px] sm:w-[28px] md:w-[34px] shrink-0 bg-[#151c26] border-x-[2px] border-[#070a0f] md:rounded-sm shadow-[0_0_18px_rgba(0,0,0,0.85),inset_2px_0_4px_rgba(255,255,255,0.1),inset_-2px_0_5px_rgba(0,0,0,0.8)] flex flex-col items-center justify-around py-4"
               style={{
                 background: 'linear-gradient(90deg, #10151d 0%, #242e3d 32%, #19202b 75%, #0c1016 100%)',
               }}
@@ -386,13 +392,13 @@ export const InboxConsole: React.FC<InboxConsoleProps> = ({
             </div>
 
             {/* Side Cab Window Gasket */}
-            <div className="flex-1 min-w-0 border-2 border-[#0b0f16]/90 shadow-[inset_0_0_12px_rgba(0,0,0,0.65)]" />
+            <div className="flex-1 min-w-0 border-2 border-[#0b0f16]/90 md:rounded-[10px] shadow-[inset_0_0_12px_rgba(0,0,0,0.65)]" />
           </div>
         </div>
 
         {/* Continuous Molded Steel/Rubber Window Sill / Cowl Lip */}
         <div
-          className="h-3.5 sm:h-4 w-full shrink-0 border-t border-slate-500/35 border-b border-black/90 shadow-[0_6px_14px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.16)]"
+          className="h-3.5 sm:h-4 md:h-5 w-full shrink-0 border-t border-slate-500/35 border-b border-black/90 shadow-[0_6px_14px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.16)]"
           style={{
             background: 'linear-gradient(180deg, #27313f 0%, #171d27 65%, #0f131a 100%)',
           }}
@@ -411,15 +417,18 @@ export const InboxConsole: React.FC<InboxConsoleProps> = ({
       >
         {/* Subtle Corner Counter Step Shelf Below Window Sill (No Stray Converging Lines) */}
         <div
-          className="absolute inset-x-0 top-0 h-[56%] sm:h-[62%] border-b border-black/80 shadow-[0_12px_28px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.06)]"
+          className="absolute inset-x-0 top-0 h-[56%] sm:h-[62%] md:h-[58%] border-b border-black/80 shadow-[0_12px_28px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.06)]"
           style={{
             background: 'linear-gradient(180deg, #1c2430 0%, #141a24 72%, #0e131b 100%)',
           }}
         />
 
+        {/* Recessed Under-Dash Footwell Bay, Floorboard Mat & Pedals (Tablet/PC) */}
+        <CabFootwellBay />
+
         {/* Sloped Front Operator Desk & Angled Right Flank of the Main Console (Left Wing) */}
         <div
-          className="absolute left-[-14px] sm:left-[-8px] md:left-2 top-[4%] bottom-[16%] w-[56px] sm:w-[92px] md:w-[155px]"
+          className="absolute left-[-14px] sm:left-[-8px] md:left-[-26px] lg:left-[-18px] top-[4%] bottom-[16%] md:top-[3%] md:bottom-[10%] w-[56px] sm:w-[92px] md:w-[172px] lg:w-[218px] xl:w-[248px]"
           style={{
             transform: 'perspective(620px) rotateX(19deg) rotateY(30deg) rotateZ(-4deg)',
             transformOrigin: 'left center',
@@ -435,18 +444,20 @@ export const InboxConsole: React.FC<InboxConsoleProps> = ({
           {/* Angled Right Edge of Main Console Resting on the Sloped Desk */}
           <div className="relative h-full w-full rounded-r-2xl p-[4px] bg-[#12161d] border border-zinc-700/60 shadow-[10px_14px_26px_rgba(0,0,0,0.92)]">
             <div
-              className="relative h-full w-full rounded-r-[11px] border-y border-r border-zinc-300/65 flex flex-col justify-between p-2"
+              className="relative h-full w-full rounded-r-[11px] border-y border-r border-zinc-300/65 flex flex-col justify-between p-2 md:p-2.5"
               style={{ backgroundImage: SILVER_PLATE_BG }}
             >
               {/* Tiny Corner Slotted Screw */}
               <div className="flex justify-end">
                 <MiniSlotScrew />
               </div>
-              {/* Hint of Main Console Gunmetal Lower Plate Edge */}
+              {/* Gunmetal Instrument Recess (Empty Edge on Mobile / PSI & Voltmeter Dials on PC/Tablet) */}
               <div
-                className="h-[46%] w-full rounded-r-md border border-black/80 shadow-inner"
+                className="h-[46%] md:h-[82%] w-full rounded-r-md border border-black/80 shadow-inner overflow-hidden"
                 style={{ backgroundImage: GUNMETAL_PLATE_BG }}
-              />
+              >
+                <LeftConsoleGauges />
+              </div>
               <div className="flex justify-end">
                 <MiniSlotScrew />
               </div>
@@ -456,7 +467,7 @@ export const InboxConsole: React.FC<InboxConsoleProps> = ({
 
         {/* Right Side-Sill Shelf Surface Backing the Cup Holder & Angled Switch Panel */}
         <div
-          className="absolute right-0 bottom-0 h-[126px] sm:h-[136px] md:h-[42%] w-[78%] sm:w-[68%] md:w-[340px] rounded-tl-2xl border-t border-l border-slate-600/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),-10px_-4px_24px_rgba(0,0,0,0.55)]"
+          className="absolute right-0 bottom-0 h-[126px] sm:h-[136px] md:h-[52%] lg:h-[50%] w-[78%] sm:w-[68%] md:w-[44%] lg:w-[42%] rounded-tl-2xl md:rounded-tl-[28px] border-t border-l border-slate-600/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),-10px_-4px_24px_rgba(0,0,0,0.55)]"
           style={{
             background: 'linear-gradient(162deg, #1d2531 0%, #131822 58%, #0b0e14 100%)',
           }}
@@ -464,12 +475,15 @@ export const InboxConsole: React.FC<InboxConsoleProps> = ({
       </div>
 
       {/* ==================== LAYER 3: INTERACTIVE WORKSTATION & RIGHT SIDE-SILL LEDGE ==================== */}
-      <div className="relative z-10 h-full w-full flex flex-col justify-between pl-10 pr-2.5 pt-[31%] pb-2 sm:pl-16 sm:pr-6 sm:pt-[32%] sm:pb-4 md:flex-row md:items-end md:justify-center md:gap-7 md:pl-28 md:pt-[34%] md:pb-6 max-w-6xl mx-auto">
+      <div className="relative z-10 h-full w-full flex flex-col justify-between pl-10 pr-2.5 pt-[31%] pb-2 sm:pl-16 sm:pr-6 sm:pt-[32%] sm:pb-4 max-w-6xl mx-auto md:max-w-none md:mx-0 md:absolute md:inset-x-0 md:top-[38%] md:bottom-0 md:h-auto md:pt-4 lg:pt-5 md:pb-2 lg:pb-3 md:pl-0 md:pr-4 lg:pr-7 md:grid md:grid-cols-[minmax(124px,16%)_minmax(310px,1fr)_auto] lg:grid-cols-[minmax(190px,20%)_minmax(420px,1fr)_auto] xl:grid-cols-[minmax(235px,21%)_minmax(480px,1fr)_auto] md:items-end md:gap-4 lg:gap-6">
+        {/* Column 1 Spacer (Tablet/PC): Keeps Center Console Clear of Left-Wing Dashboard Gauges */}
+        <div aria-hidden="true" className="hidden md:block" />
+
         {/* ---------- SECONDARY CONSOLE (TILTED TOWARD OPERATOR ON CORNER PEDESTAL) ---------- */}
-        <div className="w-full max-w-[330px] sm:max-w-[380px] md:max-w-[470px] mx-auto md:mx-0 flex-1 min-h-0 flex flex-col items-center justify-center md:self-center">
+        <div className="w-full max-w-[330px] sm:max-w-[380px] md:max-w-[490px] lg:max-w-[540px] mx-auto md:mx-0 md:justify-self-center flex-1 min-h-0 md:h-full flex flex-col items-center justify-center md:justify-end">
           {/* Slight Tilt Toward Operator: Gentle Forward Pitch & Inward Corner Yaw */}
           <div
-            className="relative w-full h-full max-h-[372px] sm:max-h-[430px] md:max-h-[470px] rounded-2xl p-[5px] sm:p-[6px] bg-[#12161c] shadow-[0_24px_54px_rgba(0,0,0,0.95),0_4px_12px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.14)]"
+            className="relative w-full h-full max-h-[372px] sm:max-h-[430px] md:max-h-[440px] lg:max-h-[490px] rounded-2xl p-[5px] sm:p-[6px] bg-[#12161c] shadow-[0_24px_54px_rgba(0,0,0,0.95),0_4px_12px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.14)]"
             style={{
               transform: 'perspective(950px) rotateX(5.5deg) rotateY(-4deg)',
               transformOrigin: 'center bottom',
@@ -614,20 +628,24 @@ export const InboxConsole: React.FC<InboxConsoleProps> = ({
             </div>
           </div>
 
-          {/* Molded Dash Pedestal Neck Anchoring Console Onto Counter */}
+          {/* Molded Dash Pedestal Neck & Base Flange Anchoring Console Solidly Onto Counter/Footwell */}
           <div
             aria-hidden="true"
-            className="w-[56%] h-2.5 sm:h-3 rounded-b-lg bg-[#0d1118] border-x border-b border-zinc-700/45 shadow-[0_8px_16px_rgba(0,0,0,0.9)]"
+            className="w-[56%] md:w-[44%] h-2.5 sm:h-3 md:h-7 lg:h-9 shrink-0 rounded-b-lg md:rounded-b-none bg-[#0d1118] border-x border-b md:border-b-0 border-zinc-700/45 shadow-[0_8px_16px_rgba(0,0,0,0.9)]"
+          />
+          <div
+            aria-hidden="true"
+            className="hidden md:block w-[60%] h-2.5 shrink-0 rounded-b-lg bg-[#090c11] border-x border-b border-zinc-700/45 shadow-[0_8px_18px_rgba(0,0,0,0.95)]"
           />
         </div>
 
         {/* ---------- RIGHT SIDE-SILL LEDGE: SUNK-IN COFFEE CUP NEXT TO ANGLED DARK METAL PANEL ---------- */}
         <div
           aria-hidden="true"
-          className="shrink-0 self-end mt-1 md:mt-0 flex items-end justify-end gap-3 sm:gap-4 md:pb-3 pr-0.5 sm:pr-1"
+          className="shrink-0 self-end mt-1 md:mt-0 flex items-end justify-end gap-3 sm:gap-4 lg:gap-5 md:pb-3 lg:pb-4 pr-0.5 sm:pr-1 md:pr-1 lg:pr-2 md:scale-95 lg:scale-100 md:origin-bottom-right"
         >
           {/* Sunk-In Cup Holder Next to the Side-Sill Button Array */}
-          <div className="relative w-[76px] h-[66px] sm:w-[86px] sm:h-[74px] flex items-center justify-center">
+          <div className="relative w-[76px] h-[66px] sm:w-[86px] sm:h-[74px] md:w-[94px] md:h-[80px] lg:w-[108px] lg:h-[92px] flex items-center justify-center">
             <svg viewBox="0 0 96 86" className="w-full h-full overflow-visible">
               <defs>
                 {/* Cylindrical cup lighting overlay */}

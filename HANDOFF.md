@@ -3,9 +3,9 @@ From: AISTUDIO_MOBILE
 # HANDOFF.md — Session Handoff
 
 - **App Version:** `Beta 1.13.8` (`1.13.8`, single source in `src/version.ts`, synced across `metadata.json`, `index.html`, `AGENTS.md`, `PROJECT_STATE.md`)
-- **Last Session Focus:** **Oversized Module Splits (`useFacilityAndProjectHandlers.ts`, `PlacementControls.tsx`, `regionalRailGen.ts`, `redevelopment.ts`) + Option 2 Part 2 (`Beta 1.13.8`) — 5-Tile Street-Tier Auto-Naming & Inline Popover Renaming**.
-- **Current Build Status:** `Beta 1.13.8` verified cleanly (`compile_applet` / `vite build`, `lint_applet` / `tsc --noEmit`, and `npx tsx` naming/collision/storage/stop-list assertions all passed with zero errors).
-- **Immediate Next Step:** Visually inspect auto-named facilities and inline LCD renaming on built Station, Terminal, Curb/ROW Stop, and Loop/Safety Island popovers, then choose the next task (`Beta 1.13.8`).
+- **Last Session Focus:** **PC & Tablet Secondary Cab Console Cockpit Polish (`InboxConsole.tsx` + `InboxCabDetails.tsx`, `Beta 1.13.8`) — Horizon-Locked Framing, Edge-Anchored Wings/Shelf, Overhead Roof Canopy, Analog Gauges & Under-Dash Footwell**.
+- **Current Build Status:** `Beta 1.13.8` verified cleanly (`compile_applet` / `vite build` and `lint_applet` / `tsc --noEmit` both passed with zero errors).
+- **Immediate Next Step:** Visually inspect the desktop/tablet Training Manuals secondary console layout (plus mobile `< 768px` parity), then choose the next backlog track (`Beta 1.13.8`).
 
 ---
 
@@ -112,3 +112,19 @@ From: AISTUDIO_MOBILE
   - Exceeds `1,250`: *None* (all 4 prior `>1,250` modules now split!).
   - Above `1,000` flag: `stopPlacement.ts` (`1,172`), `StationBoxEditor.tsx` (`1,151`), `airportGen.ts` (`1,124`), `App.tsx` (`1,103`), `corridorAStar.ts` (`1,059`), `roadGridGen.ts` (`1,053`), `trackCorridorPlanning.ts` (`1,047`), `loopClosure.ts` (`1,018`), `civicAndSchoolGen.ts` (`1,009`).
   - Approaching `1,000`: `islandAndBeachGen.ts` (`994`), `renderWorldComplexes.ts` (`936`), `TerminalOverlays.tsx` (`904`).
+
+---
+
+## PC & Tablet Secondary Cab Console Cockpit Polish (`Beta 1.13.8`)
+
+### 1. Created & Modified Files (`Keep`)
+- `src/components/console/InboxCabDetails.tsx` (`377` lines — **New Keep**): Extracted tablet/PC-scoped (`md:`+) vector/CSS cab hardware components:
+  - `CabOverheadCanopy`: Sculpted steel roof ribs, center dome-light glow bezel, fastener screws, and hinged smoked-acrylic windshield sun visor.
+  - `LeftConsoleGauges`: Dual-needle `AIR PSI` brake/reservoir manometer, luminous `600V DC` line voltmeter, and chrome bat toggle + pilot strip.
+  - `CabFootwellBay`: Shadowed under-dash footwell pocket with ribbed traction mat, warm courtesy glow, slanted cast-steel Dead-Man pedal, circular sanding plunger, and floor conduit.
+- `src/components/console/InboxConsole.tsx` (`818` lines): Left `< 768px` mobile layout identical; overhauled `md:`/`lg:`/`xl:` desktop framing with `md:top-[38%] md:bottom-0` horizon-locked 3-column workstation grid (fixing width-percentage height squish and floating pedestal), grounded pedestal base flange, flush left-edge wing housing `LeftConsoleGauges`, widened tapered right side-sill shelf supporting enlarged cup holder & switch panel, rounded `10px` windshield/side-window gaskets, and thicker cowl horizon lip.
+- `PROJECT_STATE.md`: Updated component map, Active Queue completion, and recent entries.
+
+### 2. Verification & Split Watch (`AGENTS.md`)
+- **Build & Lint:** `compile_applet` (`vite build`) and `lint_applet` (`tsc --noEmit`) passed with zero errors.
+- **Line-Budget Watch:** `InboxCabDetails.tsx` (`377`), `InboxConsole.tsx` (`818` — compact, slightly over `800` target because of inline tunnel/cup SVGs, well below `1,000`/`1,250`).
