@@ -7,6 +7,10 @@ import {
   isSurfaceRoadTier,
 } from '../types/game';
 import { idxOf, inBounds } from './cityGenerator';
+import {
+  getEffectiveSurfaceRoadTierAt,
+  getOverpassCrossingRoadTier,
+} from './routing/roadLanesAndStreetcar';
 
 /**
  * 30-minute (48-slot) normalized traffic congestion curve averaged across
@@ -129,7 +133,9 @@ export function computeTrafficSpeedMultiplier(
   reliefOverride?: number
 ): number {
   const ti = idxOf(x, y);
-  const rTier = gameState.roadTierArr[ti] || 0;
+  const rawTier = gameState.roadTierArr[ti] || 0;
+  const hasStep = stepDx !== 0 || stepDy !== 0;
+  const rTier = hasStep ? getEffectiveSurfaceRoadTierAt(gameState, x, y, stepDx, stepDy) : rawTier;
   const cong = gameState.congArr[ti] ?? 0.15;
   const todFactor = getTrafficTimeFactor(hour, dayType);
   const relief = reliefOverride ?? getTransitModeShiftRelief(gameState);
@@ -163,10 +169,11 @@ export function computeTrafficSpeedMultiplier(
   }
 
   if (track?.id === 'track_sc_mixed') {
-    if (rTier <= 1) {
+    const mixTier = rawTier === 5 ? getOverpassCrossingRoadTier(gameState, x, y) : rTier;
+    if (mixTier <= 1) {
       return Math.max(0.86, 1 - cong * 0.18);
     }
-    const tierWeight = rTier === 2 ? 0.75 : 1.0;
+    const tierWeight = mixTier === 2 ? 0.75 : 1.0;
     const roadLoad = (0.05 + cong * 0.90 * todFactor * tierWeight) * relief;
     return Math.max(0.38, Math.min(0.98, 1 - roadLoad));
   }

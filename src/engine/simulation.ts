@@ -16,7 +16,11 @@ import {
   getAssignedVehiclesForRoute,
   getRoutePeriodFleetCount,
 } from './fleetMix';
-import { getRouteDirectionAt } from './pathfinding';
+import {
+  getEffectiveSurfaceRoadTierAt,
+  getOverpassCrossingRoadTier,
+  getRouteDirectionAt,
+} from './pathfinding';
 import { tickActiveProjects } from './projects';
 import {
   getDayType,
@@ -258,6 +262,7 @@ export function stepSimulationTick(gameState: GameState, dtHours: number): strin
     const ti = idxOf(pt.x, pt.y);
     const spec = VEHICLE_SPECS[veh.specId || route.vehSpecId] || VEHICLE_SPECS.lfs40;
     const rTier = gameState.roadTierArr[ti];
+    const effRoadTier = getEffectiveSurfaceRoadTierAt(gameState, pt.x, pt.y, stepDx, stepDy);
 
     const ptTier = pt.tier ?? 0;
     const currTrack =
@@ -290,7 +295,7 @@ export function stepSimulationTick(gameState: GameState, dtHours: number): strin
           stepDy,
           transitRelief
         );
-        kmh = Math.min(kmh, (ROAD_TIERS[rTier]?.speed || 45) * trafficMult);
+        kmh = Math.min(kmh, (ROAD_TIERS[effRoadTier]?.speed || 45) * trafficMult);
       }
     } else if (currTrack) {
       kmh = Math.min(kmh, currTrack.speed);
@@ -311,7 +316,8 @@ export function stepSimulationTick(gameState: GameState, dtHours: number): strin
           transitRelief
         );
         if (currTrack.id === 'track_sc_mixed') {
-          kmh = Math.min(kmh, (ROAD_TIERS[rTier]?.speed || 50) * trafficMult);
+          const mixTier = rTier === 5 ? getOverpassCrossingRoadTier(gameState, pt.x, pt.y) || 2 : effRoadTier;
+          kmh = Math.min(kmh, (ROAD_TIERS[mixTier]?.speed || 50) * trafficMult);
         } else if (!currTrack.corridorId) {
           kmh *= trafficMult;
         }

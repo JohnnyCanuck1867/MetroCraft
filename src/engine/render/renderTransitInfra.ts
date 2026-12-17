@@ -141,14 +141,19 @@ export function renderTransitInfra(
     ctx.stroke();
     ctx.restore();
 
-    for (const dock of gameState.ferryTerminals) {
-      if (dock.x < minX - 1 || dock.x > maxX + 1 || dock.y < minY - 1 || dock.y > maxY + 1) continue;
-      const p = tileToWorldCenter(dock.x, dock.y);
-      ctx.fillStyle = '#0369a1';
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.5;
-      ctx.fillRect(p.x - 6, p.y - 6, 12, 12);
-      ctx.strokeRect(p.x - 6, p.y - 6, 12, 12);
+    const hasFerryPoiComplex = gameState.pois.some(
+      (p) => p.type === 'ferry_terminal' && Boolean(p.rect)
+    );
+    if (!hasFerryPoiComplex) {
+      for (const dock of gameState.ferryTerminals) {
+        if (dock.x < minX - 1 || dock.x > maxX + 1 || dock.y < minY - 1 || dock.y > maxY + 1) continue;
+        const p = tileToWorldCenter(dock.x, dock.y);
+        ctx.fillStyle = '#0369a1';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(p.x - 6, p.y - 6, 12, 12);
+        ctx.strokeRect(p.x - 6, p.y - 6, 12, 12);
+      }
     }
   }
 
@@ -232,7 +237,9 @@ export function renderTransitInfra(
         : poi.x >= minX - 2 && poi.x <= maxX + 2 && poi.y >= minY - 2 && poi.y <= maxY + 2;
       if (!inRect) continue;
 
-      const p = poi.rect
+      const p = poi.tiles?.length
+        ? tileToWorldCenter(poi.x, poi.y)
+        : poi.rect
         ? {
             x: (poi.rect.x + poi.rect.w / 2) * TILE_SIZE,
             y: (poi.rect.y + poi.rect.h / 2) * TILE_SIZE,
@@ -369,7 +376,9 @@ export function renderTransitInfra(
         poi.type === 'convention' ||
         poi.type === 'library' ||
         poi.type === 'union_hub' ||
-        poi.type === 'exhibition';
+        poi.type === 'exhibition' ||
+        poi.type === 'mall' ||
+        poi.type === 'ferry_terminal';
       const labelZoom = isMajorPark
         ? 0.45
         : isCampusPoi || isCivicComplex

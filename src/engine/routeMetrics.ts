@@ -19,6 +19,10 @@ import { getBusTerminalAtTile } from './terminals';
 import { computeCivilCurveSpeed } from './trackCurves';
 import { computeTrafficSpeedMultiplier, getTransitModeShiftRelief } from './traffic';
 import { isTileInPhase1Rsz } from './redevelopment';
+import {
+  getEffectiveSurfaceRoadTierAt,
+  getOverpassCrossingRoadTier,
+} from './routing/roadLanesAndStreetcar';
 
 export interface RouteMetrics {
   oneWayKm: number;
@@ -169,7 +173,8 @@ function evaluateTripAtTime(
         const termCap = term.speedLimitKmh ?? gameState.busTerminalSpeedLimit ?? 15;
         segSpeed = Math.min(segSpeed, termCap);
       } else {
-        const roadSpd = ROAD_TIERS[e.rTier]?.speed || 40;
+        const effTier = getEffectiveSurfaceRoadTierAt(gameState, e.x, e.y, e.stepDx, e.stepDy);
+        const roadSpd = ROAD_TIERS[effTier]?.speed || 40;
         segSpeed = Math.min(segSpeed, roadSpd * trafficMult);
       }
     } else {
@@ -186,7 +191,11 @@ function evaluateTripAtTime(
           segSpeed = Math.min(fleet.avgMaxSpeed, segSpeed * 1.06);
         }
         if (tr.tier === 0 && route.mode !== 'subway') {
-          const roadSpd = ROAD_TIERS[e.rTier]?.speed || 50;
+          const effTier =
+            e.rTier === 5
+              ? getOverpassCrossingRoadTier(gameState, e.x, e.y) || 2
+              : getEffectiveSurfaceRoadTierAt(gameState, e.x, e.y, e.stepDx, e.stepDy);
+          const roadSpd = ROAD_TIERS[effTier]?.speed || 50;
           if (tr.id === 'track_sc_mixed') {
             segSpeed = Math.min(segSpeed, roadSpd * trafficMult);
           } else if (!tr.corridorId) {

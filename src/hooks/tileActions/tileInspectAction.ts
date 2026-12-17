@@ -83,7 +83,9 @@ export function handleTileInspect(ctx: TileInspectContext): void {
   const regStn = st.regionalStations.find((rs) => rs.x === tx && rs.y === ty);
   const krHit = (st.kissRides || []).find((kr) => kr.x === tx && kr.y === ty);
   const poi = st.pois.find((p) =>
-    p.rect
+    p.tiles?.length
+      ? p.tiles.some((t) => t.x === tx && t.y === ty)
+      : p.rect
       ? tx >= p.rect.x && tx < p.rect.x + p.rect.w && ty >= p.rect.y && ty < p.rect.y + p.rect.h
       : p.x === tx && p.y === ty
   );

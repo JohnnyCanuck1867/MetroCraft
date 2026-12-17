@@ -6,7 +6,10 @@ import {
   isDividedTwoTileRoadTier,
 } from '../../types/game';
 import { idxOf, inBounds } from '../cityGenerator';
-import { getArterialTwinTile } from '../routing/roadLanesAndStreetcar';
+import {
+  getArterialTwinTile,
+  getEffectiveSurfaceRoadTierAt,
+} from '../routing/roadLanesAndStreetcar';
 import {
   CameraState,
   RenderBounds,
@@ -166,7 +169,7 @@ export function renderRailTrackAndLoopLayers(
     if (direct) return direct;
 
     if (!inBounds(tx, ty)) return null;
-    const rTier = gameState.roadTierArr[idxOf(tx, ty)];
+    const rTier = getEffectiveSurfaceRoadTierAt(gameState, tx, ty);
     if (!isDividedTwoTileRoadTier(rTier)) return null;
 
     // Inside 2x2 intersection box: infer axis if tracks stay aligned along one arterial axis
@@ -222,7 +225,7 @@ export function renderRailTrackAndLoopLayers(
 
   const getMedianTrackOffset = (tx: number, ty: number, mode: string, tier: number) => {
     if (tier !== 0 || (mode !== 'streetcar' && mode !== 'lrt')) return { ox: 0, oy: 0 };
-    const rTier = gameState.roadTierArr[idxOf(tx, ty)];
+    const rTier = getEffectiveSurfaceRoadTierAt(gameState, tx, ty);
     if (!isDividedTwoTileRoadTier(rTier)) return { ox: 0, oy: 0 };
     const twin = getEffectiveTwin(tx, ty, mode, tier);
     if (!twin) return { ox: 0, oy: 0 };

@@ -168,7 +168,9 @@ function isHardObstacle(gameState: GameState, tx: number, ty: number, tier: numb
   if (
     gameState.pois.some((p) => {
       if (p.type === 'port_harbour') return false;
-      return p.rect
+      return p.tiles?.length
+        ? p.tiles.some((t) => t.x === tx && t.y === ty)
+        : p.rect
         ? tx >= p.rect.x && tx < p.rect.x + p.rect.w && ty >= p.rect.y && ty < p.rect.y + p.rect.h
         : p.x === tx && p.y === ty;
     })

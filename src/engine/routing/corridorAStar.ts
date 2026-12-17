@@ -16,7 +16,9 @@ import { EDGE_DELTAS } from '../terminals';
 import {
   getArterialCarriagewayDirs,
   getArterialTwinTile,
+  getOverpassCrossingRoadTier,
   getHighwayCarriagewayDirs,
+  isOverpassSurfaceTraversal,
 } from './roadLanesAndStreetcar';
 
 interface PathNode {
@@ -611,15 +613,33 @@ function runCorridorAStar(
               if (dy !== 0 && nextLane.allowedDx === 0 && nextLane.allowedDy !== dy) continue;
               nextOnHighway = true;
             } else if ((canCrossHereH || canCrossHereV) && isSurfaceRoadTier(currRoadTier)) {
+              const currArt = getArterialCarriagewayDirs(gameState, curr.x, curr.y);
+              if (currArt.allowedDx !== 0 && (dx !== currArt.allowedDx || dy !== 0)) continue;
+              if (currArt.allowedDy !== 0 && (dy !== currArt.allowedDy || dx !== 0)) continue;
+              const nextArt = getArterialCarriagewayDirs(gameState, nx, ny);
+              if (nextArt.allowedDx !== 0 && (dx !== nextArt.allowedDx || dy !== 0)) continue;
+              if (nextArt.allowedDy !== 0 && (dy !== nextArt.allowedDy || dx !== 0)) continue;
               nextOnHighway = false;
             } else if (currRoadTier === 5 && currGrade > 0 && nextGrade === currGrade) {
               if (curr.prevDx !== dx || curr.prevDy !== dy) continue;
+              const currArt = getArterialCarriagewayDirs(gameState, curr.x, curr.y);
+              if (currArt.allowedDx !== 0 && (dx !== currArt.allowedDx || dy !== 0)) continue;
+              if (currArt.allowedDy !== 0 && (dy !== currArt.allowedDy || dx !== 0)) continue;
+              const nextArt = getArterialCarriagewayDirs(gameState, nx, ny);
+              if (nextArt.allowedDx !== 0 && (dx !== nextArt.allowedDx || dy !== 0)) continue;
+              if (nextArt.allowedDy !== 0 && (dy !== nextArt.allowedDy || dx !== 0)) continue;
               nextOnHighway = false;
             } else {
               continue;
             }
           } else if (currRoadTier === 5 && currGrade > 0) {
             if (nextRoadTier === 6 || curr.prevDx !== dx || curr.prevDy !== dy) continue;
+            const currArt = getArterialCarriagewayDirs(gameState, curr.x, curr.y);
+            if (currArt.allowedDx !== 0 && (dx !== currArt.allowedDx || dy !== 0)) continue;
+            if (currArt.allowedDy !== 0 && (dy !== currArt.allowedDy || dx !== 0)) continue;
+            const nextArt = getArterialCarriagewayDirs(gameState, nx, ny);
+            if (nextArt.allowedDx !== 0 && (dx !== nextArt.allowedDx || dy !== 0)) continue;
+            if (nextArt.allowedDy !== 0 && (dy !== nextArt.allowedDy || dx !== 0)) continue;
             nextOnHighway = false;
           } else {
             // Blanket RHT enforcement on 2-tile divided arterials (tiers 3 & 4)
@@ -807,21 +827,51 @@ function runCorridorAStar(
           }
 
           // Streetcar mixed-traffic tracks cannot run longitudinally along roads with speed >= 70 km/h
-          // (Provincial Highways, Concession Highways 7/8). Perpendicular signalized crossings & Dedicated LRT ROW remain legal.
+          // (Provincial Highways, Concession Highways 7/8), EXCEPT across highway overpasses (grade 1/2)
+          // carrying a < 70 km/h surface road along the overpass deck axis.
           if (mode === 'streetcar' && curr.tier === 0 && tr.tier === 0) {
             const currRT = gameState.roadTierArr[idxOf(curr.x, curr.y)];
             const nextRT = gameState.roadTierArr[ni];
             const currHasMixed = currEntries.some((e) => e.tier === 0 && e.id === 'track_sc_mixed');
             const nextIsMixed = tr.id === 'track_sc_mixed';
-            if ((currHasMixed || nextIsMixed) && (isStreetcarForbiddenRoadTier(currRT) && isStreetcarForbiddenRoadTier(nextRT))) {
-              const cAxis = gameState.roadAxisArr[idxOf(curr.x, curr.y)];
-              const nAxis = gameState.roadAxisArr[ni];
-              const isPerpStep =
-                (cAxis === 'H' || nAxis === 'H') ? dx === 0 && dy !== 0 :
-                (cAxis === 'V' || nAxis === 'V') ? dy === 0 && dx !== 0 :
-                false;
-              if (!isPerpStep || currRT === 5 || nextRT === 5 || currRT === 6 || nextRT === 6) {
-                continue;
+            if (currHasMixed || nextIsMixed) {
+              if (currRT === 6 || nextRT === 6) continue;
+              if (currRT === 5) {
+                const cCrossing = getOverpassCrossingRoadTier(gameState, curr.x, curr.y);
+                if (
+                  !isOverpassSurfaceTraversal(currGrade, dx, dy) ||
+                  cCrossing <= 0 ||
+                  isStreetcarForbiddenRoadTier(cCrossing)
+                ) {
+                  continue;
+                }
+              }
+              if (nextRT === 5) {
+                const nextGrade = gameState.roadGradeArr[ni];
+                const nCrossing = getOverpassCrossingRoadTier(gameState, nx, ny);
+                if (
+                  !isOverpassSurfaceTraversal(nextGrade, dx, dy) ||
+                  nCrossing <= 0 ||
+                  isStreetcarForbiddenRoadTier(nCrossing)
+                ) {
+                  continue;
+                }
+              }
+              if (
+                currRT !== 5 &&
+                nextRT !== 5 &&
+                isStreetcarForbiddenRoadTier(currRT) &&
+                isStreetcarForbiddenRoadTier(nextRT)
+              ) {
+                const cAxis = gameState.roadAxisArr[idxOf(curr.x, curr.y)];
+                const nAxis = gameState.roadAxisArr[ni];
+                const isPerpStep =
+                  (cAxis === 'H' || nAxis === 'H') ? dx === 0 && dy !== 0 :
+                  (cAxis === 'V' || nAxis === 'V') ? dy === 0 && dx !== 0 :
+                  false;
+                if (!isPerpStep) {
+                  continue;
+                }
               }
             }
           }

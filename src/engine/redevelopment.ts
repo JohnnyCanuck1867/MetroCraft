@@ -323,7 +323,14 @@ function buildProtectedSetsForZone(st: GameState, rect: { x: number; y: number; 
   };
 
   for (const poi of st.pois) {
-    if (poi.rect) {
+    if (poi.tiles?.length) {
+      for (const t of poi.tiles) {
+        mark(t.x, t.y);
+        if (isTileInRect(t.x, t.y, rect)) {
+          accessAnchorTiles.push(idxOf(t.x, t.y));
+        }
+      }
+    } else if (poi.rect) {
       for (let dy = 0; dy < poi.rect.h; dy++) {
         for (let dx = 0; dx < poi.rect.w; dx++) {
           mark(poi.rect.x + dx, poi.rect.y + dy);

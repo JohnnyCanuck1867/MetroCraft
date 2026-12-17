@@ -1,7 +1,11 @@
 // Extracted verbatim from renderRoutesAndFleet.ts lines 31–290
 import { GameState, TILE_SIZE, isDividedTwoTileRoadTier } from '../../types/game';
 import { idxOf, inBounds } from '../cityGenerator';
-import { getArterialTwinTile } from '../routing/roadLanesAndStreetcar';
+import {
+  getArterialTwinTile,
+  getOverpassCrossingRoadTier,
+  isOverpassSurfaceTraversal,
+} from '../routing/roadLanesAndStreetcar';
 import { getStationsCoveringTile } from '../stations';
 import { simplifyStaircasePath, tileToWorldCenter } from './renderUtils';
 
@@ -92,7 +96,18 @@ export function getRhtVectorForStep(
     return { ox: 0, oy: 0 };
   }
 
-  const rTier = gameState.roadTierArr[idxOf(tx, ty)];
+  const ti = idxOf(tx, ty);
+  let rTier = gameState.roadTierArr[ti];
+  const grade = gameState.roadGradeArr[ti];
+  const domDx = Math.abs(ux) >= Math.abs(uy) ? Math.sign(ux) : 0;
+  const domDy = Math.abs(uy) > Math.abs(ux) ? Math.sign(uy) : 0;
+  const onOverpassDeck =
+    rTier === 5 &&
+    (grade === 1 || grade === 2) &&
+    (mode !== 'bus' || isOverpassSurfaceTraversal(grade, domDx, domDy));
+  if (onOverpassDeck) {
+    rTier = getOverpassCrossingRoadTier(gameState, tx, ty) || 2;
+  }
   if (rTier === 5 || rTier === 6) {
     return { ox: rx * staggerPx * 0.4, oy: ry * staggerPx * 0.4 };
   }

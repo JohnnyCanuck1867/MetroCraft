@@ -15,7 +15,7 @@ import {
 } from './genHelpers';
 
 export { placeAirportComplex, placeUnionHub } from './airportAndHubGen';
-export { placeCivicPoisAndSchools } from './civicAndSchoolGen';
+export { placeCivicPoisAndSchools, placeFerryTerminalsAndRoute } from './civicAndSchoolGen';
 export { placePortComplex } from './portGen';
 
 export interface AnchorPark {

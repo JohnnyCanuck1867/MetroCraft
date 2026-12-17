@@ -14,6 +14,69 @@ import { idxOf, inBounds } from '../cityGenerator';
 import { isAtGradeRegionalCrossingTile } from '../city/genHelpers';
 import { EDGE_DELTAS } from '../terminals';
 
+/**
+ * True when moving by (dx, dy) travels ALONG the upper surface road deck of a highway overpass
+ * (grade === 1: East-West surface road over V highway; grade === 2: North-South surface road over H highway).
+ */
+export function isOverpassSurfaceTraversal(grade: number, dx: number, dy: number): boolean {
+  if (grade === 1) return dx !== 0 && dy === 0;
+  if (grade === 2) return dy !== 0 && dx === 0;
+  return false;
+}
+
+/**
+ * Look up the crossing surface road tier (1..4, 7, 8) carried by a highway overpass deck (roadTier === 5, grade 1 or 2).
+ */
+export function getOverpassCrossingRoadTier(
+  gameState: GameState,
+  x: number,
+  y: number
+): number {
+  if (!inBounds(x, y)) return 0;
+  const ti = idxOf(x, y);
+  if (gameState.roadTierArr[ti] !== 5) return 0;
+  const grade = gameState.roadGradeArr[ti];
+  if (grade !== 1 && grade !== 2) return 0;
+
+  const dx = grade === 1 ? 1 : 0;
+  const dy = grade === 2 ? 1 : 0;
+  for (let dist = 1; dist <= 4; dist++) {
+    for (const sign of [-1, 1]) {
+      const nx = x + dx * dist * sign;
+      const ny = y + dy * dist * sign;
+      if (!inBounds(nx, ny)) continue;
+      const nt = gameState.roadTierArr[idxOf(nx, ny)];
+      if (isSurfaceRoadTier(nt)) return nt;
+    }
+  }
+  return 2;
+}
+
+/**
+ * Effective road tier at (x, y) given travel vector (stepDx, stepDy).
+ * On a highway overpass (tier 5, grade 1/2), crossing along the surface overpass axis
+ * returns the crossing street's tier (e.g. 30-60 km/h) instead of Highway 100 km/h;
+ * if stepDx === 0 && stepDy === 0 in surface-deck context, resolves the crossing road tier.
+ */
+export function getEffectiveSurfaceRoadTierAt(
+  gameState: GameState,
+  x: number,
+  y: number,
+  stepDx = 0,
+  stepDy = 0
+): number {
+  if (!inBounds(x, y)) return 0;
+  const ti = idxOf(x, y);
+  const rt = gameState.roadTierArr[ti];
+  if (rt !== 5) return rt;
+  const grade = gameState.roadGradeArr[ti];
+  if (grade !== 1 && grade !== 2) return 5;
+  if ((stepDx === 0 && stepDy === 0) || isOverpassSurfaceTraversal(grade, stepDx, stepDy)) {
+    return getOverpassCrossingRoadTier(gameState, x, y);
+  }
+  return 5;
+}
+
 export function getStreetIntersectionName(gameState: GameState, tx: number, ty: number): string {
   const h = gameState.hStreetNames[ty] || 'Main St';
   const v = gameState.vStreetNames[tx] || 'Centre Ave';
@@ -185,19 +248,34 @@ export function getArterialCarriagewayDirs(
 ): { allowedDx: -1 | 0 | 1; allowedDy: -1 | 0 | 1 } {
   if (!inBounds(x, y)) return { allowedDx: 0, allowedDy: 0 };
   const ti = idxOf(x, y);
-  const rTier = gameState.roadTierArr[ti];
+  const rawTier = gameState.roadTierArr[ti];
+  const rawGrade = gameState.roadGradeArr[ti];
+  const isOverpassDeck = rawTier === 5 && (rawGrade === 1 || rawGrade === 2);
+  const rTier = isOverpassDeck ? getOverpassCrossingRoadTier(gameState, x, y) : rawTier;
   if (!isDividedTwoTileRoadTier(rTier)) return { allowedDx: 0, allowedDy: 0 };
-  if (isSurfaceIntersectionTile(gameState, x, y)) return { allowedDx: 0, allowedDy: 0 };
+  if (!isOverpassDeck && isSurfaceIntersectionTile(gameState, x, y)) {
+    return { allowedDx: 0, allowedDy: 0 };
+  }
 
-  const axis = gameState.roadAxisArr[ti];
+  const isDivTileAt = (tx: number, ty: number) => {
+    if (!inBounds(tx, ty)) return false;
+    const eff = getEffectiveSurfaceRoadTierAt(gameState, tx, ty);
+    return isDividedTwoTileRoadTier(eff);
+  };
+
+  const axis = isOverpassDeck
+    ? rawGrade === 1
+      ? 'H'
+      : 'V'
+    : gameState.roadAxisArr[ti];
   if (axis === 'H') {
-    const nIsArt = y > 0 && isDividedTwoTileRoadTier(gameState.roadTierArr[idxOf(x, y - 1)]);
-    const sIsArt = y + 1 < GRID_H && isDividedTwoTileRoadTier(gameState.roadTierArr[idxOf(x, y + 1)]);
+    const nIsArt = isDivTileAt(x, y - 1);
+    const sIsArt = isDivTileAt(x, y + 1);
     if (sIsArt && !nIsArt) return { allowedDx: -1, allowedDy: 0 };
     if (nIsArt && !sIsArt) return { allowedDx: 1, allowedDy: 0 };
   } else if (axis === 'V') {
-    const wIsArt = x > 0 && isDividedTwoTileRoadTier(gameState.roadTierArr[idxOf(x - 1, y)]);
-    const eIsArt = x + 1 < GRID_W && isDividedTwoTileRoadTier(gameState.roadTierArr[idxOf(x + 1, y)]);
+    const wIsArt = isDivTileAt(x - 1, y);
+    const eIsArt = isDivTileAt(x + 1, y);
     if (eIsArt && !wIsArt) return { allowedDx: 0, allowedDy: 1 };
     if (wIsArt && !eIsArt) return { allowedDx: 0, allowedDy: -1 };
   }
@@ -206,7 +284,8 @@ export function getArterialCarriagewayDirs(
 }
 
 /**
- * Find the paired twin carriageway tile across the yellow median on a 2-tile divided road (tiers 3, 4, 8).
+ * Find the paired twin carriageway tile across the yellow median on a 2-tile divided road (tiers 3, 4, 8),
+ * including highway overpass bridge decks carrying a divided surface arterial.
  * Optional travelDx/travelDy disambiguates 2x2 arterial-meets-arterial intersections using RHT lane geometry.
  */
 export function getArterialTwinTile(
@@ -218,15 +297,22 @@ export function getArterialTwinTile(
 ): { x: number; y: number; axis: 'H' | 'V'; isPositiveSide: boolean } | null {
   if (!inBounds(x, y)) return null;
   const ti = idxOf(x, y);
-  const rTier = gameState.roadTierArr[ti];
+  const rawTier = gameState.roadTierArr[ti];
+  const rawGrade = gameState.roadGradeArr[ti];
+  const isOverpassDeck = rawTier === 5 && (rawGrade === 1 || rawGrade === 2);
+  const rTier = isOverpassDeck ? getOverpassCrossingRoadTier(gameState, x, y) : rawTier;
   if (!isDividedTwoTileRoadTier(rTier)) return null;
 
   const isArtTile = (tx: number, ty: number) => {
     if (!inBounds(tx, ty)) return false;
-    return isDividedTwoTileRoadTier(gameState.roadTierArr[idxOf(tx, ty)]);
+    return isDividedTwoTileRoadTier(getEffectiveSurfaceRoadTierAt(gameState, tx, ty));
   };
 
-  let axis = gameState.roadAxisArr[ti];
+  let axis = isOverpassDeck
+    ? rawGrade === 1
+      ? 'H'
+      : 'V'
+    : gameState.roadAxisArr[ti];
   if (axis === 'X') {
     const hasHorizArtNeighbor =
       (x > 0 && isArtTile(x - 1, y) && gameState.roadAxisArr[idxOf(x - 1, y)] === 'H') ||
@@ -316,7 +402,15 @@ export function canPlaceMixedStreetcarAt(
   const rt = gameState.roadTierArr[ti];
   if (rt > 0) {
     if (!isStreetcarForbiddenRoadTier(rt)) return true;
-    if (rt === 5 || rt === 6) return false;
+    if (rt === 5) {
+      const grade = gameState.roadGradeArr[ti];
+      if (grade === 1 || grade === 2) {
+        const crossTier = getOverpassCrossingRoadTier(gameState, tx, ty);
+        return crossTier > 0 && !isStreetcarForbiddenRoadTier(crossTier);
+      }
+      return false;
+    }
+    if (rt === 6) return false;
     if (isMixedStreetcarCrossingAllowedAtConcession(gameState, tx, ty)) return true;
     // Allow abutting off-street loops, terminals, carhouses, or dedicated ROW links
     for (const tr of gameState.tracks) {
@@ -469,7 +563,16 @@ export function computeStreetcarStretchPath(
         const nextTi = idxOf(nx, ny);
         const currRT = gameState.roadTierArr[currTi];
         const nextRT = gameState.roadTierArr[nextTi];
-        if (isStreetcarForbiddenRoadTier(currRT) && isStreetcarForbiddenRoadTier(nextRT)) {
+        const currGrade = gameState.roadGradeArr[currTi];
+        const nextGrade = gameState.roadGradeArr[nextTi];
+        if (currRT === 5 && !isOverpassSurfaceTraversal(currGrade, dx, dy)) continue;
+        if (nextRT === 5 && !isOverpassSurfaceTraversal(nextGrade, dx, dy)) continue;
+        if (
+          currRT !== 5 &&
+          nextRT !== 5 &&
+          isStreetcarForbiddenRoadTier(currRT) &&
+          isStreetcarForbiddenRoadTier(nextRT)
+        ) {
           const currAxis = gameState.roadAxisArr[currTi];
           const movingLongitudinal =
             (currAxis === 'H' && dx !== 0) ||

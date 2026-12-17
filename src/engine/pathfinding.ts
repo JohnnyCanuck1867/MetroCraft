@@ -3,8 +3,11 @@ export {
   computeStreetcarStretchPath,
   getArterialCarriagewayDirs,
   getArterialTwinTile,
+  getEffectiveSurfaceRoadTierAt,
+  getOverpassCrossingRoadTier,
   getRoadDisplayName,
   getStreetIntersectionName,
+  isOverpassSurfaceTraversal,
   isSurfaceIntersectionTile,
   isTerminalDrivewayRoadTile,
 } from './routing/roadLanesAndStreetcar';

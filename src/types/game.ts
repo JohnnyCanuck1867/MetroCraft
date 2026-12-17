@@ -138,6 +138,7 @@ export interface POI {
   x: number;
   y: number;
   rect?: { x: number; y: number; w: number; h: number };
+  tiles?: TileCoord[];
   type: string;
   name: string;
   icon: string;

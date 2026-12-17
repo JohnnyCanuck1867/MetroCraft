@@ -11,6 +11,10 @@ import {
 import { idxOf, inBounds } from '../cityGenerator';
 import { getRegionalCrossingTypeAt } from '../city/genHelpers';
 import {
+  getEffectiveSurfaceRoadTierAt,
+  getOverpassCrossingRoadTier,
+} from '../routing/roadLanesAndStreetcar';
+import {
   CameraState,
   RenderBounds,
   RenderOptions,
@@ -278,31 +282,169 @@ export function renderWorldBase(
                   gameState.roadGradeArr[idxOf(nx, ny)] === 3
               );
             } else {
-              if (grade > 0) {
+              drawHighwayTileMarkings(ctx, gameState, x, y, px, py, axis, cam.zoom);
+
+              if (grade === 1 || grade === 2) {
                 const surfAboveH = grade === 1;
+                const crossTier = getOverpassCrossingRoadTier(gameState, x, y);
+                const isDivCross = isDividedTwoTileRoadTier(crossTier);
+                const southIsCrossDiv =
+                  isDivCross &&
+                  y + 1 < GRID_H &&
+                  isDividedTwoTileRoadTier(getEffectiveSurfaceRoadTierAt(gameState, x, y + 1));
+                const northIsCrossDiv =
+                  isDivCross &&
+                  y > 0 &&
+                  isDividedTwoTileRoadTier(getEffectiveSurfaceRoadTierAt(gameState, x, y - 1));
+                const eastIsCrossDiv =
+                  isDivCross &&
+                  x + 1 < GRID_W &&
+                  isDividedTwoTileRoadTier(getEffectiveSurfaceRoadTierAt(gameState, x + 1, y));
+                const westIsCrossDiv =
+                  isDivCross &&
+                  x > 0 &&
+                  isDividedTwoTileRoadTier(getEffectiveSurfaceRoadTierAt(gameState, x - 1, y));
+
+                const isWbDeck = surfAboveH && southIsCrossDiv && !northIsCrossDiv;
+                const isEbDeck = surfAboveH && northIsCrossDiv && !southIsCrossDiv;
+                const isSbDeck = !surfAboveH && eastIsCrossDiv && !westIsCrossDiv;
+                const isNbDeck = !surfAboveH && westIsCrossDiv && !eastIsCrossDiv;
+
                 ctx.fillStyle = '#334155';
                 ctx.strokeStyle = '#cbd5e1';
                 ctx.lineWidth = 1.6;
                 if (surfAboveH) {
-                  ctx.fillRect(px, py + 4, TILE_SIZE + 0.5, TILE_SIZE - 8);
+                  const deckTop = isEbDeck ? py : py + 4;
+                  const deckBot = isWbDeck ? py + TILE_SIZE + 0.5 : py + TILE_SIZE - 4;
+                  ctx.fillRect(px, deckTop, TILE_SIZE + 0.5, deckBot - deckTop);
                   ctx.beginPath();
-                  ctx.moveTo(px, py + 4);
-                  ctx.lineTo(px + TILE_SIZE, py + 4);
-                  ctx.moveTo(px, py + TILE_SIZE - 4);
-                  ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE - 4);
+                  if (!isEbDeck) {
+                    ctx.moveTo(px, py + 4);
+                    ctx.lineTo(px + TILE_SIZE, py + 4);
+                  }
+                  if (!isWbDeck) {
+                    ctx.moveTo(px, py + TILE_SIZE - 4);
+                    ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE - 4);
+                  }
                   ctx.stroke();
                 } else {
-                  ctx.fillRect(px + 4, py, TILE_SIZE - 8, TILE_SIZE + 0.5);
+                  const deckLeft = isNbDeck ? px : px + 4;
+                  const deckRight = isSbDeck ? px + TILE_SIZE + 0.5 : px + TILE_SIZE - 4;
+                  ctx.fillRect(deckLeft, py, deckRight - deckLeft, TILE_SIZE + 0.5);
                   ctx.beginPath();
-                  ctx.moveTo(px + 4, py);
-                  ctx.lineTo(px + 4, py + TILE_SIZE);
-                  ctx.moveTo(px + TILE_SIZE - 4, py);
-                  ctx.lineTo(px + TILE_SIZE - 4, py + TILE_SIZE);
+                  if (!isNbDeck) {
+                    ctx.moveTo(px + 4, py);
+                    ctx.lineTo(px + 4, py + TILE_SIZE);
+                  }
+                  if (!isSbDeck) {
+                    ctx.moveTo(px + TILE_SIZE - 4, py);
+                    ctx.lineTo(px + TILE_SIZE - 4, py + TILE_SIZE);
+                  }
+                  ctx.stroke();
+                }
+
+                // Carry crossing road lane/median/ROW markings continuously across the bridge deck
+                if (isDivCross) {
+                  const hasDedicatedRow = scRowSet.has(`${x},${y}`);
+                  const isWideDiv = crossTier === 4;
+                  if (hasDedicatedRow) {
+                    const rowW =
+                      isWideDiv
+                        ? TILE_SIZE * 0.32
+                        : isConcessionRoadTier(crossTier)
+                        ? TILE_SIZE * 0.34
+                        : TILE_SIZE * 0.5;
+                    ctx.fillStyle = 'rgba(71, 85, 105, 0.92)';
+                    ctx.strokeStyle = 'rgba(226, 232, 240, 0.85)';
+                    ctx.lineWidth = 1.1;
+                    if (isWbDeck) {
+                      ctx.fillRect(px, py + TILE_SIZE - rowW, TILE_SIZE + 0.5, rowW);
+                      ctx.beginPath();
+                      ctx.moveTo(px, py + TILE_SIZE - rowW);
+                      ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE - rowW);
+                      ctx.stroke();
+                    } else if (isEbDeck) {
+                      ctx.fillRect(px, py, TILE_SIZE + 0.5, rowW);
+                      ctx.beginPath();
+                      ctx.moveTo(px, py + rowW);
+                      ctx.lineTo(px + TILE_SIZE, py + rowW);
+                      ctx.stroke();
+                    } else if (isSbDeck) {
+                      ctx.fillRect(px + TILE_SIZE - rowW, py, rowW, TILE_SIZE + 0.5);
+                      ctx.beginPath();
+                      ctx.moveTo(px + TILE_SIZE - rowW, py);
+                      ctx.lineTo(px + TILE_SIZE - rowW, py + TILE_SIZE);
+                      ctx.stroke();
+                    } else if (isNbDeck) {
+                      ctx.fillRect(px, py, rowW, TILE_SIZE + 0.5);
+                      ctx.beginPath();
+                      ctx.moveTo(px + rowW, py);
+                      ctx.lineTo(px + rowW, py + TILE_SIZE);
+                      ctx.stroke();
+                    }
+                  }
+
+                  ctx.strokeStyle = isConcessionRoadTier(crossTier) ? '#f59e0b' : '#eab308';
+                  ctx.lineWidth = crossTier === 8 ? 1.8 : 1.5;
+                  if (isWbDeck) {
+                    ctx.beginPath();
+                    ctx.moveTo(px, py + TILE_SIZE);
+                    ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE);
+                    ctx.stroke();
+                  } else if (isSbDeck) {
+                    ctx.beginPath();
+                    ctx.moveTo(px + TILE_SIZE, py);
+                    ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE);
+                    ctx.stroke();
+                  }
+
+                  if (cam.zoom >= 0.72) {
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+                    ctx.lineWidth = 1;
+                    ctx.setLineDash([4, 5]);
+                    const offsets =
+                      crossTier === 7
+                        ? []
+                        : crossTier === 8
+                        ? hasDedicatedRow
+                          ? []
+                          : [isWbDeck || isSbDeck ? TILE_SIZE * 0.625 : TILE_SIZE * 0.375]
+                        : hasDedicatedRow
+                        ? isWideDiv
+                          ? isWbDeck || isSbDeck
+                            ? [TILE_SIZE * 0.34]
+                            : [TILE_SIZE * 0.68]
+                          : []
+                        : isWideDiv
+                        ? [TILE_SIZE * 0.34, TILE_SIZE * 0.68]
+                        : [TILE_SIZE * 0.5];
+                    for (const off of offsets) {
+                      ctx.beginPath();
+                      if (surfAboveH) {
+                        ctx.moveTo(px, py + off);
+                        ctx.lineTo(px + TILE_SIZE, py + off);
+                      } else {
+                        ctx.moveTo(px + off, py);
+                        ctx.lineTo(px + off, py + TILE_SIZE);
+                      }
+                      ctx.stroke();
+                    }
+                    ctx.setLineDash([]);
+                  }
+                } else if (crossTier === 2 && cam.zoom >= 0.8) {
+                  ctx.strokeStyle = 'rgba(234, 179, 8, 0.65)';
+                  ctx.lineWidth = 1;
+                  ctx.beginPath();
+                  if (surfAboveH) {
+                    ctx.moveTo(px, py + TILE_SIZE / 2);
+                    ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE / 2);
+                  } else {
+                    ctx.moveTo(px + TILE_SIZE / 2, py);
+                    ctx.lineTo(px + TILE_SIZE / 2, py + TILE_SIZE);
+                  }
                   ctx.stroke();
                 }
               }
-
-              drawHighwayTileMarkings(ctx, gameState, x, y, px, py, axis, cam.zoom);
             }
           } else if (isDividedTwoTileRoadTier(rTier)) {
             if (!inIntersection) {

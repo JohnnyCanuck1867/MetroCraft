@@ -466,6 +466,101 @@ export function renderWorldComplexes(
         ctx.strokeStyle = '#bfdbfe';
         ctx.lineWidth = 1.3;
         ctx.strokeRect(sx + 3, sy + 3, pw - 6, ph - 6);
+      } else if (poi.type === 'ferry_terminal') {
+        // 2x2 Waterfront Ferry Terminal Quay, Concourse Shed & Water-Facing Pilings
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(sx, sy, pw, ph);
+        ctx.fillStyle = '#0369a1';
+        ctx.fillRect(sx + 3, sy + 3, pw - 6, ph - 6);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(sx + 2, sy + 2, pw - 4, ph - 4);
+
+        // Timber/steel boarding apron bollards along water-adjacent edges
+        ctx.fillStyle = '#bae6fd';
+        for (let dy = 0; dy < r.h; dy++) {
+          for (let dx = 0; dx < r.w; dx++) {
+            const gx = r.x + dx;
+            const gy = r.y + dy;
+            const txPx = gx * TILE_SIZE;
+            const tyPx = gy * TILE_SIZE;
+            if (inBounds(gx, gy + 1) && gameState.zoneArr[idxOf(gx, gy + 1)] === 0) {
+              ctx.fillRect(txPx + 4, tyPx + TILE_SIZE - 4, 4, 3);
+              ctx.fillRect(txPx + TILE_SIZE - 8, tyPx + TILE_SIZE - 4, 4, 3);
+            }
+            if (inBounds(gx, gy - 1) && gameState.zoneArr[idxOf(gx, gy - 1)] === 0) {
+              ctx.fillRect(txPx + 4, tyPx + 1, 4, 3);
+              ctx.fillRect(txPx + TILE_SIZE - 8, tyPx + 1, 4, 3);
+            }
+          }
+        }
+      } else if (poi.type === 'mall') {
+        // Contiguous Regional Shopping Centre: deep purple roof fill + bright blue outer perimeter stroke
+        const mallTiles =
+          poi.tiles && poi.tiles.length > 0
+            ? poi.tiles
+            : Array.from({ length: r.w * r.h }, (_, idx) => ({
+                x: r.x + (idx % r.w),
+                y: r.y + Math.floor(idx / r.w),
+              }));
+        const mallSet = new Set<number>(mallTiles.map((t) => idxOf(t.x, t.y)));
+
+        ctx.fillStyle = '#581c87';
+        for (const t of mallTiles) {
+          ctx.fillRect(
+            t.x * TILE_SIZE,
+            t.y * TILE_SIZE,
+            TILE_SIZE + 0.5,
+            TILE_SIZE + 0.5
+          );
+        }
+
+        // Subtle interior skylight atrium strips on core tiles
+        ctx.fillStyle = '#6d28d9';
+        for (const t of mallTiles) {
+          const innerH =
+            mallSet.has(idxOf(t.x - 1, t.y)) && mallSet.has(idxOf(t.x + 1, t.y));
+          const innerV =
+            mallSet.has(idxOf(t.x, t.y - 1)) && mallSet.has(idxOf(t.x, t.y + 1));
+          if (innerH && innerV) {
+            ctx.fillRect(
+              t.x * TILE_SIZE + 5,
+              t.y * TILE_SIZE + 5,
+              TILE_SIZE - 10,
+              TILE_SIZE - 10
+            );
+          }
+        }
+
+        // Crisp seamless blue outer perimeter stroke around the contiguous mall shape
+        ctx.lineCap = 'square';
+        ctx.beginPath();
+        for (const t of mallTiles) {
+          const px = t.x * TILE_SIZE;
+          const py = t.y * TILE_SIZE;
+          if (!inBounds(t.x, t.y - 1) || !mallSet.has(idxOf(t.x, t.y - 1))) {
+            ctx.moveTo(px, py);
+            ctx.lineTo(px + TILE_SIZE, py);
+          }
+          if (!inBounds(t.x, t.y + 1) || !mallSet.has(idxOf(t.x, t.y + 1))) {
+            ctx.moveTo(px, py + TILE_SIZE);
+            ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE);
+          }
+          if (!inBounds(t.x - 1, t.y) || !mallSet.has(idxOf(t.x - 1, t.y))) {
+            ctx.moveTo(px, py);
+            ctx.lineTo(px, py + TILE_SIZE);
+          }
+          if (!inBounds(t.x + 1, t.y) || !mallSet.has(idxOf(t.x + 1, t.y))) {
+            ctx.moveTo(px + TILE_SIZE, py);
+            ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE);
+          }
+        }
+        ctx.strokeStyle = '#1d4ed8';
+        ctx.lineWidth = 3.6;
+        ctx.stroke();
+        ctx.strokeStyle = '#60a5fa';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
       }
       ctx.restore();
     }

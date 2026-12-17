@@ -15,6 +15,7 @@ import { RailCellEntry, buildRailTrackMap, findCorridorPath } from './corridorAS
 import {
   getArterialCarriagewayDirs,
   getArterialTwinTile,
+  getEffectiveSurfaceRoadTierAt,
   getHighwayCarriagewayDirs,
   isSurfaceIntersectionTile,
 } from './roadLanesAndStreetcar';
@@ -352,7 +353,8 @@ function projectMirroredCorridorTile(
   }
 
   if (mode !== 'bus') {
-    if ((mode === 'streetcar' || mode === 'lrt') && (pt.tier ?? 0) === 0 && isDividedTwoTileRoadTier(rTier)) {
+    const effTier = getEffectiveSurfaceRoadTierAt(gameState, pt.x, pt.y, outDx, outDy);
+    if ((mode === 'streetcar' || mode === 'lrt') && (pt.tier ?? 0) === 0 && isDividedTwoTileRoadTier(effTier)) {
       const artDir = getArterialCarriagewayDirs(gameState, pt.x, pt.y);
       if (
         (artDir.allowedDx !== 0 && outDy !== 0 && outDx === 0) ||

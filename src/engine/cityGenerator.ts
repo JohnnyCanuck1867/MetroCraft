@@ -13,6 +13,7 @@ import { APP_VERSION } from '../version';
 import {
   placeAirportComplex,
   placeCivicPoisAndSchools,
+  placeFerryTerminalsAndRoute,
   placePortComplex,
   placeUnionHub,
   placeUniversityComplex,
@@ -251,17 +252,42 @@ export function generateNewCity(
   const majorArterialYs = [48, 74, 96, dtY];
   const majorArterialXs = [62, 94, dtX, 156, 196];
 
-  // 1. Terrain: Great Lake waterfront, Harbour Island (seed-dependent), River Ravine & Escarpment
-  const includeHarbourIsland = rng() > 0.12;
+  // 1. Terrain: Great Lake waterfront, Harbour Island(s), River Ravine & Escarpment
+  const getBayShoreY = (x: number) =>
+    GRID_H - 22 + Math.sin((x / GRID_W) * Math.PI * 1.5) * 14 + Math.cos(x * 0.08) * 5;
+  const islandX = Math.max(88, Math.min(148, dtX - 10 + Math.round((rng() - 0.5) * 16)));
+  const islandY = Math.min(
+    GRID_H - 5,
+    Math.max(Math.round(getBayShoreY(islandX)) + 7, GRID_H - 7)
+  );
+  const islandRx = 9.8 + rng() * 3.0;
+  const islandRy = 3.2 + rng() * 0.8;
+
+  const hasSecondIsland = rng() < 0.55;
+  const island2X = Math.min(162, dtX + 24 + Math.round(rng() * 12));
+  const island2Y = Math.min(
+    GRID_H - 5,
+    Math.max(Math.round(getBayShoreY(island2X)) + 7, GRID_H - 6)
+  );
+  const island2Rx = 6.2 + rng() * 2.2;
+  const island2Ry = 2.6 + rng() * 0.6;
+
   const islandTileSet = new Set<number>();
   for (let y = 0; y < GRID_H; y++) {
     for (let x = 0; x < GRID_W; x++) {
       const i = idxOf(x, y);
-      const bayCurve = Math.sin((x / GRID_W) * Math.PI * 1.5) * 14 + Math.cos(x * 0.08) * 5;
-      const shoreY = GRID_H - 22 + bayCurve;
+      const shoreY = getBayShoreY(x);
 
-      const distIsland = Math.hypot((x - (dtX - 10)) * 0.55, (y - (GRID_H - 8)) * 1.2);
-      const isIsland = includeHarbourIsland && distIsland < 8.5;
+      const inMainIsland =
+        y > shoreY + 3.8 &&
+        y <= GRID_H - 2 &&
+        Math.hypot((x - islandX) / islandRx, (y - islandY) / islandRy) < 1.0;
+      const inSecondIsland =
+        hasSecondIsland &&
+        y > shoreY + 3.8 &&
+        y <= GRID_H - 2 &&
+        Math.hypot((x - island2X) / island2Rx, (y - island2Y) / island2Ry) < 1.0;
+      const isIsland = inMainIsland || inSecondIsland;
       if (isIsland) islandTileSet.add(i);
 
       const ravineX = Math.floor(GRID_W * 0.68) + Math.sin(y * 0.065) * 11;
@@ -280,6 +306,9 @@ export function generateNewCity(
       if (isWater) {
         zoneArr[i] = 0;
         congArr[i] = 0;
+      } else if (isIsland) {
+        zoneArr[i] = 5;
+        densityArr[i] = 0;
       } else {
         // Domain-warped coordinates break up geometric circles and create organic neighbourhood fingers
         const warpNoiseX = fbm2(x * 0.045, y * 0.045, noiseSeedA) - 0.5;
@@ -451,32 +480,8 @@ export function generateNewCity(
     }
   }
 
-  // 5. Water-Bound Ferry Route
-  let dockLand = { x: dtX, y: GRID_H - 24, name: 'Harbourfront Ferry Dock' };
-  for (let y = GRID_H - 1; y >= 1; y--) {
-    if (zoneArr[idxOf(dtX, y)] !== 0 && roadTierArr[idxOf(dtX, y)] === 0 && zoneArr[idxOf(dtX, y + 1)] === 0) {
-      dockLand = { x: dtX, y, name: 'Harbourfront Ferry Dock' };
-      break;
-    }
-  }
-
-  let islandDockLand: { x: number; y: number; name: string } | null = null;
-  if (includeHarbourIsland) {
-    const ix = dtX - 10;
-    for (let y = GRID_H - 22; y < GRID_H - 1; y++) {
-      if (zoneArr[idxOf(ix, y)] !== 0 && zoneArr[idxOf(ix, y - 1)] === 0) {
-        islandDockLand = { x: ix, y, name: 'Centre Island Dock' };
-        break;
-      }
-    }
-  }
-
-  const ferryTerminals = islandDockLand ? [dockLand, islandDockLand] : [dockLand];
-  const ferryCalc = computeWaterFerryPath(
-    zoneArr,
-    dockLand,
-    islandDockLand || dockLand
-  );
+  // 5. 2x2 Waterfront & Island Ferry Terminals + Water-Bound Ferry Route
+  const { ferryTerminals, ferryCalc } = placeFerryTerminalsAndRoute(buf, pois);
 
   const initialStations = [
     {
