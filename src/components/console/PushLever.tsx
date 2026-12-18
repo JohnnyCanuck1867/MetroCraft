@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrewPill } from './ConsolePrimitives';
+import { McMonogram, ScrewPill } from './ConsolePrimitives';
 import {
   primeLaunchTunnelAudio,
   startLaunchTunnelFeedback,
@@ -754,48 +754,8 @@ export const PushLever: React.FC<PushLeverProps> = ({
               <div className="h-[2px] rounded-full bg-black/55 border-b border-white/10" />
             </div>
 
-            {/* Pad-printed Cobalt Navy "MC" Monogram with outside Silver Stroke */}
-            <svg
-              width="26"
-              height="20"
-              viewBox="0 0 26 20"
-              aria-hidden="true"
-              className="pointer-events-none select-none overflow-visible"
-              style={{ filter: 'drop-shadow(0 1px 0 rgba(0, 0, 0, 0.7))' }}
-            >
-              <text
-                x="13"
-                y="15.5"
-                textAnchor="middle"
-                fontFamily="'Plus Jakarta Sans', sans-serif"
-                fontWeight="900"
-                fontSize="14.5"
-                letterSpacing="-0.5"
-                fill="var(--mc-monogram-navy)"
-                stroke="#969fae"
-                strokeWidth="2.8"
-                strokeLinejoin="round"
-                style={{ paintOrder: 'stroke fill' }}
-              >
-                MC
-              </text>
-              {/* Subtle top-edge glint across silver stroke */}
-              <text
-                x="13"
-                y="15.2"
-                textAnchor="middle"
-                fontFamily="'Plus Jakarta Sans', sans-serif"
-                fontWeight="900"
-                fontSize="14.5"
-                letterSpacing="-0.5"
-                fill="none"
-                stroke="rgba(255,255,255,0.28)"
-                strokeWidth="0.6"
-                strokeLinejoin="round"
-              >
-                MC
-              </text>
-            </svg>
+            {/* Flush Pad-printed Cobalt Navy "MC" Monogram */}
+            <McMonogram className="w-[26px] h-[20px]" />
 
             {/* Lower tactile grip grooves */}
             <div className="w-[34px] sm:w-[38px] space-y-1 pointer-events-none">

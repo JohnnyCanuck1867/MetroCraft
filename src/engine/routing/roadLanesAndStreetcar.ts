@@ -40,7 +40,7 @@ export function getOverpassCrossingRoadTier(
 
   const dx = grade === 1 ? 1 : 0;
   const dy = grade === 2 ? 1 : 0;
-  for (let dist = 1; dist <= 4; dist++) {
+  for (let dist = 1; dist <= 5; dist++) {
     for (const sign of [-1, 1]) {
       const nx = x + dx * dist * sign;
       const ny = y + dy * dist * sign;
@@ -167,9 +167,18 @@ export function isSurfaceIntersectionTile(
     }
     return nt === 5 && gameState.roadGradeArr[nti] === 1;
   };
-  const hasPerpV = isSurfV(x, y - 1) || isSurfV(x, y + 1);
-  const hasPerpH = isSurfH(x - 1, y) || isSurfH(x + 1, y);
-  return hasPerpV && hasPerpH;
+  const nV = isSurfV(x, y - 1);
+  const sV = isSurfV(x, y + 1);
+  const wH = isSurfH(x - 1, y);
+  const eH = isSurfH(x + 1, y);
+  const hasPerpV = nV || sV;
+  const hasPerpH = wH || eH;
+  if (!hasPerpV || !hasPerpH) return false;
+  if (!isDividedTwoTileRoadTier(tier)) {
+    const armCount = (nV ? 1 : 0) + (sV ? 1 : 0) + (wH ? 1 : 0) + (eH ? 1 : 0);
+    if (armCount <= 2) return false;
+  }
+  return true;
 }
 
 /**
@@ -354,6 +363,53 @@ export function getArterialTwinTile(
   return null;
 }
 
+/**
+ * Checks whether a < 70 km/h surface cross street meets a Concession Highway tile (tier 7 or 8)
+ * along the Horizontal ('H') or Vertical ('V') axis, enabling straight cross-street streetcar continuation
+ * without allowing turns onto the >= 70 km/h highway lanes.
+ */
+export function getConcessionCrossStreetAxes(
+  gameState: GameState,
+  tx: number,
+  ty: number
+): { allowH: boolean; allowV: boolean } {
+  if (!inBounds(tx, ty)) return { allowH: false, allowV: false };
+  const isStreetcarLegalApproach = (nx: number, ny: number, axis: 'H' | 'V'): boolean => {
+    if (!inBounds(nx, ny)) return false;
+    const nti = idxOf(nx, ny);
+    const nt = gameState.roadTierArr[nti];
+    if (nt === 5) {
+      const grade = gameState.roadGradeArr[nti];
+      if ((axis === 'H' && grade === 1) || (axis === 'V' && grade === 2)) {
+        const crossTier = getOverpassCrossingRoadTier(gameState, nx, ny);
+        return crossTier > 0 && !isStreetcarForbiddenRoadTier(crossTier);
+      }
+      return false;
+    }
+    return isSurfaceRoadTier(nt) && !isStreetcarForbiddenRoadTier(nt);
+  };
+
+  const scanAxisForCrossStreet = (dx: number, dy: number, axis: 'H' | 'V'): boolean => {
+    for (const sign of [-1, 1]) {
+      for (let step = 1; step <= 3; step++) {
+        const nx = tx + dx * step * sign;
+        const ny = ty + dy * step * sign;
+        if (!inBounds(nx, ny)) break;
+        const nt = gameState.roadTierArr[idxOf(nx, ny)];
+        if (nt === 0) break;
+        if (isStreetcarLegalApproach(nx, ny, axis)) return true;
+        if (!isConcessionRoadTier(nt)) break;
+      }
+    }
+    return false;
+  };
+
+  return {
+    allowH: scanAxisForCrossStreet(1, 0, 'H'),
+    allowV: scanAxisForCrossStreet(0, 1, 'V'),
+  };
+}
+
 export function isMixedStreetcarCrossingAllowedAtConcession(
   gameState: GameState,
   tx: number,
@@ -363,25 +419,8 @@ export function isMixedStreetcarCrossingAllowedAtConcession(
   const ti = idxOf(tx, ty);
   const rt = gameState.roadTierArr[ti];
   if (!isConcessionRoadTier(rt)) return false;
-  const axis = gameState.roadAxisArr[ti];
-  if (isSurfaceIntersectionTile(gameState, tx, ty)) return true;
-  // Also allow crossing 2-tile Concession perpendicularly when its twin or cross-street is adjacent
-  if (axis === 'H') {
-    const hasVertStreet =
-      (ty > 0 && isSurfaceRoadTier(gameState.roadTierArr[idxOf(tx, ty - 1)]) && !isConcessionRoadTier(gameState.roadTierArr[idxOf(tx, ty - 1)])) ||
-      (ty + 1 < GRID_H && isSurfaceRoadTier(gameState.roadTierArr[idxOf(tx, ty + 1)]) && !isConcessionRoadTier(gameState.roadTierArr[idxOf(tx, ty + 1)])) ||
-      (ty > 1 && isConcessionRoadTier(gameState.roadTierArr[idxOf(tx, ty - 1)]) && isSurfaceRoadTier(gameState.roadTierArr[idxOf(tx, ty - 2)])) ||
-      (ty + 2 < GRID_H && isConcessionRoadTier(gameState.roadTierArr[idxOf(tx, ty + 1)]) && isSurfaceRoadTier(gameState.roadTierArr[idxOf(tx, ty + 2)]));
-    if (hasVertStreet) return true;
-  } else if (axis === 'V') {
-    const hasHorizStreet =
-      (tx > 0 && isSurfaceRoadTier(gameState.roadTierArr[idxOf(tx - 1, ty)]) && !isConcessionRoadTier(gameState.roadTierArr[idxOf(tx - 1, ty)])) ||
-      (tx + 1 < GRID_W && isSurfaceRoadTier(gameState.roadTierArr[idxOf(tx + 1, ty)]) && !isConcessionRoadTier(gameState.roadTierArr[idxOf(tx + 1, ty)])) ||
-      (tx > 1 && isConcessionRoadTier(gameState.roadTierArr[idxOf(tx - 1, ty)]) && isSurfaceRoadTier(gameState.roadTierArr[idxOf(tx - 2, ty)])) ||
-      (tx + 2 < GRID_W && isConcessionRoadTier(gameState.roadTierArr[idxOf(tx + 1, ty)]) && isSurfaceRoadTier(gameState.roadTierArr[idxOf(tx + 2, ty)]));
-    if (hasHorizStreet) return true;
-  }
-  return false;
+  const { allowH, allowV } = getConcessionCrossStreetAxes(gameState, tx, ty);
+  return allowH || allowV;
 }
 
 /**
@@ -567,18 +606,14 @@ export function computeStreetcarStretchPath(
         const nextGrade = gameState.roadGradeArr[nextTi];
         if (currRT === 5 && !isOverpassSurfaceTraversal(currGrade, dx, dy)) continue;
         if (nextRT === 5 && !isOverpassSurfaceTraversal(nextGrade, dx, dy)) continue;
-        if (
-          currRT !== 5 &&
-          nextRT !== 5 &&
-          isStreetcarForbiddenRoadTier(currRT) &&
-          isStreetcarForbiddenRoadTier(nextRT)
-        ) {
-          const currAxis = gameState.roadAxisArr[currTi];
-          const movingLongitudinal =
-            (currAxis === 'H' && dx !== 0) ||
-            (currAxis === 'V' && dy !== 0) ||
-            currAxis === 'X';
-          if (movingLongitudinal) continue;
+        const moveAxis: 'H' | 'V' = dx !== 0 ? 'H' : 'V';
+        if (isConcessionRoadTier(currRT)) {
+          const currCross = getConcessionCrossStreetAxes(gameState, curr.x, curr.y);
+          if (!(moveAxis === 'H' ? currCross.allowH : currCross.allowV)) continue;
+        }
+        if (isConcessionRoadTier(nextRT)) {
+          const nextCross = getConcessionCrossStreetAxes(gameState, nx, ny);
+          if (!(moveAxis === 'H' ? nextCross.allowH : nextCross.allowV)) continue;
         }
       }
       const isTurn = (curr.dx !== 0 || curr.dy !== 0) && (dx !== curr.dx || dy !== curr.dy);

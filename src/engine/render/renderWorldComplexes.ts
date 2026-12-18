@@ -361,7 +361,7 @@ export function renderWorldComplexes(
     }
   }
 
-  // 1e. Render Multi-Tile Civic Complexes (SportsBall Place 4x4, Convention Centre, Library, Hospitals)
+  // 1e. Render Multi-Tile Civic Complexes (SportsBall Place 4x4, City Hall, Convention Centre, Library, Hospitals, Zoo)
   if (!isUndergroundView && gameState.pois?.length) {
     for (const poi of gameState.pois) {
       if (!poi.rect) continue;
@@ -374,30 +374,69 @@ export function renderWorldComplexes(
 
       ctx.save();
       if (poi.type === 'arena') {
-        // 4x4 SportsBall Place Plaza & Bowl Roof
-        ctx.fillStyle = '#334155';
+        const isConcertBowl = r.w <= 3 || r.h <= 3;
+        ctx.fillStyle = isConcertBowl ? '#1e1b4b' : '#334155';
         ctx.fillRect(sx, sy, pw, ph);
-        ctx.strokeStyle = '#94a3b8';
+        ctx.strokeStyle = isConcertBowl ? '#c4b5fd' : '#94a3b8';
         ctx.lineWidth = 1.4;
         ctx.strokeRect(sx + 1, sy + 1, pw - 2, ph - 2);
 
         const cx = sx + pw / 2;
         const cy = sy + ph / 2;
-        ctx.fillStyle = '#475569';
-        ctx.strokeStyle = '#e2e8f0';
+        ctx.fillStyle = isConcertBowl ? '#4338ca' : '#475569';
+        ctx.strokeStyle = isConcertBowl ? '#e0e7ff' : '#e2e8f0';
         ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.ellipse(cx, cy, pw * 0.42, ph * 0.36, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = '#0f766e';
-        ctx.strokeStyle = '#5eead4';
+        ctx.fillStyle = isConcertBowl ? '#b45309' : '#0f766e';
+        ctx.strokeStyle = isConcertBowl ? '#fde68a' : '#5eead4';
         ctx.lineWidth = 1.1;
         ctx.beginPath();
         ctx.ellipse(cx, cy, pw * 0.25, ph * 0.2, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+      } else if (poi.type === 'city_hall') {
+        // 3x2 / 2x3 / 2x2 City Hall & Civic Square: granite plaza, neoclassical wings & golden rotunda dome
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(sx, sy, pw, ph);
+        ctx.fillStyle = '#57534e';
+        ctx.fillRect(sx + 2, sy + 2, pw - 4, ph - 4);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1.3;
+        ctx.strokeRect(sx + 1.5, sy + 1.5, pw - 3, ph - 3);
+
+        // Stepped limestone municipal wing block
+        const padX = Math.max(4, pw * 0.12);
+        const padY = Math.max(4, ph * 0.14);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(sx + padX, sy + padY, pw - padX * 2, ph - padY * 2);
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 1.0;
+        ctx.strokeRect(sx + padX, sy + padY, pw - padX * 2, ph - padY * 2);
+
+        // Central gilded rotunda cupola
+        const cx = sx + pw * 0.5;
+        const cy = sy + ph * 0.5;
+        const domeR = Math.min(pw, ph) * 0.24;
+        ctx.fillStyle = '#d97706';
+        ctx.beginPath();
+        ctx.arc(cx, cy, domeR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 1.0;
+        ctx.stroke();
+
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(cx, cy, domeR * 0.58, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fef9c3';
+        ctx.beginPath();
+        ctx.arc(cx, cy, domeR * 0.24, 0, Math.PI * 2);
+        ctx.fill();
       } else if (poi.type === 'convention') {
         // Metro Convention Centre Concourse & Exhibition Hall
         ctx.fillStyle = '#1e293b';
@@ -410,20 +449,39 @@ export function renderWorldComplexes(
         ctx.lineWidth = 1.3;
         ctx.strokeRect(sx + 3, sy + 3, pw - 6, ph - 6);
       } else if (poi.type === 'library') {
-        // Central Reference Library Stone Wing & Rotunda
-        ctx.fillStyle = '#44403c';
+        // Central Reference Library: dark slate roof + crisp open-book skylight courtyard
+        ctx.fillStyle = '#1e293b';
         ctx.fillRect(sx, sy, pw, ph);
-        ctx.fillStyle = '#a8a29e';
-        ctx.fillRect(sx + 3, sy + 3, pw - 6, ph - 6);
-        ctx.strokeStyle = '#fef3c7';
-        ctx.lineWidth = 1.2;
-        ctx.strokeRect(sx + 3, sy + 3, pw - 6, ph - 6);
-        ctx.fillStyle = '#78716c';
-        ctx.beginPath();
-        ctx.arc(sx + pw / 2, sy + ph / 2, Math.min(pw, ph) * 0.28, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#fde68a';
-        ctx.stroke();
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(sx + 2.5, sy + 2.5, pw - 5, ph - 5);
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1.3;
+        ctx.strokeRect(sx + 2, sy + 2, pw - 4, ph - 4);
+
+        const bw = Math.min(pw * 0.62, ph * 0.85);
+        const bh = bw * 0.68;
+        const bx = sx + pw * 0.5;
+        const by = sy + ph * 0.5;
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(bx - bw * 0.56, by - bh * 0.56, bw * 1.12, bh * 1.12);
+        // Open book ivory pages
+        ctx.fillStyle = '#f8fafc';
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.0;
+        ctx.fillRect(bx - bw * 0.48, by - bh * 0.44, bw * 0.46, bh * 0.88);
+        ctx.strokeRect(bx - bw * 0.48, by - bh * 0.44, bw * 0.46, bh * 0.88);
+        ctx.fillRect(bx + bw * 0.02, by - bh * 0.44, bw * 0.46, bh * 0.88);
+        ctx.strokeRect(bx + bw * 0.02, by - bh * 0.44, bw * 0.46, bh * 0.88);
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 0.7;
+        for (const rOff of [-0.2, 0.0, 0.2]) {
+          ctx.beginPath();
+          ctx.moveTo(bx - bw * 0.4, by + bh * rOff);
+          ctx.lineTo(bx - bw * 0.1, by + bh * rOff);
+          ctx.moveTo(bx + bw * 0.1, by + bh * rOff);
+          ctx.lineTo(bx + bw * 0.4, by + bh * rOff);
+          ctx.stroke();
+        }
       } else if (poi.type === 'union_hub') {
         // 3x2 (or 2x3) Union Station Plain Roof
         ctx.fillStyle = '#312e81';
@@ -457,6 +515,150 @@ export function renderWorldComplexes(
         ctx.beginPath();
         ctx.arc(sx + pw * 0.78, sy + ph * 0.32, Math.min(pw, ph) * 0.16, 0, Math.PI * 2);
         ctx.stroke();
+      } else if (poi.type === 'amusement_park') {
+        // 6x7 / 7x7 Amusement Park & Midway: lush grounds, festoon border, roller coaster loop, spoked Ferris wheel & big-top tents
+        ctx.fillStyle = '#052e16';
+        ctx.fillRect(sx, sy, pw, ph);
+        ctx.fillStyle = '#14532d';
+        ctx.fillRect(sx + 2, sy + 2, pw - 4, ph - 4);
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 2.0;
+        ctx.strokeRect(sx + 2, sy + 2, pw - 4, ph - 4);
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.0;
+        ctx.setLineDash([4, 3]);
+        ctx.strokeRect(sx + 4.5, sy + 4.5, pw - 9, ph - 9);
+        ctx.setLineDash([]);
+
+        // Steel Roller Coaster Circuit (north-west / north span)
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 3.0;
+        ctx.beginPath();
+        ctx.roundRect(sx + 10, sy + 10, pw * 0.56, ph * 0.36, 12);
+        ctx.stroke();
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+
+        // Coaster station roof
+        ctx.fillStyle = '#991b1b';
+        ctx.fillRect(sx + 14, sy + ph * 0.36, pw * 0.24, ph * 0.11);
+
+        // Giant Spoked Ferris Wheel centerpiece (north-east)
+        const fwX = sx + pw * 0.78;
+        const fwY = sy + ph * 0.34;
+        const fwR = Math.min(pw, ph) * 0.18;
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(fwX - fwR * 0.6, fwY + fwR * 1.12);
+        ctx.lineTo(fwX, fwY);
+        ctx.lineTo(fwX + fwR * 0.6, fwY + fwR * 1.12);
+        ctx.stroke();
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(fwX, fwY, fwR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.lineWidth = 0.9;
+        for (let k = 0; k < 8; k++) {
+          const ang = (Math.PI * 2 * k) / 8;
+          ctx.beginPath();
+          ctx.moveTo(fwX, fwY);
+          ctx.lineTo(fwX + Math.cos(ang) * fwR, fwY + Math.sin(ang) * fwR);
+          ctx.stroke();
+          ctx.fillStyle = k % 2 === 0 ? '#ef4444' : '#38bdf8';
+          ctx.beginPath();
+          ctx.arc(fwX + Math.cos(ang) * fwR, fwY + Math.sin(ang) * fwR, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Midway promenade spine & carnival big-top tents
+        ctx.fillStyle = '#d6d3d1';
+        ctx.fillRect(sx + 10, sy + ph * 0.56, pw - 20, ph * 0.13);
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.arc(sx + pw * 0.25, sy + ph * 0.78, Math.min(pw, ph) * 0.11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(sx + pw * 0.25, sy + ph * 0.78, Math.min(pw, ph) * 0.05, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#2563eb';
+        ctx.fillRect(sx + pw * 0.55, sy + ph * 0.71, pw * 0.28, ph * 0.15);
+        ctx.strokeStyle = '#93c5fd';
+        ctx.lineWidth = 1.0;
+        ctx.strokeRect(sx + pw * 0.55, sy + ph * 0.71, pw * 0.28, ph * 0.15);
+
+        // Entrance gate apron (south edge)
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(sx + pw * 0.4, sy + ph - 7, pw * 0.2, 6);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(sx + pw * 0.44, sy + ph - 5, pw * 0.12, 2.5);
+      } else if (poi.type === 'park_zoo') {
+        // 7x8 / 8x7 Highland Park & Metro Zoo: woodland enclosures, savanna paddock, aquatic pond & visitor loop
+        ctx.fillStyle = '#052e16';
+        ctx.fillRect(sx, sy, pw, ph);
+        ctx.fillStyle = '#14532d';
+        ctx.fillRect(sx + 2, sy + 2, pw - 4, ph - 4);
+        ctx.strokeStyle = '#eab308';
+        ctx.lineWidth = 1.8;
+        ctx.strokeRect(sx + 2, sy + 2, pw - 4, ph - 4);
+        ctx.strokeStyle = '#713f12';
+        ctx.lineWidth = 1.0;
+        ctx.strokeRect(sx + 4.5, sy + 4.5, pw - 9, ph - 9);
+
+        // North-west lush woodland habitat
+        ctx.fillStyle = '#166534';
+        ctx.beginPath();
+        ctx.roundRect(sx + 8, sy + 8, pw * 0.42, ph * 0.36, 6);
+        ctx.fill();
+        ctx.strokeStyle = '#4ade80';
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+
+        // North-east golden savanna paddock
+        ctx.fillStyle = '#a16207';
+        ctx.beginPath();
+        ctx.roundRect(sx + pw * 0.56, sy + 8, pw * 0.36, ph * 0.38, 6);
+        ctx.fill();
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.0;
+        ctx.stroke();
+
+        // South-west aquatic pond & rocky shore
+        ctx.fillStyle = '#0369a1';
+        ctx.beginPath();
+        ctx.ellipse(sx + pw * 0.31, sy + ph * 0.72, pw * 0.21, ph * 0.16, -0.18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#7dd3fc';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+
+        // South-east safari conservatory & timber stables
+        ctx.fillStyle = '#9a3412';
+        ctx.fillRect(sx + pw * 0.62, sy + ph * 0.63, pw * 0.26, ph * 0.2);
+        ctx.strokeStyle = '#fed7aa';
+        ctx.lineWidth = 1.0;
+        ctx.strokeRect(sx + pw * 0.62, sy + ph * 0.63, pw * 0.26, ph * 0.2);
+
+        // Meandering stone visitor loop & central plaza
+        ctx.strokeStyle = '#d6d3d1';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.ellipse(sx + pw * 0.5, sy + ph * 0.51, pw * 0.32, ph * 0.29, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#a8a29e';
+        ctx.beginPath();
+        ctx.arc(sx + pw * 0.5, sy + ph * 0.51, Math.min(pw, ph) * 0.08, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Entrance gate apron (south edge)
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(sx + pw * 0.42, sy + ph - 7, pw * 0.16, 6);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(sx + pw * 0.45, sy + ph - 5, pw * 0.1, 2.5);
       } else if (poi.type === 'hospital') {
         // Multi-tile Hospital Campus Wing & Apron
         ctx.fillStyle = '#1e3a8a';
@@ -673,8 +875,8 @@ export function renderWorldComplexes(
         ctx.beginPath();
         ctx.arc(cx, cy, TILE_SIZE * 0.14, 0, Math.PI * 2);
         ctx.fill();
-      } else if (poi.type === 'island_attraction') {
-        // Island Petting Zoo & Farm Paddock
+      } else if (poi.type === 'island_attraction' || poi.type === 'petting_zoo') {
+        // Petting Zoo & Farm Paddock
         ctx.fillStyle = '#14532d';
         ctx.fillRect(sx, sy, pw, ph);
         ctx.strokeStyle = '#a16207';
@@ -685,6 +887,15 @@ export function renderWorldComplexes(
         ctx.strokeStyle = '#fde68a';
         ctx.lineWidth = 1.0;
         ctx.strokeRect(sx + 6, sy + 6, pw * 0.44, ph * 0.44);
+        if (poi.type === 'petting_zoo') {
+          ctx.fillStyle = '#a16207';
+          ctx.beginPath();
+          ctx.roundRect(sx + pw * 0.56, sy + ph * 0.52, pw * 0.34, ph * 0.34, 4);
+          ctx.fill();
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+        }
       }
       ctx.restore();
     }

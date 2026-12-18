@@ -94,6 +94,34 @@ export function buildCleanRegionalRailPath(
     pt.x <= safeEastThroat.x &&
     Math.abs(pt.x - unionSpot.x) <= 8;
 
+  const isSmoothDetourTriple = (
+    p0: TileCoord,
+    p1: TileCoord,
+    p2: TileCoord,
+    minCos = 0.25
+  ): boolean => {
+    const dx1 = p1.x - p0.x;
+    const dy1 = p1.y - p0.y;
+    const dx2 = p2.x - p1.x;
+    const dy2 = p2.y - p1.y;
+    const l1 = Math.hypot(dx1, dy1);
+    const l2 = Math.hypot(dx2, dy2);
+    if (l1 < 2.5 || l2 < 2.5) return false;
+    return (dx1 * dx2 + dy1 * dy2) / (l1 * l2) >= minCos;
+  };
+
+  const hasSmoothWaypoints = (candWps: TileCoord[]): boolean => {
+    const pinnedSet = new Set(stations.map((s) => `${s.x},${s.y}`));
+    for (let i = 1; i < candWps.length - 1; i++) {
+      const mid = candWps[i];
+      if (pinnedSet.has(`${mid.x},${mid.y}`) || isUnionInteriorCoord(mid)) continue;
+      if (!isSmoothDetourTriple(candWps[i - 1], mid, candWps[i + 1], 0.22)) {
+        return false;
+      }
+    }
+    return true;
+  };
+
   let wps: TileCoord[] = [rawWaypoints[0]];
   for (let i = 0; i < rawWaypoints.length - 1; i++) {
     const a = rawWaypoints[i];
@@ -387,7 +415,9 @@ export function buildCleanRegionalRailPath(
             y: Math.round(hit.y + uy * rad),
           };
           if (!hazards.isGoodDetourTile(cand.x, cand.y, true)) continue;
+          if (!isSmoothDetourTriple(a, cand, b, 0.35)) continue;
           const nextWps = [...wps.slice(0, segIdx + 1), cand, ...wps.slice(segIdx + 1)];
+          if (!hasSmoothWaypoints(nextWps)) continue;
           const nextEv = evaluateCurveHazards(nextWps);
           if (
             nextEv.worstAirportDist >= AIRPORT_CURVE_PAD &&
@@ -419,6 +449,7 @@ export function buildCleanRegionalRailPath(
               }
               const nextWps = wps.slice();
               nextWps[idxTry] = shifted;
+              if (!hasSmoothWaypoints(nextWps)) continue;
               const nextEv = evaluateCurveHazards(nextWps);
               if (
                 nextEv.worstAirportDist >= AIRPORT_CURVE_PAD &&
@@ -441,6 +472,52 @@ export function buildCleanRegionalRailPath(
     }
 
     break;
+  }
+
+  // Smooth out any overly tight unpinned S-bends / doglegs when terrain hazards stay clear
+  const pinnedFinal = new Set(stations.map((s) => `${s.x},${s.y}`));
+  for (let pass = 0; pass < 3; pass++) {
+    let changed = false;
+    for (let i = 1; i < wps.length - 1; i++) {
+      const curr = wps[i];
+      if (pinnedFinal.has(`${curr.x},${curr.y}`) || isUnionInteriorCoord(curr)) continue;
+      const prev = wps[i - 1];
+      const next = wps[i + 1];
+      if (isSmoothDetourTriple(prev, curr, next, 0.45)) continue;
+      const withoutWps = [...wps.slice(0, i), ...wps.slice(i + 1)];
+      const evDrop = evaluateCurveHazards(withoutWps);
+      if (
+        evDrop.worstAirportDist >= AIRPORT_CURVE_PAD &&
+        evDrop.worstUnivDist >= UNIV_CURVE_PAD &&
+        evDrop.worstRampDist >= 1.9 &&
+        evDrop.maxWaterTiles <= 6.2 &&
+        evDrop.maxRoadTiles <= MAX_CURVE_ROAD_RUN + 1.5
+      ) {
+        wps = withoutWps;
+        changed = true;
+        i--;
+        continue;
+      }
+      const midPt: TileCoord = {
+        x: Math.round((prev.x + curr.x + next.x) / 3),
+        y: Math.round((prev.y + curr.y + next.y) / 3),
+      };
+      if (hazards.isGoodDetourTile(midPt.x, midPt.y, true)) {
+        const relaxedWps = wps.slice();
+        relaxedWps[i] = midPt;
+        const evRelax = evaluateCurveHazards(relaxedWps);
+        if (
+          evRelax.worstAirportDist >= AIRPORT_CURVE_PAD &&
+          evRelax.worstUnivDist >= UNIV_CURVE_PAD &&
+          evRelax.worstRampDist >= 1.9 &&
+          evRelax.maxWaterTiles <= 6.2
+        ) {
+          wps = relaxedWps;
+          changed = true;
+        }
+      }
+    }
+    if (!changed) break;
   }
 
   return traceRailWaypoints(wps);

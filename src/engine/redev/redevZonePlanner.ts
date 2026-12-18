@@ -10,6 +10,10 @@ import {
 } from '../../types/game';
 import { findAirportExpansionPlan } from '../city/airportGen';
 import { BFS_DIRS, idxOf, inBounds, mulberry32 } from '../city/genHelpers';
+import {
+  planAmusementParkRedevelopment,
+  planArenaDistrictRedevelopment,
+} from './redevLandmarkPlanner';
 import { isTileInRect } from './redevScoringAndDiscount';
 
 const NEIGHBORHOOD_NAMES = [
@@ -309,6 +313,19 @@ export function planRedevelopmentZone(st: GameState): RedevelopmentZone | null {
   const rng = mulberry32(
     (st.seed ^ ((st.day || 1) * 7919) ^ ((st.redevelopmentCount || 0) * 131 + 17)) >>> 0
   );
+
+  const landmarkDeps = {
+    buildProtectedSetsForZone,
+    validateRoadNetworkContinuity,
+  };
+
+  // Late-game milestone Amusement Park Redevelopment (100k+ daily riders, 80+ km routes, 3+ active modes)
+  const amusePlan = planAmusementParkRedevelopment(st, rng, landmarkDeps);
+  if (amusePlan) return amusePlan;
+
+  // Post-2.5yr Civic Arena District Redevelopment (eligible on all maps once day >= 912)
+  const arenaPlan = planArenaDistrictRedevelopment(st, rng, landmarkDeps);
+  if (arenaPlan) return arenaPlan;
 
   // Rare Urban Evolution Airport Expansion event (after at least 1 prior neighbourhood event)
   if (

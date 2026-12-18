@@ -89,19 +89,17 @@ export function placeUnionHub(buf: CityGridBuffers, pois: POI[]): UnionPlacement
   const unionWestTile = { x: unionRect.x, y: unionRect.y + 1 };
   const unionSpot = { x: unionRect.x + 1, y: unionRect.y + 1 };
   const unionEastTile = { x: Math.min(GRID_W - 2, unionRect.x + 2), y: unionRect.y + 1 };
-  const pickOffRoadThroatY = (tx: number, baseY: number): number => {
-    for (const dy of [0, -1, 1, -2, 2, -3, 3]) {
-      const cy = Math.max(4, Math.min(GRID_H - 28, baseY + dy));
-      if (!inBounds(tx, cy)) continue;
-      const ci = idxOf(tx, cy);
-      if (zoneArr[ci] !== 0 && roadTierArr[ci] === 0) return cy;
+  const pickHorizThroatX = (startX: number, stepDir: -1 | 1, ty: number): number => {
+    for (let s = 0; s <= 4; s++) {
+      const cx = Math.max(4, Math.min(GRID_W - 5, startX + stepDir * s));
+      if (zoneArr[idxOf(cx, ty)] !== 0) return cx;
     }
-    return baseY;
+    return Math.max(4, Math.min(GRID_W - 5, startX));
   };
-  const westThroatX = Math.max(4, unionRect.x - 6);
-  const eastThroatX = Math.min(GRID_W - 5, unionRect.x + UNION_W + 5);
-  const westThroat = { x: westThroatX, y: pickOffRoadThroatY(westThroatX, unionRect.y + 1) };
-  const eastThroat = { x: eastThroatX, y: pickOffRoadThroatY(eastThroatX, unionRect.y + 1) };
+  const westThroatX = pickHorizThroatX(unionRect.x - 6, 1, unionSpot.y);
+  const eastThroatX = pickHorizThroatX(unionRect.x + UNION_W + 5, -1, unionSpot.y);
+  const westThroat = { x: westThroatX, y: unionSpot.y };
+  const eastThroat = { x: eastThroatX, y: unionSpot.y };
 
   pois.push({
     x: unionRect.x,

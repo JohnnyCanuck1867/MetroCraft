@@ -339,7 +339,23 @@ export function handleTrackBuildAndUpgradeTool(ctx: TileToolContext): boolean {
 
       const pathTiles = computeStreetcarStretchPath(st, tool.stretchStart, { x: tx, y: ty }, tool.specId);
       if (pathTiles.length === 0) {
-        showToast('No legal street/track stretch path between those tiles.');
+        let diagMsg = 'No legal street/track stretch path between those tiles.';
+        const steps = Math.max(Math.abs(tx - tool.stretchStart.x), Math.abs(ty - tool.stretchStart.y));
+        for (let s = 1; s < steps; s++) {
+          const sx = Math.round(tool.stretchStart.x + ((tx - tool.stretchStart.x) * s) / steps);
+          const sy = Math.round(tool.stretchStart.y + ((ty - tool.stretchStart.y) * s) / steps);
+          const cwMid = checkAirportClearway(st, sx, sy, { tier: spec.tier, kind: 'track' });
+          if (cwMid.blocked) {
+            diagMsg = cwMid.reason || 'Stretch path blocked by Airport Runway Clearway.';
+            break;
+          }
+          if (isAtGradeRegionalCrossingTile(st, sx, sy)) {
+            diagMsg =
+              'Stretch path crosses an at-grade RR level crossing — route around or build a grade separation.';
+            break;
+          }
+        }
+        showToast(diagMsg);
         return true;
       }
 

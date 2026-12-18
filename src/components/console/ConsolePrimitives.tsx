@@ -757,4 +757,53 @@ export const RockerSwitch: React.FC<RockerSwitchProps> = ({
   </button>
 );
 
+interface McMonogramProps {
+  className?: string;
+}
+
+/**
+ * Flush pad-printed "MC" monogram (zero 3D emboss/shadow) with a tight dark ink-trap
+ * border and satin-silver outline so it reads identically on dark handles and silver bezels.
+ */
+export const McMonogram: React.FC<McMonogramProps> = ({
+  className = 'w-[26px] h-[20px]',
+}) => (
+  <svg
+    viewBox="0 0 26 20"
+    aria-hidden="true"
+    className={`pointer-events-none select-none overflow-visible ${className}`}
+  >
+    <text
+      x="13"
+      y="15.5"
+      textAnchor="middle"
+      fontFamily="'Plus Jakarta Sans', sans-serif"
+      fontWeight="900"
+      fontSize="14.5"
+      letterSpacing="-0.5"
+      fill="none"
+      stroke="#1b222d"
+      strokeWidth="3.0"
+      strokeLinejoin="round"
+    >
+      MC
+    </text>
+    <text
+      x="13"
+      y="15.5"
+      textAnchor="middle"
+      fontFamily="'Plus Jakarta Sans', sans-serif"
+      fontWeight="900"
+      fontSize="14.5"
+      letterSpacing="-0.5"
+      fill="var(--mc-monogram-navy)"
+      stroke="#cdd5df"
+      strokeWidth="2.2"
+      strokeLinejoin="round"
+      style={{ paintOrder: 'stroke fill' }}
+    >
+      MC
+    </text>
+  </svg>
+);
 

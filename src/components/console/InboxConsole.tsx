@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { GUNMETAL_PLATE_BG, SILVER_PLATE_BG } from './consoleTokens';
+import { McMonogram } from './ConsolePrimitives';
 import { InboxMessage } from './inboxMessages';
 import {
   CabFootwellBay,
@@ -617,13 +618,8 @@ export const InboxConsole: React.FC<InboxConsoleProps> = ({
                   <ArrowLeft className="w-4 h-4" strokeWidth={2.6} />
                 </button>
 
-                {/* Plain Navy MC Monogram Directly on the Silver Frame — No Stroke */}
-                <span
-                  className="font-display font-black tracking-tight text-sm sm:text-base leading-none select-none"
-                  style={{ color: 'var(--mc-title-navy)' }}
-                >
-                  MC
-                </span>
+                {/* Flush Pad-printed Cobalt Navy "MC" Monogram (shared with PushLever) */}
+                <McMonogram className="w-[26px] h-[20px] sm:w-[29px] sm:h-[22px]" />
               </div>
             </div>
           </div>

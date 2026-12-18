@@ -372,11 +372,19 @@ export function renderTransitInfra(
         ctx.fillText(poi.icon, p.x, p.y);
       }
 
-      const isMajorPark = poi.type === 'major_park';
+      const isMajorPark =
+        poi.type === 'major_park' ||
+        poi.type === 'park_zoo' ||
+        poi.type === 'petting_zoo' ||
+        poi.type === 'amusement_park';
       const isCivicComplex =
         poi.type === 'arena' ||
         poi.type === 'convention' ||
         poi.type === 'library' ||
+        poi.type === 'city_hall' ||
+        poi.type === 'park_zoo' ||
+        poi.type === 'petting_zoo' ||
+        poi.type === 'amusement_park' ||
         poi.type === 'union_hub' ||
         poi.type === 'exhibition' ||
         poi.type === 'mall' ||

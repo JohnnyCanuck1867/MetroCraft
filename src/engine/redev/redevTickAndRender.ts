@@ -32,10 +32,16 @@ export function tickDailyRedevelopments(st: GameState): string[] {
       const planned = planRedevelopmentZone(st);
       if (planned) {
         st.activeRedevelopment = planned;
+        const noticeTitle =
+          planned.kind === 'airport_expansion'
+            ? 'Airport Authority Notice'
+            : planned.kind === 'amusement_park'
+            ? 'Regional Attraction Notice'
+            : planned.kind === 'arena_district'
+            ? 'Civic Venue Notice'
+            : 'City Planning Notice';
         messages.push(
-          `${
-            planned.kind === 'airport_expansion' ? 'Airport Authority Notice' : 'City Planning Notice'
-          }: ${planned.neighborhoodName} (${planned.w}×${planned.h}) begins Phase 1 construction in 30 days.`
+          `${noticeTitle}: ${planned.neighborhoodName} (${planned.w}×${planned.h}) begins Phase 1 construction in 30 days.`
         );
       }
     }
@@ -217,6 +223,37 @@ export function tickDailyRedevelopments(st: GameState): string[] {
         roadTierArr: st.roadTierArr,
         regionalRowArr: st.regionalRowArr,
       });
+    } else if (z.landmarkPlan) {
+      const lp = z.landmarkPlan;
+      for (let ly = lp.rect.y; ly < lp.rect.y + lp.rect.h; ly++) {
+        for (let lx = lp.rect.x; lx < lp.rect.x + lp.rect.w; lx++) {
+          if (!inBounds(lx, ly)) continue;
+          const ti = idxOf(lx, ly);
+          st.zoneArr[ti] = lp.zoneVal;
+          st.densityArr[ti] = lp.densityVal;
+          if (st.roadTierArr[ti] > 0 && st.roadTierArr[ti] < 5) {
+            st.roadTierArr[ti] = 0;
+            st.roadAxisArr[ti] = '';
+            st.roadGradeArr[ti] = 0;
+          }
+        }
+      }
+      st.pois.push({
+        x: Math.floor(lp.rect.x + lp.rect.w / 2),
+        y: Math.floor(lp.rect.y + lp.rect.h / 2),
+        rect: { ...lp.rect },
+        type: lp.type,
+        name: lp.name,
+        icon: lp.icon,
+        weight: lp.weight,
+        shiftPattern: lp.shiftPattern,
+      });
+      st.regionalCrossings = classifyRegionalCrossings({
+        zoneArr: st.zoneArr,
+        densityArr: st.densityArr,
+        roadTierArr: st.roadTierArr,
+        regionalRowArr: st.regionalRowArr,
+      });
     }
 
     st.redevelopmentCount = (st.redevelopmentCount || 0) + 1;
@@ -228,6 +265,10 @@ export function tickDailyRedevelopments(st: GameState): string[] {
     messages.push(
       z.kind === 'airport_expansion'
         ? `${z.neighborhoodName} completed! New runway and passenger facilities are now operational.`
+        : z.kind === 'amusement_park'
+        ? `${z.neighborhoodName} grand opening! New amusement midway and thrill rides are now attracting visitors.`
+        : z.kind === 'arena_district'
+        ? `${z.neighborhoodName} opened! New arena & entertainment district now hosts major events.`
         : `${z.neighborhoodName} redevelopment completed! Passenger traffic ramps to full baseline over the next 90 days.`
     );
   }

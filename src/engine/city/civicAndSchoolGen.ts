@@ -10,18 +10,19 @@ import {
   isSurfaceRoadTier,
 } from '../../types/game';
 import {
-  BFS_DIRS,
   CityGridBuffers,
-  computeWaterFerryPath,
   findNonRoadParcel,
-  hasRoadAdjacentEdge,
   idxOf,
   inBounds,
-  markAxis,
   pruneDeadEndStreets,
   recomputeSurfaceRoadAxes,
 } from './genHelpers';
 import type { AnchorPark } from './campusAndPoiGen';
+
+interface TileLegalityOpts {
+  allowOverwriteLocal?: boolean;
+  minUrbanOnly?: boolean;
+}
 
 export function placeCivicPoisAndSchools(
   buf: CityGridBuffers,
@@ -35,6 +36,7 @@ export function placeCivicPoisAndSchools(
 ): SchoolComplex[] {
   const {
     cityName,
+    rng,
     dtX,
     dtY,
     zoneArr,
@@ -44,9 +46,32 @@ export function placeCivicPoisAndSchools(
     roadGradeArr,
     regionalRowArr,
     airportTileSet,
+    airportClearwaySet,
     universityTileSet,
     portTileSet,
   } = buf;
+
+  const isTileAvailable = (
+    tx: number,
+    ty: number,
+    opts: TileLegalityOpts = {}
+  ): boolean => {
+    if (!inBounds(tx, ty)) return false;
+    const ti = idxOf(tx, ty);
+    const z = zoneArr[ti];
+    if (z === 0 || z === 5 || z === 6) return false;
+    if (opts.allowOverwriteLocal ? roadTierArr[ti] >= 2 : roadTierArr[ti] > 0) return false;
+    if (regionalRowArr[ti] > 0) return false;
+    if (
+      airportTileSet.has(ti) ||
+      airportClearwaySet?.has(ti) ||
+      universityTileSet.has(ti) ||
+      portTileSet.has(ti)
+    ) {
+      return false;
+    }
+    return true;
+  };
 
   const hasSurfaceRoadContact = (
     sx: number,
@@ -58,44 +83,77 @@ export function placeCivicPoisAndSchools(
     const okTier = (rt: number) =>
       isSurfaceRoadTier(rt) && (minTier <= 1 || rt >= minTier);
     for (let dx = 0; dx < sw; dx++) {
-      const nIdx = inBounds(sx + dx, sy - 1) ? idxOf(sx + dx, sy - 1) : -1;
-      const sIdx = inBounds(sx + dx, sy + sh) ? idxOf(sx + dx, sy + sh) : -1;
-      if (nIdx >= 0 && okTier(roadTierArr[nIdx])) return true;
-      if (sIdx >= 0 && okTier(roadTierArr[sIdx])) return true;
+      if (inBounds(sx + dx, sy - 1) && okTier(roadTierArr[idxOf(sx + dx, sy - 1)])) return true;
+      if (inBounds(sx + dx, sy + sh) && okTier(roadTierArr[idxOf(sx + dx, sy + sh)])) return true;
     }
     for (let dy = 0; dy < sh; dy++) {
-      const wIdx = inBounds(sx - 1, sy + dy) ? idxOf(sx - 1, sy + dy) : -1;
-      const eIdx = inBounds(sx + sw, sy + dy) ? idxOf(sx + sw, sy + dy) : -1;
-      if (wIdx >= 0 && okTier(roadTierArr[wIdx])) return true;
-      if (eIdx >= 0 && okTier(roadTierArr[eIdx])) return true;
+      if (inBounds(sx - 1, sy + dy) && okTier(roadTierArr[idxOf(sx - 1, sy + dy)])) return true;
+      if (inBounds(sx + sw, sy + dy) && okTier(roadTierArr[idxOf(sx + sw, sy + dy)])) return true;
     }
     return false;
   };
 
-  const canPlaceCivicRect = (
+  const clearLocalAndStampTiles = (
+    tiles: TileCoord[],
+    zoneVal: number,
+    densityVal: number
+  ) => {
+    let clearedLocal = false;
+    for (const t of tiles) {
+      const ti = idxOf(t.x, t.y);
+      if (roadTierArr[ti] === 1) {
+        roadTierArr[ti] = 0;
+        roadAxisArr[ti] = '';
+        roadGradeArr[ti] = 0;
+        clearedLocal = true;
+      }
+      zoneArr[ti] = zoneVal;
+      densityArr[ti] = densityVal;
+    }
+    if (clearedLocal) {
+      pruneDeadEndStreets(buf);
+      recomputeSurfaceRoadAxes(buf);
+    }
+  };
+
+  const rectToTiles = (sx: number, sy: number, sw: number, sh: number): TileCoord[] => {
+    const out: TileCoord[] = [];
+    for (let dy = 0; dy < sh; dy++) {
+      for (let dx = 0; dx < sw; dx++) {
+        out.push({ x: sx + dx, y: sy + dy });
+      }
+    }
+    return out;
+  };
+
+  const canPlaceRect = (
     sx: number,
     sy: number,
     sw: number,
     sh: number,
-    allowOverwriteLocal = false
+    opts: TileLegalityOpts = {}
   ): boolean => {
+    let urbanTiles = 0;
     for (let dy = 0; dy < sh; dy++) {
       for (let dx = 0; dx < sw; dx++) {
         const tx = sx + dx;
         const ty = sy + dy;
-        if (!inBounds(tx, ty)) return false;
-        const ti = idxOf(tx, ty);
-        const z = zoneArr[ti];
-        if (z === 0 || z === 5 || z === 6) return false;
-        if (allowOverwriteLocal ? roadTierArr[ti] >= 2 : roadTierArr[ti] > 0) return false;
-        if (regionalRowArr[ti] > 0) return false;
-        if (airportTileSet.has(ti) || universityTileSet.has(ti) || portTileSet.has(ti)) return false;
+        if (!isTileAvailable(tx, ty, opts)) return false;
+        const z = zoneArr[idxOf(tx, ty)];
+        if (z === 2 || z === 3) urbanTiles++;
       }
     }
+    if (opts.minUrbanOnly && urbanTiles < Math.ceil((sw * sh) / 2)) return false;
     return true;
   };
 
-  const tryStampCivicPOI = (
+  const isSeparatedFromPois = (cx: number, cy: number, minGap: number): boolean =>
+    !pois.some((p) => {
+      const radOffset = p.rect ? Math.max(p.rect.w, p.rect.h) * 0.25 : 0;
+      return Math.hypot(p.x - cx, p.y - cy) < minGap + radOffset;
+    });
+
+  const tryStampRectPOI = (
     targetX: number,
     targetY: number,
     sw: number,
@@ -105,41 +163,42 @@ export function placeCivicPoisAndSchools(
     icon: string,
     weight: number,
     shiftPattern: string,
-    minRoadTier = 1,
-    minGap = 7,
-    allowOverwriteLocal = false
+    opts: {
+      minRoadTier?: number;
+      minGap?: number;
+      maxRadius?: number;
+      allowOverwriteLocal?: boolean;
+      zoneVal?: number;
+      densityVal?: number;
+      minDistFromDowntown?: number;
+    } = {}
   ): boolean => {
-    for (let r = 0; r <= 24; r++) {
+    const {
+      minRoadTier = 1,
+      minGap = 7,
+      maxRadius = 22,
+      allowOverwriteLocal = false,
+      zoneVal = 6,
+      densityVal = 3,
+      minDistFromDowntown = 0,
+    } = opts;
+    for (let r = 0; r <= maxRadius; r++) {
       for (let oy = -r; oy <= r; oy++) {
         for (let ox = -r; ox <= r; ox++) {
           if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;
           const sx = targetX + ox;
           const sy = targetY + oy;
-          if (!canPlaceCivicRect(sx, sy, sw, sh, allowOverwriteLocal)) continue;
+          if (!canPlaceRect(sx, sy, sw, sh, { allowOverwriteLocal })) continue;
           if (!hasSurfaceRoadContact(sx, sy, sw, sh, minRoadTier)) continue;
 
           const cx = sx + sw / 2;
           const cy = sy + sh / 2;
-          if (pois.some((p) => Math.hypot(p.x - cx, p.y - cy) < minGap)) continue;
+          if (minDistFromDowntown > 0 && Math.hypot(cx - dtX, cy - dtY) < minDistFromDowntown) {
+            continue;
+          }
+          if (!isSeparatedFromPois(cx, cy, minGap)) continue;
 
-          let clearedLocal = false;
-          for (let dy = 0; dy < sh; dy++) {
-            for (let dx = 0; dx < sw; dx++) {
-              const ti = idxOf(sx + dx, sy + dy);
-              if (roadTierArr[ti] === 1) {
-                roadTierArr[ti] = 0;
-                roadAxisArr[ti] = '';
-                roadGradeArr[ti] = 0;
-                clearedLocal = true;
-              }
-              zoneArr[ti] = 6;
-              densityArr[ti] = 3;
-            }
-          }
-          if (clearedLocal) {
-            pruneDeadEndStreets(buf);
-            recomputeSurfaceRoadAxes(buf);
-          }
+          clearLocalAndStampTiles(rectToTiles(sx, sy, sw, sh), zoneVal, densityVal);
           pois.push({
             x: sx + Math.floor(sw / 2),
             y: sy + Math.floor(sh / 2),
@@ -155,6 +214,67 @@ export function placeCivicPoisAndSchools(
       }
     }
     return false;
+  };
+
+  const tryTargetsWithSizes = (
+    targets: TileCoord[],
+    sizes: [number, number][],
+    type: string,
+    name: string,
+    icon: string,
+    weight: number,
+    shiftPattern: string,
+    opts: {
+      minRoadTier?: number;
+      fallbackRoadTier?: number;
+      minGap?: number;
+      maxRadius?: number;
+      allowOverwriteLocal?: boolean;
+      zoneVal?: number;
+      densityVal?: number;
+      minDistFromDowntown?: number;
+    } = {}
+  ): boolean => {
+    const primaryTier = opts.minRoadTier ?? 1;
+    const tiers =
+      opts.fallbackRoadTier && opts.fallbackRoadTier < primaryTier
+        ? [primaryTier, opts.fallbackRoadTier]
+        : [primaryTier];
+    for (const roadTier of tiers) {
+      for (const [sw, sh] of sizes) {
+        for (const tgt of targets) {
+          if (
+            tryStampRectPOI(tgt.x, tgt.y, sw, sh, type, name, icon, weight, shiftPattern, {
+              ...opts,
+              minRoadTier: roadTier,
+            })
+          ) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  };
+
+  const buildSeededRadialTargets = (
+    cx: number,
+    cy: number,
+    count: number,
+    minR: number,
+    maxR: number
+  ): TileCoord[] => {
+    const baseAngle = rng() * Math.PI * 2;
+    const out: TileCoord[] = [];
+    for (let i = 0; i < count; i++) {
+      const a = baseAngle + (i * Math.PI * 2) / count + (rng() - 0.5) * 0.48;
+      const rad = minR + rng() * (maxR - minR);
+      out.push({
+        x: Math.max(8, Math.min(GRID_W - 14, Math.round(cx + Math.cos(a) * rad))),
+        y: Math.max(8, Math.min(GRID_H - 14, Math.round(cy + Math.sin(a) * rad))),
+      });
+    }
+    return out;
   };
 
   function placePOI(
@@ -176,6 +296,7 @@ export function placeCivicPoisAndSchools(
     pois.push({ x: spot.x, y: spot.y, type, name, icon, weight, shiftPattern });
   }
 
+  // 1. Anchor Parks, University, Airport & Port POIs
   anchorParks.forEach((ap, idx) => {
     placePOI(
       ap.x + Math.floor(ap.w / 2),
@@ -237,86 +358,167 @@ export function placeCivicPoisAndSchools(
     });
   }
 
+  // 2. Randomized Downtown Civic Cluster (3x2/2x2 City Hall, Reference Library, Hospital, Convention Centre, Arena)
+  const dtTargets = buildSeededRadialTargets(dtX, dtY, 8, 4, 14);
+  const rotatedSlots = (offsetIdx: number): TileCoord[] => [
+    ...dtTargets.slice(offsetIdx),
+    ...dtTargets.slice(0, offsetIdx),
+  ];
+
+  // City Hall (3x2 or 2x3 preferred near downtown core, 2x2 fallback)
+  const chCoreTargets = [
+    ...buildSeededRadialTargets(dtX, dtY, 4, 2, 7),
+    ...rotatedSlots(0),
+  ];
+  const chDims: [number, number][] = rng() < 0.5 ? [[3, 2], [2, 3], [2, 2]] : [[2, 3], [3, 2], [2, 2]];
   if (
-    !tryStampCivicPOI(
-      dtX + 6,
-      dtY + 6,
-      4,
-      4,
-      'arena',
-      'SportsBall Place',
-      '🏟️',
-      88,
-      'event',
-      3,
-      7
-    )
+    !tryTargetsWithSizes(chCoreTargets, chDims, 'city_hall', 'City Hall', '🏛️', 68, 'office', {
+      minRoadTier: 2,
+      fallbackRoadTier: 1,
+      minGap: 5,
+      maxRadius: 16,
+      allowOverwriteLocal: true,
+    })
   ) {
-    tryStampCivicPOI(dtX - 10, dtY + 4, 4, 4, 'arena', 'SportsBall Place', '🏟️', 88, 'event', 3, 6);
+    placePOI(dtX - 3, dtY - 3, 'city_hall', 'City Hall', '🏛️', 68, 'office');
   }
 
-  if (
-    !tryStampCivicPOI(
-      dtX - 6,
-      dtY + 7,
-      3,
-      2,
-      'convention',
-      `Metro ${cityName} Convention Centre`,
-      '🏛️',
-      78,
+  // SportsBall Place (4x4 Arena)
+  tryTargetsWithSizes(rotatedSlots(1), [[4, 4]], 'arena', 'SportsBall Place', '🏟️', 88, 'event', {
+    minRoadTier: 3,
+    fallbackRoadTier: 2,
+    minGap: 7,
+    maxRadius: 18,
+  });
+
+  const jit = (span: number) => Math.round((rng() - 0.5) * span * 2);
+
+  // 30% seeded startup chance for a second Concert / Sports Arena outside the core bowl
+  if (rng() < 0.30) {
+    const secondArenaNames = [
+      'Concord Concert Bowl',
+      'Harbourfront Amphitheatre',
+      `${cityName} Civic Arena`,
+      'Centennial Music Pavilion',
+    ];
+    const secName = secondArenaNames[Math.floor(rng() * secondArenaNames.length)];
+    const secTargets: TileCoord[] = [
+      { x: 64 + jit(6), y: 68 + jit(6) },
+      { x: 192 + jit(6), y: 72 + jit(6) },
+      { x: 118 + jit(10), y: 46 + jit(6) },
+      { x: dtX + 28 + jit(6), y: dtY - 16 + jit(6) },
+      { x: dtX - 28 + jit(6), y: dtY - 14 + jit(6) },
+    ].sort(() => rng() - 0.5);
+    tryTargetsWithSizes(
+      secTargets,
+      rng() < 0.5 ? [[3, 4], [4, 3], [3, 3]] : [[4, 3], [3, 4], [3, 3]],
+      'arena',
+      secName,
+      '🎵',
+      76,
       'event',
-      1,
-      6
-    )
-  ) {
-    tryStampCivicPOI(
-      dtX + 4,
-      dtY - 9,
-      2,
-      3,
-      'convention',
-      `Metro ${cityName} Convention Centre`,
-      '🏛️',
-      78,
-      'event',
-      1,
-      6
+      {
+        minRoadTier: 2,
+        fallbackRoadTier: 1,
+        minGap: 14,
+        maxRadius: 16,
+        minDistFromDowntown: 24,
+      }
     );
   }
 
-  if (
-    !tryStampCivicPOI(
-      dtX - 7,
-      dtY - 5,
-      2,
-      3,
-      'library',
-      'Central Reference Library',
-      '📚',
-      52,
-      'retail',
-      1,
-      5
-    )
-  ) {
-    tryStampCivicPOI(dtX - 5, dtY + 2, 2, 2, 'library', 'Central Reference Library', '📚', 52, 'retail', 1, 5);
+  // Downtown Hospital (General & Civic Hospital, 3x2 / 2x3)
+  const dtHospDims: [number, number][] = rng() < 0.5 ? [[3, 2], [2, 3]] : [[2, 3], [3, 2]];
+  tryTargetsWithSizes(rotatedSlots(3), dtHospDims, 'hospital', 'General & Civic Hospital', 'H', 90, 'hospital24', {
+    minRoadTier: 2,
+    fallbackRoadTier: 1,
+    minGap: 6,
+    maxRadius: 18,
+  });
+
+  // Downtown Convention Centre (3x2 / 2x3)
+  const dtConvDims: [number, number][] = rng() < 0.5 ? [[3, 2], [2, 3]] : [[2, 3], [3, 2]];
+  tryTargetsWithSizes(
+    rotatedSlots(5),
+    dtConvDims,
+    'convention',
+    `Metro ${cityName} Convention Centre`,
+    '🏛️',
+    78,
+    'event',
+    {
+      minRoadTier: 2,
+      fallbackRoadTier: 1,
+      minGap: 6,
+      maxRadius: 18,
+    }
+  );
+
+  // Central Reference Library (2x3 / 3x2 / 2x2)
+  const libDims: [number, number][] = rng() < 0.5 ? [[2, 3], [3, 2], [2, 2]] : [[3, 2], [2, 3], [2, 2]];
+  tryTargetsWithSizes(rotatedSlots(7), libDims, 'library', 'Central Reference Library', '📖', 54, 'retail', {
+    minRoadTier: 1,
+    minGap: 5,
+    maxRadius: 18,
+  });
+
+  // Second Convention Centre near the Airport (3x2 / 2x3)
+  if (airportComplex) {
+    const airConvTargets = buildSeededRadialTargets(airportAnchor.x, airportAnchor.y, 8, 9, 20);
+    const airConvDims: [number, number][] = rng() < 0.5 ? [[3, 2], [2, 3]] : [[2, 3], [3, 2]];
+    tryTargetsWithSizes(
+      airConvTargets,
+      airConvDims,
+      'convention',
+      `${cityName} Airport Convention Centre`,
+      '🏛️',
+      74,
+      'event',
+      {
+        minRoadTier: 2,
+        fallbackRoadTier: 1,
+        minGap: 7,
+        maxRadius: 20,
+      }
+    );
   }
 
-  tryStampCivicPOI(dtX + 7, dtY - 7, 3, 2, 'hospital', 'General & Civic Hospital', 'H', 90, 'hospital24', 2, 6);
-  tryStampCivicPOI(66, 70, 2, 2, 'hospital', 'Northview Regional Hospital', 'H', 80, 'hospital24', 1, 6);
-  tryStampCivicPOI(200, 78, 2, 2, 'hospital', 'Eastside General Hospital', 'H', 80, 'hospital24', 1, 6);
-  tryStampCivicPOI(154, 46, 2, 3, 'hospital', 'Sunnybrook Trauma Centre', 'H', 85, 'hospital24', 1, 6);
+  // Regional Hospitals & Exhibition Fairgrounds (with gentle seeded offset jitter)
+  tryStampRectPOI(66 + jit(4), 70 + jit(4), 2, 2, 'hospital', 'Northview Regional Hospital', 'H', 80, 'hospital24', {
+    minRoadTier: 1,
+    minGap: 6,
+  });
+  tryStampRectPOI(200 + jit(4), 78 + jit(4), 2, 2, 'hospital', 'Eastside General Hospital', 'H', 80, 'hospital24', {
+    minRoadTier: 1,
+    minGap: 6,
+  });
+  tryStampRectPOI(154 + jit(4), 46 + jit(4), 2, 3, 'hospital', 'Sunnybrook Trauma Centre', 'H', 85, 'hospital24', {
+    minRoadTier: 1,
+    minGap: 6,
+  });
 
-  placePOI(dtX - 3, dtY - 3, 'city_hall', 'City Hall & Civic Square', '🏛️', 65, 'office');
-  if (
-    !tryStampCivicPOI(73, dtY + 5, 6, 6, 'exhibition', 'Exhibition Fairgrounds', '🎡', 74, 'event', 2, 7, true) &&
-    !tryStampCivicPOI(73, dtY + 5, 7, 6, 'exhibition', 'Exhibition Fairgrounds', '🎡', 74, 'event', 1, 7, true)
-  ) {
-    tryStampCivicPOI(74, dtY + 6, 6, 5, 'exhibition', 'Exhibition Fairgrounds', '🎡', 74, 'event', 1, 6, true);
-  }
+  tryTargetsWithSizes(
+    [{ x: 73 + jit(3), y: dtY + 5 + jit(3) }],
+    [
+      [6, 6],
+      [7, 6],
+      [6, 5],
+    ],
+    'exhibition',
+    'Exhibition Fairgrounds',
+    '🎡',
+    74,
+    'event',
+    {
+      minRoadTier: 2,
+      fallbackRoadTier: 1,
+      minGap: 7,
+      maxRadius: 24,
+      allowOverwriteLocal: true,
+    }
+  );
 
-  // 3-4 Major Regional Malls (1 downtown flagship <= 5x5 + 2-3 suburban regional malls capped at 6x6)
+  // 3. 3-4 Contiguous Regional Malls (<= 6x6) with fictional local-street names
   const stampContiguousMall = (
     targetX: number,
     targetY: number,
@@ -330,25 +532,8 @@ export function placeCivicPoisAndSchools(
   ): boolean => {
     const bw = Math.min(6, Math.max(3, boxW));
     const bh = Math.min(6, Math.max(3, boxH));
-    const isLegalMallTile = (tx: number, ty: number): boolean => {
-      if (!inBounds(tx, ty)) return false;
-      const ti = idxOf(tx, ty);
-      const z = zoneArr[ti];
-      if (z === 0 || z === 5 || z === 6) return false;
-      if (roadTierArr[ti] >= 2) return false;
-      if (regionalRowArr[ti] > 0) return false;
-      if (
-        airportTileSet.has(ti) ||
-        buf.airportClearwaySet?.has(ti) ||
-        universityTileSet.has(ti) ||
-        portTileSet.has(ti)
-      ) {
-        return false;
-      }
-      return true;
-    };
+    const notchVariant = Math.floor(rng() * 4);
 
-    const notchVariant = Math.floor(buf.rng() * 4);
     for (let r = 0; r <= 24; r++) {
       for (let oy = -r; oy <= r; oy++) {
         for (let ox = -r; ox <= r; ox++) {
@@ -356,17 +541,14 @@ export function placeCivicPoisAndSchools(
           const sx = targetX + ox;
           const sy = targetY + oy;
 
-          // Collect legal candidate tiles within bounded <= 6x6 box
-          const mask: boolean[][] = Array.from({ length: bh }, () =>
-            new Array(bw).fill(false)
-          );
+          const mask: boolean[][] = Array.from({ length: bh }, () => new Array(bw).fill(false));
           for (let dy = 0; dy < bh; dy++) {
             for (let dx = 0; dx < bw; dx++) {
-              mask[dy][dx] = isLegalMallTile(sx + dx, sy + dy);
+              mask[dy][dx] = isTileAvailable(sx + dx, sy + dy, { allowOverwriteLocal: true });
             }
           }
 
-          // Carve an organic corner notch (1x2 or 2x2) when box >= 4x4 so malls have distinct non-boxy silhouettes
+          // Organic corner notch when box >= 4x4 so malls have distinct silhouettes
           if (bw >= 4 && bh >= 4) {
             const nw = bw >= 5 ? 2 : 1;
             const nh = bh >= 5 ? 2 : 1;
@@ -377,14 +559,13 @@ export function placeCivicPoisAndSchools(
                 mask[cy][cx] = false;
               }
             }
-            if (bw >= 5 && bh >= 5 && buf.rng() < 0.65) {
+            if (bw >= 5 && bh >= 5 && rng() < 0.65) {
               const ox2 = notchVariant % 2 === 0 ? bw - 1 : 0;
               const oy2 = notchVariant < 2 ? bh - 1 : 0;
               mask[oy2][ox2] = false;
             }
           }
 
-          // Find largest 4-connected component inside the box
           const seen = Array.from({ length: bh }, () => new Array(bw).fill(false));
           let bestComp: TileCoord[] = [];
           for (let sy0 = 0; sy0 < bh; sy0++) {
@@ -416,11 +597,8 @@ export function placeCivicPoisAndSchools(
           }
 
           if (bestComp.length < minTiles) continue;
-          if (bestComp.length > maxTiles) {
-            bestComp = bestComp.slice(0, maxTiles);
-          }
+          if (bestComp.length > maxTiles) bestComp = bestComp.slice(0, maxTiles);
 
-          // Compute tight bounds & verify >= 3x3 span and <= 6x6 max footprint
           let minX = bestComp[0].x;
           let maxX = bestComp[0].x;
           let minY = bestComp[0].y;
@@ -435,7 +613,6 @@ export function placeCivicPoisAndSchools(
           const rh = maxY - minY + 1;
           if (rw < 3 || rh < 3 || rw > 6 || rh > 6) continue;
 
-          // Require perimeter surface road frontage at minRoadTier (Collector/Arterial)
           const compSet = new Set(bestComp.map((t) => idxOf(t.x, t.y)));
           let hasRoadFrontage = false;
           for (const t of bestComp) {
@@ -460,30 +637,11 @@ export function placeCivicPoisAndSchools(
           }
           if (!hasRoadFrontage) continue;
 
-          // Keep clear spacing from existing POIs
           const cxAvg = bestComp.reduce((s, t) => s + t.x, 0) / bestComp.length;
           const cyAvg = bestComp.reduce((s, t) => s + t.y, 0) / bestComp.length;
-          if (pois.some((p) => Math.hypot(p.x - cxAvg, p.y - cyAvg) < 10)) continue;
+          if (!isSeparatedFromPois(cxAvg, cyAvg, 9)) continue;
 
-          // Stamp contiguous mall tiles and clean any overwritten local street stubs
-          let clearedLocal = false;
-          for (const t of bestComp) {
-            const ti = idxOf(t.x, t.y);
-            if (roadTierArr[ti] === 1) {
-              roadTierArr[ti] = 0;
-              roadAxisArr[ti] = '';
-              roadGradeArr[ti] = 0;
-              clearedLocal = true;
-            }
-            zoneArr[ti] = 6;
-            densityArr[ti] = 3;
-          }
-          if (clearedLocal) {
-            pruneDeadEndStreets(buf);
-            recomputeSurfaceRoadAxes(buf);
-          }
-
-          // Pick anchor tile closest to geometric center inside the mall footprint
+          clearLocalAndStampTiles(bestComp, 6, 3);
           let anchor = bestComp[0];
           let bestDist = Infinity;
           for (const t of bestComp) {
@@ -512,7 +670,6 @@ export function placeCivicPoisAndSchools(
     return false;
   };
 
-  // 1 Downtown flagship mall + 3 suburban regional shopping centres (fictional regional & street-anchored names)
   const usedMallNames = new Set<string>();
   const cleanStreetBase = (rawName: string): string =>
     rawName.replace(/\s+(St|Ave|Rd|Blvd|Pkwy|Dr|Way|Cres|Line)$/i, '').trim();
@@ -551,7 +708,7 @@ export function placeCivicPoisAndSchools(
         `${cityName} Galleria`,
         `The ${cityName} Exchange`,
       ];
-      const chosen = dtOpts[Math.floor(buf.rng() * dtOpts.length)];
+      const chosen = dtOpts[Math.floor(rng() * dtOpts.length)];
       usedMallNames.add(chosen);
       return chosen;
     }
@@ -587,9 +744,89 @@ export function placeCivicPoisAndSchools(
   stampContiguousMall(68, 72, 6, 5, 16, 24, 2, pickMallName(71, 74, false), 84);
   stampContiguousMall(134, 48, 5, 6, 15, 24, 2, pickMallName(136, 51, false), 82);
   stampContiguousMall(198, 56, 6, 6, 16, 24, 2, pickMallName(201, 59, false), 84);
+
   placePOI(38, 122, 'industrial', 'Westport Logistics & Tech Park', '🏭', 76, 'industrial');
   placePOI(218, 84, 'industrial', 'Eastside Manufacturing Park', '🏭', 72, 'industrial');
-  placePOI(148, 22, 'park_zoo', 'Highland Park & Metro Zoo', '🦁', 64, 'weekend');
+
+  // 4. Outer-Suburban 7x8 (or 8x7) Metro Zoo (strictly >= 65 tiles from downtown core)
+  const zooCandidates: TileCoord[] = [];
+  const zooSectorAngles = [
+    -Math.PI * 0.85,
+    -Math.PI * 0.65,
+    -Math.PI * 0.5,
+    -Math.PI * 0.35,
+    -Math.PI * 0.15,
+    Math.PI * 0.08,
+    Math.PI * 0.92,
+  ];
+  for (const ang of zooSectorAngles) {
+    for (const dist of [68, 78, 88]) {
+      const zx = Math.round(dtX + Math.cos(ang + (rng() - 0.5) * 0.2) * dist);
+      const zy = Math.round(dtY + Math.sin(ang + (rng() - 0.5) * 0.2) * dist);
+      if (zx >= 10 && zx <= GRID_W - 18 && zy >= 10 && zy <= GRID_H - 42) {
+        zooCandidates.push({ x: zx, y: zy });
+      }
+    }
+  }
+  zooCandidates.sort(() => rng() - 0.5);
+  const zooDims: [number, number][] =
+    rng() < 0.5
+      ? [[7, 8], [8, 7], [7, 7], [6, 8]]
+      : [[8, 7], [7, 8], [7, 7], [8, 6]];
+  const placedZoo = tryTargetsWithSizes(
+    zooCandidates,
+    zooDims,
+    'park_zoo',
+    'Highland Park & Metro Zoo',
+    '🦁',
+    74,
+    'weekend',
+    {
+      minRoadTier: 2,
+      fallbackRoadTier: 1,
+      minGap: 11,
+      maxRadius: 14,
+      allowOverwriteLocal: true,
+      zoneVal: 5,
+      densityVal: 0,
+      minDistFromDowntown: 65,
+    }
+  );
+  if (!placedZoo) {
+    placePOI(178 + jit(18), 22 + jit(6), 'park_zoo', 'Highland Park & Metro Zoo', '🦁', 74, 'weekend');
+  }
+
+  // Optional (50% seeded) compact 2x2 Riverbank Petting Zoo near the eastern river valley
+  if (rng() < 0.50) {
+    const petTargets: TileCoord[] = [];
+    for (let y = 34; y <= 116; y += 12) {
+      const ravineX = Math.floor(GRID_W * 0.68) + Math.sin(y * 0.065) * 11;
+      for (const sideOffset of [-6, 6]) {
+        const px = Math.round(ravineX + sideOffset);
+        if (px >= 12 && px <= GRID_W - 16) {
+          petTargets.push({ x: px, y });
+        }
+      }
+    }
+    petTargets.sort(() => rng() - 0.5);
+    tryTargetsWithSizes(
+      petTargets,
+      [[2, 2], [2, 3], [3, 2]],
+      'petting_zoo',
+      'Riverside Petting Zoo & Farm',
+      '🐐',
+      44,
+      'weekend',
+      {
+        minRoadTier: 1,
+        minGap: 9,
+        maxRadius: 8,
+        allowOverwriteLocal: true,
+        zoneVal: 5,
+        densityVal: 0,
+      }
+    );
+  }
 
   for (let r = 0; r <= 30; r++) {
     let placedCake = false;
@@ -622,25 +859,8 @@ export function placeCivicPoisAndSchools(
     if (placedCake) break;
   }
 
+  // 5. High & Grade Schools (reusing unified canPlaceRect + hasSurfaceRoadContact)
   const schools: SchoolComplex[] = [];
-  const canPlaceSchoolRect = (sx: number, sy: number, sw: number, sh: number): boolean => {
-    let urbanTiles = 0;
-    for (let dy = 0; dy < sh; dy++) {
-      for (let dx = 0; dx < sw; dx++) {
-        const tx = sx + dx;
-        const ty = sy + dy;
-        if (!inBounds(tx, ty)) return false;
-        const ti = idxOf(tx, ty);
-        const z = zoneArr[ti];
-        if (z === 0 || z === 5 || z === 6) return false;
-        if (roadTierArr[ti] > 0 || regionalRowArr[ti] > 0) return false;
-        if (airportTileSet.has(ti) || universityTileSet.has(ti) || portTileSet.has(ti)) return false;
-        if (z === 2 || z === 3) urbanTiles++;
-      }
-    }
-    return urbanTiles >= Math.ceil((sw * sh) / 2);
-  };
-
   const tryStampSchool = (
     targetX: number,
     targetY: number,
@@ -656,28 +876,24 @@ export function placeCivicPoisAndSchools(
           if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;
           const sx = targetX + ox;
           const sy = targetY + oy;
-          if (!canPlaceSchoolRect(sx, sy, sw, sh)) continue;
-          if (!hasRoadAdjacentEdge(roadTierArr, sx, sy, sw, sh)) continue;
+          if (!canPlaceRect(sx, sy, sw, sh, { minUrbanOnly: true })) continue;
+          if (!hasSurfaceRoadContact(sx, sy, sw, sh, 1)) continue;
 
           const cx = sx + sw / 2;
           const cy = sy + sh / 2;
           const tooClose = schools.some((existing) => {
             const ex = existing.rect.x + existing.rect.w / 2;
             const ey = existing.rect.y + existing.rect.h / 2;
-            const minGap =
-              kind === 'high_school' && existing.kind === 'high_school' ? 20 : 11;
+            const minGap = kind === 'high_school' && existing.kind === 'high_school' ? 20 : 11;
             return Math.hypot(ex - cx, ey - cy) < minGap;
           });
-          if (tooClose) continue;
-          if (pois.some((p) => Math.hypot(p.x - cx, p.y - cy) < 6)) continue;
+          if (tooClose || !isSeparatedFromPois(cx, cy, 6)) continue;
 
-          for (let dy = 0; dy < sh; dy++) {
-            for (let dx = 0; dx < sw; dx++) {
-              const ti = idxOf(sx + dx, sy + dy);
-              zoneArr[ti] = 6;
-              densityArr[ti] = kind === 'high_school' ? 2 : 1;
-            }
-          }
+          clearLocalAndStampTiles(
+            rectToTiles(sx, sy, sw, sh),
+            6,
+            kind === 'high_school' ? 2 : 1
+          );
           const rect = { x: sx, y: sy, w: sw, h: sh };
           schools.push({ id, name, kind, rect });
           pois.push({
@@ -720,290 +936,4 @@ export function placeCivicPoisAndSchools(
   });
 
   return schools;
-}
-
-export function placeFerryTerminalsAndRoute(
-  buf: CityGridBuffers,
-  pois: POI[]
-): {
-  ferryTerminals: { x: number; y: number; name: string }[];
-  ferryCalc: { path: TileCoord[]; isSightseeingLoop: boolean };
-} {
-  const {
-    dtX,
-    zoneArr,
-    densityArr,
-    roadTierArr,
-    roadAxisArr,
-    roadGradeArr,
-    regionalRowArr,
-    islandTileSet,
-    airportTileSet,
-    airportClearwaySet,
-    universityTileSet,
-    portTileSet,
-  } = buf;
-
-  const isMainlandFerryTileOk = (tx: number, ty: number, allowLocalRoad: boolean): boolean => {
-    if (!inBounds(tx, ty)) return false;
-    const ti = idxOf(tx, ty);
-    if (islandTileSet.has(ti)) return false;
-    const z = zoneArr[ti];
-    if (z === 0 || z === 5 || z === 6) return false;
-    if (allowLocalRoad ? roadTierArr[ti] >= 2 : roadTierArr[ti] > 0) return false;
-    if (regionalRowArr[ti] > 0) return false;
-    if (
-      airportTileSet.has(ti) ||
-      airportClearwaySet?.has(ti) ||
-      universityTileSet.has(ti) ||
-      portTileSet.has(ti)
-    ) {
-      return false;
-    }
-    return true;
-  };
-
-  const countLakeWaterFacing = (sx: number, sy: number): { southWater: number; totalWater: number; dockTile: TileCoord | null } => {
-    let southWater = 0;
-    let totalWater = 0;
-    let dockTile: TileCoord | null = null;
-    for (let dy = 0; dy < 2; dy++) {
-      for (let dx = 0; dx < 2; dx++) {
-        const tx = sx + dx;
-        const ty = sy + dy;
-        let touchesLake = false;
-        if (dy === 1 && inBounds(tx, ty + 1) && zoneArr[idxOf(tx, ty + 1)] === 0) {
-          southWater++;
-          touchesLake = true;
-        } else if (
-          (dx === 0 && inBounds(tx - 1, ty) && zoneArr[idxOf(tx - 1, ty)] === 0) ||
-          (dx === 1 && inBounds(tx + 1, ty) && zoneArr[idxOf(tx + 1, ty)] === 0)
-        ) {
-          touchesLake = true;
-        }
-        if (touchesLake) {
-          totalWater++;
-          if (!dockTile || dy === 1) dockTile = { x: tx, y: ty };
-        }
-      }
-    }
-    return { southWater, totalWater, dockTile };
-  };
-
-  const findTier2SpurToRect = (sx: number, sy: number): number[] | null => {
-    const startTiles: number[] = [];
-    const parent = new Map<number, number>();
-    const rectSet = new Set([
-      idxOf(sx, sy),
-      idxOf(sx + 1, sy),
-      idxOf(sx, sy + 1),
-      idxOf(sx + 1, sy + 1),
-    ]);
-    for (let dy = -1; dy <= 2; dy++) {
-      for (let dx = -1; dx <= 2; dx++) {
-        if (dx >= 0 && dx < 2 && dy >= 0 && dy < 2) continue;
-        if ((dx < 0 || dx > 1) && (dy < 0 || dy > 1)) continue; // edge-adjacent only
-        const nx = sx + dx;
-        const ny = sy + dy;
-        if (!inBounds(nx, ny)) continue;
-        const ni = idxOf(nx, ny);
-        if (zoneArr[ni] === 0 || islandTileSet.has(ni)) continue;
-        const rt = roadTierArr[ni];
-        if (isSurfaceRoadTier(rt) && rt >= 2 && rt <= 4) {
-          return []; // already directly touches Tier >= 2 road
-        }
-        if (rt <= 1 && regionalRowArr[ni] === 0 && !portTileSet.has(ni)) {
-          startTiles.push(ni);
-          parent.set(ni, -1);
-        }
-      }
-    }
-    const q = [...startTiles];
-    let head = 0;
-    while (head < q.length && head < 500) {
-      const ci = q[head++];
-      const cx = ci % GRID_W;
-      const cy = Math.floor(ci / GRID_W);
-      if (q.length > 180) break;
-      for (const [ddx, ddy] of BFS_DIRS) {
-        const nx = cx + ddx;
-        const ny = cy + ddy;
-        if (!inBounds(nx, ny)) continue;
-        const ni = idxOf(nx, ny);
-        if (rectSet.has(ni) || parent.has(ni) || islandTileSet.has(ni)) continue;
-        const rt = roadTierArr[ni];
-        if (isSurfaceRoadTier(rt) && rt >= 2 && rt <= 4) {
-          const path: number[] = [];
-          let cur: number | undefined = ci;
-          while (cur !== undefined && cur !== -1) {
-            path.push(cur);
-            cur = parent.get(cur);
-          }
-          return path.length <= 12 ? path : null;
-        }
-        if (
-          zoneArr[ni] === 0 ||
-          zoneArr[ni] === 5 ||
-          zoneArr[ni] === 6 ||
-          rt >= 5 ||
-          regionalRowArr[ni] > 0 ||
-          airportTileSet.has(ni) ||
-          airportClearwaySet?.has(ni) ||
-          universityTileSet.has(ni) ||
-          portTileSet.has(ni)
-        ) {
-          continue;
-        }
-        parent.set(ni, ci);
-        q.push(ni);
-      }
-    }
-    return null;
-  };
-
-  let mainlandDock = { x: dtX, y: GRID_H - 24, name: 'Harbourfront Ferry Terminal' };
-  let mainlandPlaced = false;
-
-  for (let pass = 0; pass < 2 && !mainlandPlaced; pass++) {
-    const allowLocal = pass === 1;
-    for (let dist = 0; dist <= 46 && !mainlandPlaced; dist++) {
-      const offsets = dist === 0 ? [0] : [-dist, dist];
-      for (const ox of offsets) {
-        const sx = dtX + ox;
-        if (sx < 6 || sx >= GRID_W - 8) continue;
-        for (let sy = GRID_H - 5; sy >= Math.max(125, GRID_H - 56); sy--) {
-          if (
-            !isMainlandFerryTileOk(sx, sy, allowLocal) ||
-            !isMainlandFerryTileOk(sx + 1, sy, allowLocal) ||
-            !isMainlandFerryTileOk(sx, sy + 1, allowLocal) ||
-            !isMainlandFerryTileOk(sx + 1, sy + 1, allowLocal)
-          ) {
-            continue;
-          }
-          const waterInfo = countLakeWaterFacing(sx, sy);
-          if (waterInfo.southWater < 1 && waterInfo.totalWater < 2) continue;
-          if (!waterInfo.dockTile) continue;
-          if (pois.some((p) => Math.abs(p.x - sx) < 5 && Math.abs(p.y - sy) < 5)) continue;
-
-          const spur = findTier2SpurToRect(sx, sy);
-          if (!spur) continue;
-          if (pass === 0 && spur.length > 0) continue; // Pass 0 prefers existing Tier >= 2 abutment
-
-          let touchedRoads = spur.length > 0;
-          for (let dy = 0; dy < 2; dy++) {
-            for (let dx = 0; dx < 2; dx++) {
-              const ti = idxOf(sx + dx, sy + dy);
-              if (roadTierArr[ti] === 1) {
-                roadTierArr[ti] = 0;
-                roadAxisArr[ti] = '';
-                roadGradeArr[ti] = 0;
-                touchedRoads = true;
-              }
-              zoneArr[ti] = 6;
-              densityArr[ti] = 3;
-            }
-          }
-          for (let si = 0; si < spur.length; si++) {
-            const tileIdx = spur[si];
-            const cx = tileIdx % GRID_W;
-            const prevIdx = si > 0 ? spur[si - 1] : idxOf(sx, sy);
-            const px = prevIdx % GRID_W;
-            roadTierArr[tileIdx] = 2;
-            markAxis(roadAxisArr, tileIdx, cx !== px ? 'H' : 'V');
-          }
-          if (touchedRoads) {
-            pruneDeadEndStreets(buf);
-            recomputeSurfaceRoadAxes(buf);
-          }
-
-          pois.push({
-            x: sx,
-            y: sy,
-            rect: { x: sx, y: sy, w: 2, h: 2 },
-            type: 'ferry_terminal',
-            name: 'Harbourfront Ferry Terminal',
-            icon: '⛴️',
-            weight: 80,
-            shiftPattern: 'weekend',
-          });
-          mainlandDock = {
-            x: waterInfo.dockTile.x,
-            y: waterInfo.dockTile.y,
-            name: 'Harbourfront Ferry Terminal',
-          };
-          mainlandPlaced = true;
-          break;
-        }
-        if (mainlandPlaced) break;
-      }
-    }
-  }
-
-  let islandDock: { x: number; y: number; name: string } | null = null;
-  if (islandTileSet.size > 0) {
-    let bestScore = Infinity;
-    let bestOrigin: { x: number; y: number; dock: TileCoord } | null = null;
-    for (const ti of islandTileSet) {
-      const ix = ti % GRID_W;
-      const iy = Math.floor(ti / GRID_W);
-      if (!inBounds(ix + 1, iy + 1)) continue;
-      if (
-        !islandTileSet.has(idxOf(ix + 1, iy)) ||
-        !islandTileSet.has(idxOf(ix, iy + 1)) ||
-        !islandTileSet.has(idxOf(ix + 1, iy + 1))
-      ) {
-        continue;
-      }
-      let northWaterDock: TileCoord | null = null;
-      if (inBounds(ix, iy - 1) && zoneArr[idxOf(ix, iy - 1)] === 0) {
-        northWaterDock = { x: ix, y: iy };
-      } else if (inBounds(ix + 1, iy - 1) && zoneArr[idxOf(ix + 1, iy - 1)] === 0) {
-        northWaterDock = { x: ix + 1, y: iy };
-      }
-      if (!northWaterDock) continue;
-      const distToMain = Math.hypot(ix - mainlandDock.x, iy - mainlandDock.y);
-      if (distToMain < bestScore) {
-        bestScore = distToMain;
-        bestOrigin = { x: ix, y: iy, dock: northWaterDock };
-      }
-    }
-
-    if (bestOrigin) {
-      for (let dy = 0; dy < 2; dy++) {
-        for (let dx = 0; dx < 2; dx++) {
-          const ti = idxOf(bestOrigin.x + dx, bestOrigin.y + dy);
-          zoneArr[ti] = 6;
-          densityArr[ti] = 2;
-        }
-      }
-      pois.push({
-        x: bestOrigin.x,
-        y: bestOrigin.y,
-        rect: { x: bestOrigin.x, y: bestOrigin.y, w: 2, h: 2 },
-        type: 'ferry_terminal',
-        name: 'Centre Island Dock',
-        icon: '⛴️',
-        weight: 64,
-        shiftPattern: 'weekend',
-      });
-      islandDock = {
-        x: bestOrigin.dock.x,
-        y: bestOrigin.dock.y,
-        name: 'Centre Island Dock',
-      };
-    } else {
-      for (const ti of islandTileSet) {
-        const ix = ti % GRID_W;
-        const iy = Math.floor(ti / GRID_W);
-        if (inBounds(ix, iy - 1) && zoneArr[idxOf(ix, iy - 1)] === 0) {
-          islandDock = { x: ix, y: iy, name: 'Centre Island Dock' };
-          break;
-        }
-      }
-    }
-  }
-
-  const ferryTerminals = islandDock ? [mainlandDock, islandDock] : [mainlandDock];
-  const ferryCalc = computeWaterFerryPath(zoneArr, mainlandDock, islandDock || mainlandDock);
-  return { ferryTerminals, ferryCalc };
 }

@@ -45,8 +45,8 @@ export function generateRegionalRailLines(
       4
     );
 
-  const safeWestThroat = hazards.nudgeOffRoad(westThroat, 3);
-  const safeEastThroat = hazards.nudgeOffRoad(eastThroat, 3);
+  const safeWestThroat = { x: westThroat.x, y: unionSpot.y };
+  const safeEastThroat = { x: eastThroat.x, y: unionSpot.y };
 
   const jitter = (span: number) => Math.round((rng() - 0.5) * 2 * span);
   const wingBlueprints: Record<

@@ -159,14 +159,36 @@ export function traceQuadraticSmoothPolyline(
   }
 }
 
+function buildPinnedStationSet(
+  path: TileCoord[],
+  stations: { x: number; y: number; isUnion?: boolean }[]
+): Set<string> {
+  const pinned = new Set(stations.map((s) => `${s.x},${s.y}`));
+  const unionSt = stations.find((s) => s.isUnion);
+  if (unionSt) {
+    let minLeftX = Infinity;
+    let maxRightX = -Infinity;
+    for (const pt of path) {
+      if (pt.y === unionSt.y) {
+        const dx = pt.x - unionSt.x;
+        if (dx <= -4 && dx >= -9 && pt.x < minLeftX) minLeftX = pt.x;
+        if (dx >= 4 && dx <= 9 && pt.x > maxRightX) maxRightX = pt.x;
+      }
+    }
+    if (minLeftX < Infinity) pinned.add(`${minLeftX},${unionSt.y}`);
+    if (maxRightX > -Infinity) pinned.add(`${maxRightX},${unionSt.y}`);
+  }
+  return pinned;
+}
+
 export function sampleRegionalCurveTileCenters(
   path: TileCoord[],
-  stations: { x: number; y: number }[],
+  stations: { x: number; y: number; isUnion?: boolean }[],
   cornerRadiusTiles = 5.5,
   stepTiles = 0.22
 ): { x: number; y: number }[] {
   if (path.length < 2) return path.map((p) => ({ x: p.x + 0.5, y: p.y + 0.5 }));
-  const pinned = new Set(stations.map((s) => `${s.x},${s.y}`));
+  const pinned = buildPinnedStationSet(path, stations);
   const simplified = simplifyGridPath(path, pinned, 1.35);
   const tileCenterPts = simplified.map((p, idx) => {
     const isEnd = idx === 0 || idx === simplified.length - 1;
@@ -214,9 +236,9 @@ export function sampleRegionalCurveTileCenters(
 
 export function getRegionalWorldCenterline(
   path: TileCoord[],
-  stations: { x: number; y: number }[]
+  stations: { x: number; y: number; isUnion?: boolean }[]
 ): { x: number; y: number }[] {
-  const pinned = new Set(stations.map((s) => `${s.x},${s.y}`));
+  const pinned = buildPinnedStationSet(path, stations);
   const simplified = simplifyGridPath(path, pinned, 1.35);
   return simplified.map((pt, idx) => {
     const isEnd = idx === 0 || idx === simplified.length - 1;

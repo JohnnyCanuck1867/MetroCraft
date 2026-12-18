@@ -596,6 +596,22 @@ export function placeAirportComplex(buf: CityGridBuffers): {
     };
   };
 
+  const hasDirectThruRoadTouch = (cand: Omit<AirportCandidate, 'score'>): boolean => {
+    const owned = new Set(cand.tiles.map((t) => idxOf(t.x, t.y)));
+    for (const ft of [...cand.facilityTiles, ...cand.bisectRoadTiles]) {
+      for (const [dx, dy] of BFS_DIRS) {
+        const nx = ft.x + dx;
+        const ny = ft.y + dy;
+        if (!inBounds(nx, ny)) continue;
+        const ni = idxOf(nx, ny);
+        if (owned.has(ni)) continue;
+        const rt = roadTierArr[ni];
+        if (rt >= 2 && rt <= 4) return true;
+      }
+    }
+    return false;
+  };
+
   const scanCandidates = (
     scanOri: 'H' | 'V',
     scanRwCount: 1 | 2,
@@ -606,6 +622,64 @@ export function placeAirportComplex(buf: CityGridBuffers): {
     minDtDist: number
   ): AirportCandidate | null => {
     let best: AirportCandidate | null = null;
+    let bestBx = 0;
+    let bestBy = 0;
+    let bestCollectorCuts = 999;
+
+    const scoreCandidate = (cand: Omit<AirportCandidate, 'score'>, uRatio: number) => {
+      let undevInFootprint = 0;
+      let localRoadCuts = 0;
+      let collectorRoadCuts = 0;
+      for (const t of cand.tiles) {
+        const ti = idxOf(t.x, t.y);
+        if (zoneArr[ti] === 1) undevInFootprint++;
+        if (roadTierArr[ti] === 1) localRoadCuts++;
+        else if (roadTierArr[ti] === 2) collectorRoadCuts++;
+      }
+      if (undevInFootprint < Math.floor(cand.tiles.length * uRatio)) return null;
+
+      let minX = GRID_W;
+      let minY = GRID_H;
+      let maxX = 0;
+      let maxY = 0;
+      for (const r of [...cand.runwayRects, ...cand.terminalRects]) {
+        if (r.x < minX) minX = r.x;
+        if (r.y < minY) minY = r.y;
+        if (r.x + r.w > maxX) maxX = r.x + r.w;
+        if (r.y + r.h > maxY) maxY = r.y + r.h;
+      }
+
+      let bufferScore = 0;
+      for (let ry = minY - 3; ry <= maxY + 3; ry += 2) {
+        for (let rx = minX - 3; rx <= maxX + 3; rx += 2) {
+          if (!inBounds(rx, ry)) {
+            bufferScore -= 3;
+            continue;
+          }
+          const ti = idxOf(rx, ry);
+          const z = zoneArr[ti];
+          if (z === 1) bufferScore += 1.4;
+          else if (z === 2) bufferScore -= 2.2;
+          else if (z === 3 || z === 4) bufferScore -= 4.5;
+          else if (z === 0) bufferScore -= 4;
+          if (roadTierArr[ti] >= 5) bufferScore -= 10;
+          else if (roadTierArr[ti] >= 3) bufferScore -= 6;
+          else if (roadTierArr[ti] === 2) bufferScore -= 2;
+        }
+      }
+
+      return {
+        undevInFootprint,
+        localRoadCuts,
+        collectorRoadCuts,
+        baseScore:
+          undevInFootprint * 3.5 +
+          bufferScore -
+          localRoadCuts * 2.5 -
+          collectorRoadCuts * 8.0,
+      };
+    };
+
     for (let by = 8; by <= GRID_H - 44; by += 3) {
       for (let bx = 8; bx <= GRID_W - 26; bx += 3) {
         const cx = bx + 6;
@@ -625,59 +699,52 @@ export function placeAirportComplex(buf: CityGridBuffers): {
         );
         if (!cand) continue;
 
-        let undevInFootprint = 0;
-        let localRoadCuts = 0;
-        let collectorRoadCuts = 0;
-        for (const t of cand.tiles) {
-          const ti = idxOf(t.x, t.y);
-          if (zoneArr[ti] === 1) undevInFootprint++;
-          if (roadTierArr[ti] === 1) localRoadCuts++;
-          else if (roadTierArr[ti] === 2) collectorRoadCuts++;
-        }
-        if (undevInFootprint < Math.floor(cand.tiles.length * minUndevRatio)) continue;
+        const metrics = scoreCandidate(cand, minUndevRatio);
+        if (!metrics) continue;
 
-        // Dynamic bounding-box clearway/buffer scan around ALL runways and terminal wings
-        let minX = GRID_W;
-        let minY = GRID_H;
-        let maxX = 0;
-        let maxY = 0;
-        for (const r of [...cand.runwayRects, ...cand.terminalRects]) {
-          if (r.x < minX) minX = r.x;
-          if (r.y < minY) minY = r.y;
-          if (r.x + r.w > maxX) maxX = r.x + r.w;
-          if (r.y + r.h > maxY) maxY = r.y + r.h;
-        }
-
-        let bufferScore = 0;
-        for (let ry = minY - 3; ry <= maxY + 3; ry += 2) {
-          for (let rx = minX - 3; rx <= maxX + 3; rx += 2) {
-            if (!inBounds(rx, ry)) {
-              bufferScore -= 3;
-              continue;
-            }
-            const ti = idxOf(rx, ry);
-            const z = zoneArr[ti];
-            if (z === 1) bufferScore += 1.4;
-            else if (z === 2) bufferScore -= 2.2;
-            else if (z === 3 || z === 4) bufferScore -= 4.5;
-            else if (z === 0) bufferScore -= 4;
-            if (roadTierArr[ti] >= 5) bufferScore -= 10;
-            else if (roadTierArr[ti] >= 3) bufferScore -= 6;
-            else if (roadTierArr[ti] === 2) bufferScore -= 2;
-          }
-        }
-
-        const totalScore =
-          undevInFootprint * 3.5 +
-          bufferScore -
-          localRoadCuts * 2.5 -
-          collectorRoadCuts * 8.0 +
-          rng() * 14;
+        const totalScore = metrics.baseScore + rng() * 14;
         if (!best || totalScore > best.score) {
           best = { ...cand, score: totalScore };
+          bestBx = bx;
+          bestBy = by;
+          bestCollectorCuts = metrics.collectorRoadCuts;
         }
       }
     }
+
+    // Refine 3x3 scan placement by nudging +-1 tile if terminal landed 1 tile short of a Tier 2-4 through road
+    if (best && !hasDirectThruRoadTouch(best)) {
+      const nudgeDirs: [number, number][] = [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+        [1, 1],
+        [-1, 1],
+        [1, -1],
+        [-1, -1],
+      ];
+      for (const [dx, dy] of nudgeDirs) {
+        const nx = bestBx + dx;
+        const ny = bestBy + dy;
+        if (nx < 8 || nx > GRID_W - 26 || ny < 8 || ny > GRID_H - 44) continue;
+        const shifted = buildLayoutAt(
+          nx,
+          ny,
+          scanOri,
+          scanRwCount,
+          scanGap,
+          scanStg,
+          scanMidRoad
+        );
+        if (!shifted || !hasDirectThruRoadTouch(shifted)) continue;
+        const metrics = scoreCandidate(shifted, Math.min(minUndevRatio, 0.35));
+        if (!metrics || metrics.collectorRoadCuts > bestCollectorCuts) continue;
+        best = { ...shifted, score: metrics.baseScore };
+        break;
+      }
+    }
+
     return best;
   };
 
@@ -709,6 +776,56 @@ export function placeAirportComplex(buf: CityGridBuffers): {
   }
 
   if (!bestCandidate) return { airportComplex: undefined, airportAnchor };
+
+  // Fallback 1-tile wing frontage snap when a terminal wing still sits 1 tile short of a Tier 2-4 road
+  // and whole-layout +-1 shifting wasn't permitted around highways/water.
+  if (!hasDirectThruRoadTouch(bestCandidate)) {
+    const ownedCand = new Set(bestCandidate.tiles.map((t) => idxOf(t.x, t.y)));
+    const cwProtect = collectClearwayIndicesForRunways(bestCandidate.runwayRects, ownedCand);
+    let bestSnapGroup: TileCoord[] = [];
+    for (const [dx, dy] of BFS_DIRS) {
+      const group: TileCoord[] = [];
+      for (const ft of bestCandidate.facilityTiles) {
+        const gx = ft.x + dx;
+        const gy = ft.y + dy;
+        const rx = gx + dx;
+        const ry = gy + dy;
+        if (!inBounds(gx, gy) || !inBounds(rx, ry)) continue;
+        const gi = idxOf(gx, gy);
+        const ri = idxOf(rx, ry);
+        if (ownedCand.has(gi) || ownedCand.has(ri) || cwProtect.has(gi)) continue;
+        if (zoneArr[gi] === 0 || zoneArr[gi] === 5 || roadTierArr[gi] !== 0) continue;
+        if (roadTierArr[ri] >= 2 && roadTierArr[ri] <= 4) {
+          group.push({ x: gx, y: gy });
+        }
+      }
+      if (group.length > bestSnapGroup.length) bestSnapGroup = group;
+    }
+    if (bestSnapGroup.length > 0) {
+      let minX = bestSnapGroup[0].x;
+      let maxX = bestSnapGroup[0].x;
+      let minY = bestSnapGroup[0].y;
+      let maxY = bestSnapGroup[0].y;
+      for (const gt of bestSnapGroup) {
+        const gti = idxOf(gt.x, gt.y);
+        if (!ownedCand.has(gti)) {
+          ownedCand.add(gti);
+          bestCandidate.facilityTiles.push(gt);
+          bestCandidate.tiles.push(gt);
+        }
+        if (gt.x < minX) minX = gt.x;
+        if (gt.x > maxX) maxX = gt.x;
+        if (gt.y < minY) minY = gt.y;
+        if (gt.y > maxY) maxY = gt.y;
+      }
+      bestCandidate.terminalRects.push({
+        x: minX,
+        y: minY,
+        w: maxX - minX + 1,
+        h: maxY - minY + 1,
+      });
+    }
+  }
 
   // 1. Stamp Airport Runway & Non-Road Terminal Facility Tiles (erasing any Tier 1-2 roads underneath)
   for (const t of bestCandidate.tiles) {

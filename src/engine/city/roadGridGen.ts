@@ -12,6 +12,7 @@ import { AnchorPark, ensureUniversityRoadAccess } from './campusAndPoiGen';
 import {
   BFS_DIRS,
   CityGridBuffers,
+  cleanDividedArterialPairsAndTransitions,
   hasRoadAdjacentEdge,
   idxOf,
   inBounds,
@@ -1032,6 +1033,8 @@ export function finalizeSurfaceRoadConnectivity(
   pruneDeadEndStreets(buf);
   ensureUniversityRoadAccess(buf, universityComplex);
   revalidateHighwayOverpasses();
+  pruneDeadEndStreets(buf);
+  cleanDividedArterialPairsAndTransitions(buf);
   pruneDeadEndStreets(buf);
   revalidateHighwayOverpasses();
   recomputeSurfaceRoadAxes(buf);

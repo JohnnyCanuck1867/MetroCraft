@@ -215,19 +215,26 @@ export function placePortComplex(buf: CityGridBuffers): PortComplex | undefined 
       stampPortArterialTile(x, topY);
     }
 
-    // Extend West & East ends of the 4-lane arterial into the nearest existing arterial/collector
+    // Extend West & East ends of the 4-lane arterial into the nearest perpendicular arterial/collector intersection
     for (const dir of [-1, 1] as const) {
       let cx = dir === -1 ? xStart - 2 : xStart + len + 1;
       for (let step = 0; step < 28; step++) {
         if (!inBounds(cx, topY) || !inBounds(cx, topY - 1)) break;
         const iTop = idxOf(cx, topY - 1);
         const iBot = idxOf(cx, topY);
-        const alreadyRoad =
-          (roadTierArr[iTop] >= 2 && roadTierArr[iTop] <= 4) ||
-          (roadTierArr[iBot] >= 2 && roadTierArr[iBot] <= 4);
+        const hasCrossRoad =
+          (inBounds(cx, topY - 2) &&
+            roadTierArr[idxOf(cx, topY - 2)] >= 1 &&
+            roadTierArr[idxOf(cx, topY - 2)] !== 6) ||
+          (inBounds(cx, topY + 1) &&
+            roadTierArr[idxOf(cx, topY + 1)] >= 1 &&
+            roadTierArr[idxOf(cx, topY + 1)] !== 6 &&
+            !portTileSet.has(idxOf(cx, topY + 1))) ||
+          roadTierArr[iTop] >= 3 ||
+          roadTierArr[iBot] >= 3;
         const ok1 = stampPortArterialTile(cx, topY - 1);
         const ok2 = stampPortArterialTile(cx, topY);
-        if (alreadyRoad || (!ok1 && !ok2)) break;
+        if (hasCrossRoad || (!ok1 && !ok2)) break;
         cx += dir;
       }
     }

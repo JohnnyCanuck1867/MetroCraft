@@ -16,6 +16,7 @@ import { EDGE_DELTAS } from '../terminals';
 import {
   getArterialCarriagewayDirs,
   getArterialTwinTile,
+  getConcessionCrossStreetAxes,
   getOverpassCrossingRoadTier,
   getHighwayCarriagewayDirs,
   isOverpassSurfaceTraversal,
@@ -857,21 +858,14 @@ function runCorridorAStar(
                   continue;
                 }
               }
-              if (
-                currRT !== 5 &&
-                nextRT !== 5 &&
-                isStreetcarForbiddenRoadTier(currRT) &&
-                isStreetcarForbiddenRoadTier(nextRT)
-              ) {
-                const cAxis = gameState.roadAxisArr[idxOf(curr.x, curr.y)];
-                const nAxis = gameState.roadAxisArr[ni];
-                const isPerpStep =
-                  (cAxis === 'H' || nAxis === 'H') ? dx === 0 && dy !== 0 :
-                  (cAxis === 'V' || nAxis === 'V') ? dy === 0 && dx !== 0 :
-                  false;
-                if (!isPerpStep) {
-                  continue;
-                }
+              const moveAxis: 'H' | 'V' = dx !== 0 ? 'H' : 'V';
+              if (currRT !== 5 && isStreetcarForbiddenRoadTier(currRT)) {
+                const currCross = getConcessionCrossStreetAxes(gameState, curr.x, curr.y);
+                if (!(moveAxis === 'H' ? currCross.allowH : currCross.allowV)) continue;
+              }
+              if (nextRT !== 5 && isStreetcarForbiddenRoadTier(nextRT)) {
+                const nextCross = getConcessionCrossStreetAxes(gameState, nx, ny);
+                if (!(moveAxis === 'H' ? nextCross.allowH : nextCross.allowV)) continue;
               }
             }
           }

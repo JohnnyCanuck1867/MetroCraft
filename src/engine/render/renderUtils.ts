@@ -7,6 +7,7 @@ import {
   INFRA_SPECS,
   OverlayMode,
   TILE_SIZE,
+  isDividedTwoTileRoadTier,
   isSurfaceRoadTier,
 } from '../../types/game';
 import { idxOf, inBounds } from '../cityGenerator';
@@ -304,6 +305,15 @@ export function isSurfaceIntersectionBox(gameState: GameState, x: number, y: num
   const axis = gameState.roadAxisArr[ti];
   const hasH = hasRoadAlongDir(-1, 0, 'H', 1) || hasRoadAlongDir(1, 0, 'H', 1);
   const hasV = hasRoadAlongDir(0, -1, 'V', 2) || hasRoadAlongDir(0, 1, 'V', 2);
+
+  if (!isDividedTwoTileRoadTier(tier)) {
+    const nArm = hasRoadAlongDir(0, -1, 'V', 2);
+    const sArm = hasRoadAlongDir(0, 1, 'V', 2);
+    const wArm = hasRoadAlongDir(-1, 0, 'H', 1);
+    const eArm = hasRoadAlongDir(1, 0, 'H', 1);
+    const armCount = (nArm ? 1 : 0) + (sArm ? 1 : 0) + (wArm ? 1 : 0) + (eArm ? 1 : 0);
+    if (armCount <= 2) return false;
+  }
 
   if (axis === 'X') return hasH && hasV;
   if (axis === 'H') return hasV;

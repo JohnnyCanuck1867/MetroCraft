@@ -547,9 +547,20 @@ export interface AirportExpansionPlan {
   newAnchor?: TileCoord;
 }
 
+export interface RedevelopmentLandmarkPlan {
+  type: 'arena' | 'amusement_park';
+  name: string;
+  icon: string;
+  rect: TileRect;
+  weight: number;
+  shiftPattern: string;
+  zoneVal: number;
+  densityVal: number;
+}
+
 export interface RedevelopmentZone {
   id: string;
-  kind?: 'neighbourhood' | 'airport_expansion';
+  kind?: 'neighbourhood' | 'airport_expansion' | 'arena_district' | 'amusement_park';
   neighborhoodName: string;
   x: number;
   y: number;
@@ -572,6 +583,7 @@ export interface RedevelopmentZone {
   summaryBullets: string[];
   roadPatches: RedevelopmentRoadPatch[];
   airportExpansion?: AirportExpansionPlan;
+  landmarkPlan?: RedevelopmentLandmarkPlan;
 }
 
 export interface GameState {

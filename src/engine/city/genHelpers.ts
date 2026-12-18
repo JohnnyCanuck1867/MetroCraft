@@ -5,6 +5,7 @@ import {
   RegionalCrossingType,
   TileCoord,
   TOTAL_TILES,
+  isDividedTwoTileRoadTier,
   isSurfaceRoadTier,
 } from '../../types/game';
 
@@ -622,4 +623,298 @@ export function isNearAtGradeRegionalCrossing(
     }
   }
   return false;
+}
+
+export function cleanDividedArterialPairsAndTransitions(buf: CityGridBuffers): void {
+  const {
+    zoneArr,
+    roadTierArr,
+    roadGradeArr,
+    roadAxisArr,
+    regionalRowArr,
+    airportTileSet,
+    airportClearwaySet,
+    universityTileSet,
+    portTileSet,
+    airportFrontageSet,
+    portFrontageSet,
+  } = buf;
+
+  const isDiv = (x: number, y: number): boolean =>
+    inBounds(x, y) && isDividedTwoTileRoadTier(roadTierArr[idxOf(x, y)]);
+
+  const clearRoadTile = (x: number, y: number) => {
+    const ti = idxOf(x, y);
+    if (airportFrontageSet.has(ti) || portFrontageSet.has(ti)) return;
+    roadTierArr[ti] = 0;
+    roadAxisArr[ti] = '';
+    roadGradeArr[ti] = 0;
+  };
+
+  // Pass 1: Remove orphan single-tile 2-tile-tier nubs at shorelines/borders so divided roads terminate symmetrically
+  for (let pass = 0; pass < 3; pass++) {
+    for (let y = 0; y < GRID_H; y++) {
+      for (let x = 0; x < GRID_W; x++) {
+        const ti = idxOf(x, y);
+        const rt = roadTierArr[ti];
+        if (!isDividedTwoTileRoadTier(rt)) continue;
+        const axis = roadAxisArr[ti];
+        const hasDivTwinH = isDiv(x, y - 1) || isDiv(x, y + 1);
+        const hasDivTwinV = isDiv(x - 1, y) || isDiv(x + 1, y);
+        if (hasDivTwinH || hasDivTwinV) continue;
+
+        if (axis === 'V') {
+          const nRoad = y > 0 && isSurfaceRoadTier(roadTierArr[idxOf(x, y - 1)]);
+          const sRoad = y + 1 < GRID_H && isSurfaceRoadTier(roadTierArr[idxOf(x, y + 1)]);
+          const wWater = x > 0 && zoneArr[idxOf(x - 1, y)] === 0;
+          const eWater = x + 1 < GRID_W && zoneArr[idxOf(x + 1, y)] === 0;
+          if (!nRoad || !sRoad || wWater || eWater) {
+            clearRoadTile(x, y);
+          } else {
+            roadTierArr[ti] = 2;
+          }
+        } else if (axis === 'H') {
+          const wRoad = x > 0 && isSurfaceRoadTier(roadTierArr[idxOf(x - 1, y)]);
+          const eRoad = x + 1 < GRID_W && isSurfaceRoadTier(roadTierArr[idxOf(x + 1, y)]);
+          const nWater = y > 0 && zoneArr[idxOf(x, y - 1)] === 0;
+          const sWater = y + 1 < GRID_H && zoneArr[idxOf(x, y + 1)] === 0;
+          if (!wRoad || !eRoad || nWater || sWater) {
+            clearRoadTile(x, y);
+          } else {
+            roadTierArr[ti] = 2;
+          }
+        }
+      }
+    }
+  }
+
+  // Pass 2: Trim very short (<= 3 tile) dead-end divided coastal stubs cleanly back to their last cross street
+  const trimCoastalStub = (isHoriz: boolean, x: number, y: number, dir: -1 | 1) => {
+    const x0 = x;
+    const y0 = y;
+    const x1 = isHoriz ? x : x + 1;
+    const y1 = isHoriz ? y + 1 : y;
+    if (!isDiv(x0, y0) || !isDiv(x1, y1)) return;
+    const endX = x0 + (isHoriz ? dir : 0);
+    const endY = y0 + (isHoriz ? 0 : dir);
+    if (inBounds(endX, endY) && roadTierArr[idxOf(endX, endY)] !== 0) return;
+    const end2X = x1 + (isHoriz ? dir : 0);
+    const end2Y = y1 + (isHoriz ? 0 : dir);
+    if (inBounds(end2X, end2Y) && roadTierArr[idxOf(end2X, end2Y)] !== 0) return;
+
+    const hitsWater =
+      (inBounds(endX, endY) && zoneArr[idxOf(endX, endY)] === 0) ||
+      (inBounds(end2X, end2Y) && zoneArr[idxOf(end2X, end2Y)] === 0);
+    if (!hitsWater) return;
+
+    const stubCoords: [number, number][] = [];
+    for (let step = 0; step <= 3; step++) {
+      const cx0 = x0 - (isHoriz ? dir * step : 0);
+      const cy0 = y0 - (isHoriz ? 0 : dir * step);
+      const cx1 = x1 - (isHoriz ? dir * step : 0);
+      const cy1 = y1 - (isHoriz ? 0 : dir * step);
+      if (!isDiv(cx0, cy0) || !isDiv(cx1, cy1)) break;
+      const i0 = idxOf(cx0, cy0);
+      const i1 = idxOf(cx1, cy1);
+      if (airportFrontageSet.has(i0) || portFrontageSet.has(i0) || airportFrontageSet.has(i1) || portFrontageSet.has(i1)) {
+        return;
+      }
+      const hasPerp = isHoriz
+        ? (inBounds(cx0, cy0 - 1) && isSurfaceRoadTier(roadTierArr[idxOf(cx0, cy0 - 1)])) ||
+          (inBounds(cx1, cy1 + 1) && isSurfaceRoadTier(roadTierArr[idxOf(cx1, cy1 + 1)]))
+        : (inBounds(cx0 - 1, cy0) && isSurfaceRoadTier(roadTierArr[idxOf(cx0 - 1, cy0)])) ||
+          (inBounds(cx1 + 1, cy1) && isSurfaceRoadTier(roadTierArr[idxOf(cx1 + 1, cy1)]));
+      if (hasPerp) {
+        if (stubCoords.length > 0) {
+          for (const [tx, ty] of stubCoords) clearRoadTile(tx, ty);
+        }
+        return;
+      }
+      stubCoords.push([cx0, cy0], [cx1, cy1]);
+    }
+  };
+
+  for (let y = 1; y < GRID_H - 1; y++) {
+    for (let x = 1; x < GRID_W - 1; x++) {
+      if (isDiv(x, y) && isDiv(x + 1, y)) {
+        trimCoastalStub(false, x, y, 1);
+        trimCoastalStub(false, x, y, -1);
+      }
+      if (isDiv(x, y) && isDiv(x, y + 1)) {
+        trimCoastalStub(true, x, y, 1);
+        trimCoastalStub(true, x, y, -1);
+      }
+    }
+  }
+
+  // Pass 3: Snap ~95% of mid-block 1<->2 tile width transitions to cross-street intersections
+  const canPaintTwinLand = (tx: number, ty: number): boolean => {
+    if (!inBounds(tx, ty)) return false;
+    const ti = idxOf(tx, ty);
+    if (
+      zoneArr[ti] === 0 ||
+      zoneArr[ti] === 5 ||
+      regionalRowArr[ti] > 0 ||
+      airportTileSet.has(ti) ||
+      airportClearwaySet?.has(ti) ||
+      universityTileSet.has(ti) ||
+      portTileSet.has(ti)
+    ) {
+      return false;
+    }
+    return roadTierArr[ti] < 5;
+  };
+
+  const snapAxisTransitions = (isHoriz: boolean) => {
+    const outerMax = isHoriz ? GRID_H - 1 : GRID_W - 1;
+    const innerMax = isHoriz ? GRID_W - 2 : GRID_H - 2;
+    for (let b = 1; b < outerMax; b++) {
+      for (let p = 1; p < innerMax; p++) {
+        const x0 = isHoriz ? p : b;
+        const y0 = isHoriz ? b : p;
+        const x1 = isHoriz ? p : b + 1;
+        const y1 = isHoriz ? b + 1 : p;
+        if (!isDiv(x0, y0) || !isDiv(x1, y1)) continue;
+        const divTier = Math.max(3, Math.min(4, roadTierArr[idxOf(x0, y0)]));
+
+        // Require genuine longitudinal divided corridor depth (at least 3 consecutive divided slices)
+        let backCorridorDepth = 0;
+        for (let s = 1; s <= 4; s++) {
+          const bx = x0 - (isHoriz ? 0 : s);
+          const by = y0 - (isHoriz ? s : 0);
+          const b1x = x1 - (isHoriz ? 0 : s);
+          const b1y = y1 - (isHoriz ? s : 0);
+          if (isDiv(bx, by) && isDiv(b1x, b1y)) backCorridorDepth++;
+          else break;
+        }
+        if (backCorridorDepth < 2) continue;
+
+        for (const dir of [-1, 1] as const) {
+          const nx0 = x0 + (isHoriz ? dir : 0);
+          const ny0 = y0 + (isHoriz ? 0 : dir);
+          const nx1 = x1 + (isHoriz ? dir : 0);
+          const ny1 = y1 + (isHoriz ? 0 : dir);
+          if (!inBounds(nx0, ny0) || !inBounds(nx1, ny1)) continue;
+
+          const tN0 = roadTierArr[idxOf(nx0, ny0)];
+          const tN1 = roadTierArr[idxOf(nx1, ny1)];
+          const oneIsSingle =
+            ((tN0 === 1 || tN0 === 2) && tN1 === 0) ||
+            ((tN1 === 1 || tN1 === 2) && tN0 === 0);
+          if (!oneIsSingle) continue;
+
+          const singleInLane1 = (tN1 === 1 || tN1 === 2) && tN0 === 0;
+
+          // Always prioritize trimming back short stubs to the previous cross-street first
+          let backDist = -1;
+          let canTrimBack = true;
+          for (let step = 0; step <= 5; step++) {
+            const bx0 = x0 - (isHoriz ? dir * step : 0);
+            const by0 = y0 - (isHoriz ? 0 : dir * step);
+            const bx1 = x1 - (isHoriz ? dir * step : 0);
+            const by1 = y1 - (isHoriz ? 0 : dir * step);
+            if (!isDiv(bx0, by0) || !isDiv(bx1, by1)) {
+              canTrimBack = false;
+              break;
+            }
+            const dropIdx = singleInLane1 ? idxOf(bx0, by0) : idxOf(bx1, by1);
+            if (airportFrontageSet.has(dropIdx) || portFrontageSet.has(dropIdx)) {
+              canTrimBack = false;
+              break;
+            }
+            const hasCross = isHoriz
+              ? (inBounds(bx0, by0 - 1) && isSurfaceRoadTier(roadTierArr[idxOf(bx0, by0 - 1)])) ||
+                (inBounds(bx1, by1 + 1) && isSurfaceRoadTier(roadTierArr[idxOf(bx1, by1 + 1)]))
+              : (inBounds(bx0 - 1, by0) && isSurfaceRoadTier(roadTierArr[idxOf(bx0 - 1, by0)])) ||
+                (inBounds(bx1 + 1, by1) && isSurfaceRoadTier(roadTierArr[idxOf(bx1 + 1, by1)]));
+            if (hasCross) {
+              backDist = step;
+              break;
+            }
+          }
+
+          if (canTrimBack && backDist >= 1) {
+            const narrowTier = Math.max(1, Math.min(2, singleInLane1 ? tN1 : tN0));
+            for (let step = 0; step < backDist; step++) {
+              const bx0 = x0 - (isHoriz ? dir * step : 0);
+              const by0 = y0 - (isHoriz ? 0 : dir * step);
+              const bx1 = x1 - (isHoriz ? dir * step : 0);
+              const by1 = y1 - (isHoriz ? 0 : dir * step);
+              if (singleInLane1) {
+                clearRoadTile(bx0, by0);
+                roadTierArr[idxOf(bx1, by1)] = narrowTier;
+              } else {
+                clearRoadTile(bx1, by1);
+                roadTierArr[idxOf(bx0, by0)] = narrowTier;
+              }
+            }
+            continue;
+          }
+
+          // Otherwise try extending forward strictly up to 4 tiles if safely landing on an existing cross street
+          let extDist = -1;
+          let extValid = true;
+          for (let step = 1; step <= 4; step++) {
+            const cx0 = x0 + (isHoriz ? dir * step : 0);
+            const cy0 = y0 + (isHoriz ? 0 : dir * step);
+            const cx1 = x1 + (isHoriz ? dir * step : 0);
+            const cy1 = y1 + (isHoriz ? 0 : dir * step);
+            if (!inBounds(cx0, cy0) || !inBounds(cx1, cy1)) {
+              extValid = false;
+              break;
+            }
+            const cKeep = singleInLane1 ? idxOf(cx1, cy1) : idxOf(cx0, cy0);
+            const cAddX = singleInLane1 ? cx0 : cx1;
+            const cAddY = singleInLane1 ? cy0 : cy1;
+            if (!isSurfaceRoadTier(roadTierArr[cKeep])) {
+              extValid = false;
+              break;
+            }
+            if (!canPaintTwinLand(cAddX, cAddY)) {
+              extValid = false;
+              break;
+            }
+            const cKeepX = singleInLane1 ? cx1 : cx0;
+            const cKeepY = singleInLane1 ? cy1 : cy0;
+            const hasCross = isHoriz
+              ? (inBounds(cKeepX, cKeepY - 1) && isSurfaceRoadTier(roadTierArr[idxOf(cKeepX, cKeepY - 1)]) && cKeepY - 1 !== (singleInLane1 ? cy0 : cy1)) ||
+                (inBounds(cKeepX, cKeepY + 1) && isSurfaceRoadTier(roadTierArr[idxOf(cKeepX, cKeepY + 1)]) && cKeepY + 1 !== (singleInLane1 ? cy0 : cy1))
+              : (inBounds(cKeepX - 1, cKeepY) && isSurfaceRoadTier(roadTierArr[idxOf(cKeepX - 1, cKeepY)]) && cKeepX - 1 !== (singleInLane1 ? cx0 : cx1)) ||
+                (inBounds(cKeepX + 1, cKeepY) && isSurfaceRoadTier(roadTierArr[idxOf(cKeepX + 1, cKeepY)]) && cKeepX + 1 !== (singleInLane1 ? cx0 : cx1));
+            if (hasCross) {
+              extDist = step;
+              break;
+            }
+          }
+
+          if (extValid && extDist >= 1) {
+            for (let step = 1; step <= extDist; step++) {
+              const cx0 = x0 + (isHoriz ? dir * step : 0);
+              const cy0 = y0 + (isHoriz ? 0 : dir * step);
+              const cx1 = x1 + (isHoriz ? dir * step : 0);
+              const cy1 = y1 + (isHoriz ? 0 : dir * step);
+              const i0 = idxOf(cx0, cy0);
+              const i1 = idxOf(cx1, cy1);
+              if (roadTierArr[i0] < divTier) roadTierArr[i0] = divTier;
+              if (roadTierArr[i1] < divTier) roadTierArr[i1] = divTier;
+              markAxis(roadAxisArr, i0, isHoriz ? 'H' : 'V');
+              markAxis(roadAxisArr, i1, isHoriz ? 'H' : 'V');
+            }
+          } else {
+            // Residual mid-block tip: apply narrower speed tier without widening
+            const dropX = singleInLane1 ? x0 : x1;
+            const dropY = singleInLane1 ? y0 : y1;
+            const narrowTier = Math.max(1, Math.min(2, singleInLane1 ? tN1 : tN0));
+            const dropIdx = idxOf(dropX, dropY);
+            if (roadTierArr[dropIdx] > narrowTier) {
+              roadTierArr[dropIdx] = narrowTier;
+            }
+          }
+        }
+      }
+    }
+  };
+
+  snapAxisTransitions(true);
+  snapAxisTransitions(false);
 }

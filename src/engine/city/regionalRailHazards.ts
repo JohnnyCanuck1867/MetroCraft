@@ -361,6 +361,17 @@ export function createRegionalRailHazardContext(
       [-0.707, -0.707],
     ];
 
+    const isSmoothBypass = (cand: TileCoord, minCos = 0.25): boolean => {
+      const dx1 = cand.x - a.x;
+      const dy1 = cand.y - a.y;
+      const dx2 = b.x - cand.x;
+      const dy2 = b.y - cand.y;
+      const l1 = Math.hypot(dx1, dy1);
+      const l2 = Math.hypot(dx2, dy2);
+      if (l1 < 3 || l2 < 3) return false;
+      return (dx1 * dx2 + dy1 * dy2) / (l1 * l2) >= minCos;
+    };
+
     let best: { pt: TileCoord; score: number } | null = null;
     for (const dist of [7, 10, 13, 15]) {
       for (const [ux, uy] of dirs) {
@@ -368,7 +379,7 @@ export function createRegionalRailHazardContext(
           x: Math.round(rcx + ux * dist),
           y: Math.round(rcy + uy * dist),
         };
-        if (!isGoodDetourTile(cand.x, cand.y)) continue;
+        if (!isGoodDetourTile(cand.x, cand.y) || !isSmoothBypass(cand, 0.25)) continue;
         const c1 = analyzeSegment(a, cand);
         const c2 = analyzeSegment(cand, b);
         if (c1.rampHit || c2.rampHit) continue;
@@ -414,6 +425,13 @@ export function createRegionalRailHazardContext(
           y: Math.round(hit.y + uy * dist),
         };
         if (!isGoodDetourTile(cand.x, cand.y, true)) continue;
+        const d1x = cand.x - a.x;
+        const d1y = cand.y - a.y;
+        const d2x = b.x - cand.x;
+        const d2y = b.y - cand.y;
+        const l1 = Math.hypot(d1x, d1y);
+        const l2 = Math.hypot(d2x, d2y);
+        if (l1 < 3 || l2 < 3 || (d1x * d2x + d1y * d2y) / (l1 * l2) < 0.35) continue;
         const c1 = analyzeSegment(a, cand);
         const c2 = analyzeSegment(cand, b);
         if (c1.rampHit || c2.rampHit) continue;
@@ -422,8 +440,7 @@ export function createRegionalRailHazardContext(
         const waterPenalty =
           (c1.maxWaterLen > 5.5 ? c1.maxWaterLen * 20 : 0) +
           (c2.maxWaterLen > 5.5 ? c2.maxWaterLen * 20 : 0);
-        const detourLen =
-          Math.hypot(cand.x - a.x, cand.y - a.y) + Math.hypot(b.x - cand.x, b.y - cand.y);
+        const detourLen = l1 + l2;
         const score = detourLen + worstRoad * 5 + waterPenalty;
         if (!best || score < best.score) {
           best = { pt: cand, score, worstRoad };

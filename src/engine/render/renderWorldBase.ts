@@ -199,7 +199,7 @@ export function renderWorldBase(
     ctx.restore();
   }
 
-  // 1B. Render Smooth Angled Regional Railbed & Stone Ballast Embankment (under roads, trimming diagonal borders cleanly)
+  // 1B. Render Smooth Angled Regional Railbed & Stone Ballast Embankment in Global Width Passes (under roads)
   if (!isUndergroundView && (opts.activeElevationView === 'all' || opts.activeElevationView === '0')) {
     const regLines = gameState.regionalLines?.length
       ? gameState.regionalLines
@@ -212,36 +212,52 @@ export function renderWorldBase(
             stations: gameState.regionalStations,
           },
         ];
+    const regWorldPaths = regLines
+      .filter((line) => line.path && line.path.length >= 2)
+      .map((line) => getRegionalWorldCenterline(line.path, line.stations));
 
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, GRID_W * TILE_SIZE, GRID_H * TILE_SIZE);
-    ctx.clip();
-    for (const line of regLines) {
-      if (!line.path || line.path.length < 2) continue;
-      const worldPts = getRegionalWorldCenterline(line.path, line.stations);
+    if (regWorldPaths.length > 0) {
+      const regRailColor =
+        gameState.settings?.defaultRouteColors?.regionalRail || '#a855f7';
       ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, GRID_W * TILE_SIZE, GRID_H * TILE_SIZE);
+      ctx.clip();
       if (isElevatedView) ctx.globalAlpha = 0.35;
       ctx.lineCap = 'butt';
       ctx.lineJoin = 'round';
 
-      ctx.strokeStyle = '#1c1917';
-      ctx.lineWidth = TILE_SIZE * 1.46;
-      traceQuadraticSmoothPolyline(ctx, worldPts, TILE_SIZE * 5.5);
-      ctx.stroke();
+      const ballastPasses: ReadonlyArray<{ color: string; width: number }> = [
+        { color: '#1c1917', width: TILE_SIZE * 1.46 },
+        { color: '#292524', width: TILE_SIZE * 1.2 },
+        { color: '#44403c', width: TILE_SIZE * 0.88 },
+      ];
+      for (const pass of ballastPasses) {
+        ctx.strokeStyle = pass.color;
+        ctx.lineWidth = pass.width;
+        for (const worldPts of regWorldPaths) {
+          traceQuadraticSmoothPolyline(ctx, worldPts, TILE_SIZE * 5.5);
+          ctx.stroke();
+        }
+      }
 
-      ctx.strokeStyle = '#292524';
-      ctx.lineWidth = TILE_SIZE * 1.2;
-      traceQuadraticSmoothPolyline(ctx, worldPts, TILE_SIZE * 5.5);
-      ctx.stroke();
+      ctx.strokeStyle = '#57534e';
+      ctx.lineWidth = 6.5;
+      for (const worldPts of regWorldPaths) {
+        traceQuadraticSmoothPolyline(ctx, worldPts, TILE_SIZE * 5.5);
+        ctx.stroke();
+      }
 
-      ctx.strokeStyle = '#44403c';
-      ctx.lineWidth = TILE_SIZE * 0.88;
-      traceQuadraticSmoothPolyline(ctx, worldPts, TILE_SIZE * 5.5);
-      ctx.stroke();
+      ctx.strokeStyle = regRailColor;
+      ctx.lineWidth = 3.2;
+      ctx.setLineDash([7, 4]);
+      for (const worldPts of regWorldPaths) {
+        traceQuadraticSmoothPolyline(ctx, worldPts, TILE_SIZE * 5.5);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
       ctx.restore();
     }
-    ctx.restore();
   }
 
   // 1C. Render Full-Tile Surface Roads, Highways & Crosswalks
@@ -254,7 +270,43 @@ export function renderWorldBase(
         const px = x * TILE_SIZE;
         const py = y * TILE_SIZE;
 
-        ctx.fillStyle =
+        // Check if this surface road tile is a residual mid-block 2->1 diagonal taper tip
+        const taperSpec = (() => {
+          if (rTier !== 1 && rTier !== 2) return null;
+          const isDiv = (tx: number, ty: number) =>
+            inBounds(tx, ty) && isDividedTwoTileRoadTier(gameState.roadTierArr[idxOf(tx, ty)]);
+          const isRoad = (tx: number, ty: number) =>
+            inBounds(tx, ty) && isSurfaceRoadTier(gameState.roadTierArr[idxOf(tx, ty)]);
+          for (const dir of [-1, 1] as const) {
+            if (isDiv(x - dir, y) && !isRoad(x + dir, y)) {
+              for (const yTwin of [y - 1, y + 1]) {
+                if (
+                  isDiv(x - dir, yTwin) &&
+                  isRoad(x, yTwin) &&
+                  isRoad(x + dir, yTwin) &&
+                  !isRoad(x, y + (y - yTwin))
+                ) {
+                  return { kind: 'H' as const, dir, twinSouth: yTwin > y };
+                }
+              }
+            }
+            if (isDiv(x, y - dir) && !isRoad(x, y + dir)) {
+              for (const xTwin of [x - 1, x + 1]) {
+                if (
+                  isDiv(xTwin, y - dir) &&
+                  isRoad(xTwin, y) &&
+                  isRoad(xTwin, y + dir) &&
+                  !isRoad(x + (x - xTwin), y)
+                ) {
+                  return { kind: 'V' as const, dir, twinEast: xTwin > x };
+                }
+              }
+            }
+          }
+          return null;
+        })();
+
+        const roadBgColor =
           rTier === 5
             ? '#0f172a'
             : rTier === 6
@@ -262,6 +314,79 @@ export function renderWorldBase(
             : isConcessionRoadTier(rTier)
             ? '#182232'
             : '#1e293b';
+
+        if (taperSpec) {
+          let parkOrRes = false;
+          for (const [ox, oy] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+          ]) {
+            if (!inBounds(x + ox, y + oy)) continue;
+            const oi = idxOf(x + ox, y + oy);
+            if (gameState.roadTierArr[oi] === 0 && (gameState.zoneArr[oi] === 5 || gameState.zoneArr[oi] === 2)) {
+              parkOrRes = true;
+              break;
+            }
+          }
+          ctx.fillStyle = isElevatedView
+            ? hexToRgba(parkOrRes ? ZONE_PALETTE.parkland : ZONE_PALETTE.undeveloped, 0.35)
+            : parkOrRes
+            ? hexToRgba(ZONE_PALETTE.parkland, 0.85)
+            : ZONE_PALETTE.undeveloped;
+          ctx.fillRect(px, py, TILE_SIZE + 0.5, TILE_SIZE + 0.5);
+
+          const T = TILE_SIZE;
+          let pts: [number, number, number, number, number, number];
+          let diag: [number, number, number, number];
+          if (taperSpec.kind === 'H') {
+            if (taperSpec.dir === 1 && taperSpec.twinSouth) {
+              pts = [px, py, px + T, py + T, px, py + T];
+              diag = [px, py, px + T, py + T];
+            } else if (taperSpec.dir === 1 && !taperSpec.twinSouth) {
+              pts = [px, py, px + T, py, px, py + T];
+              diag = [px + T, py, px, py + T];
+            } else if (taperSpec.dir === -1 && taperSpec.twinSouth) {
+              pts = [px + T, py, px + T, py + T, px, py + T];
+              diag = [px + T, py, px, py + T];
+            } else {
+              pts = [px, py, px + T, py, px + T, py + T];
+              diag = [px, py, px + T, py + T];
+            }
+          } else {
+            if (taperSpec.dir === 1 && taperSpec.twinEast) {
+              pts = [px, py, px + T, py, px + T, py + T];
+              diag = [px, py, px + T, py + T];
+            } else if (taperSpec.dir === 1 && !taperSpec.twinEast) {
+              pts = [px, py, px + T, py, px, py + T];
+              diag = [px + T, py, px, py + T];
+            } else if (taperSpec.dir === -1 && taperSpec.twinEast) {
+              pts = [px + T, py, px + T, py + T, px, py + T];
+              diag = [px + T, py, px, py + T];
+            } else {
+              pts = [px, py, px + T, py + T, px, py + T];
+              diag = [px, py, px + T, py + T];
+            }
+          }
+          ctx.fillStyle = roadBgColor;
+          ctx.beginPath();
+          ctx.moveTo(pts[0], pts[1]);
+          ctx.lineTo(pts[2], pts[3]);
+          ctx.lineTo(pts[4], pts[5]);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.moveTo(diag[0], diag[1]);
+          ctx.lineTo(diag[2], diag[3]);
+          ctx.stroke();
+          continue;
+        }
+
+        ctx.fillStyle = roadBgColor;
         ctx.fillRect(px, py, TILE_SIZE + 0.5, TILE_SIZE + 0.5);
 
         if (rTier === 5 && gameState.roadGradeArr[i] === 0) {
@@ -688,10 +813,23 @@ export function renderWorldBase(
             // 2x2 Split-Lane Curved Ramp Vector Pass renders cleanly below
           } else if ((rTier === 1 || rTier === 2) && !inIntersection && cam.zoom >= 0.65) {
             if (rTier === 2 && cam.zoom >= 0.8) {
+              const hasSurfDir = (tx: number, ty: number) =>
+                inBounds(tx, ty) && isSurfaceRoadTier(gameState.roadTierArr[idxOf(tx, ty)]);
+              const nArm = hasSurfDir(x, y - 1);
+              const sArm = hasSurfDir(x, y + 1);
+              const wArm = hasSurfDir(x - 1, y);
+              const eArm = hasSurfDir(x + 1, y);
               ctx.strokeStyle = 'rgba(234, 179, 8, 0.65)';
               ctx.lineWidth = 1;
               ctx.beginPath();
-              if (axis === 'V') {
+              if (nArm !== sArm && wArm !== eArm) {
+                const startX = px + TILE_SIZE / 2;
+                const startY = nArm ? py : py + TILE_SIZE;
+                const endX = eArm ? px + TILE_SIZE : px;
+                const endY = py + TILE_SIZE / 2;
+                ctx.moveTo(startX, startY);
+                ctx.quadraticCurveTo(px + TILE_SIZE / 2, py + TILE_SIZE / 2, endX, endY);
+              } else if (axis === 'V') {
                 ctx.moveTo(px + TILE_SIZE / 2, py);
                 ctx.lineTo(px + TILE_SIZE / 2, py + TILE_SIZE);
               } else if (axis === 'H') {
