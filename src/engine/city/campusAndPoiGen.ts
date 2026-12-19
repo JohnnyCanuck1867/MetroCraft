@@ -13,9 +13,25 @@ import {
   inBounds,
   markAxis,
 } from './genHelpers';
+import {
+  MASK_CLEARWAY,
+  MASK_MACRO_FRONTAGE,
+  MASK_MACRO_HARD,
+  MASK_RAIL_CORRIDOR,
+  MASK_RAIL_STATION,
+  MASK_SUPER_PARCEL,
+  ensureReservationState,
+  getConsecutiveRailOverlapLen,
+  hasMaskFlag,
+  isPlannedHighwayTile,
+  markSetOnMask,
+} from './macroReservation';
 
 export { placeAirportComplex, placeUnionHub } from './airportAndHubGen';
-export { placeCivicPoisAndSchools } from './civicAndSchoolGen';
+export {
+  placeAirportConventionCentreOnParkway,
+  placeCivicPoisAndSchools,
+} from './civicAndSchoolGen';
 export { placeFerryTerminalsAndRoute } from './ferryGen';
 export { placePortComplex } from './portGen';
 
@@ -80,10 +96,15 @@ export function placeUniversityComplex(buf: CityGridBuffers): {
     roadTierArr,
     roadGradeArr,
     roadAxisArr,
+    regionalRowArr,
     airportTileSet,
     universityTileSet,
+    reservationMask,
   } = buf;
   let universityAnchor: TileCoord = { x: dtX - 16, y: dtY - 12 };
+  const hasAnyRoad = buf.isPreRoadPhase
+    ? false
+    : !reservationMask || roadTierArr.some((t) => isSurfaceRoadTier(t));
 
   const districtCenters: TileCoord[] = [
     { x: 74, y: 80 },
@@ -91,6 +112,7 @@ export function placeUniversityComplex(buf: CityGridBuffers): {
     { x: 132, y: 80 },
     { x: 140, y: 56 },
     { x: 102, y: 56 },
+    { x: 66, y: 56 },
     { x: 180, y: 56 },
     { x: 74, y: 122 },
     { x: 134, y: 124 },
@@ -113,7 +135,7 @@ export function placeUniversityComplex(buf: CityGridBuffers): {
     const bestRef: { current: UnivChoice | null } = { current: null };
 
     for (const center of districtCenters) {
-      for (let radius = 0; radius <= 8; radius++) {
+      for (let radius = 0; radius <= 12; radius++) {
         for (let oy = -radius; oy <= radius; oy++) {
           for (let ox = -radius; ox <= radius; ox++) {
             if (Math.max(Math.abs(ox), Math.abs(oy)) !== radius) continue;
@@ -128,6 +150,7 @@ export function placeUniversityComplex(buf: CityGridBuffers): {
             const footprintRects = [libraryRect, academicRect, athleticsRect];
 
             let valid = true;
+            let urbanTiles = 0;
             const tiles: TileCoord[] = [];
             const seen = new Set<string>();
             const candSet = new Set<number>();
@@ -144,11 +167,19 @@ export function placeUniversityComplex(buf: CityGridBuffers): {
                     zoneArr[ti] === 0 ||
                     zoneArr[ti] === 5 ||
                     roadTierArr[ti] >= 3 ||
-                    airportTileSet.has(ti)
+                    airportTileSet.has(ti) ||
+                    (regionalRowArr[ti] ?? 0) > 0 ||
+                    isPlannedHighwayTile(buf, rx, ry) ||
+                    hasMaskFlag(
+                      reservationMask,
+                      ti,
+                      MASK_MACRO_HARD | MASK_CLEARWAY | MASK_RAIL_CORRIDOR | MASK_RAIL_STATION | MASK_SUPER_PARCEL
+                    )
                   ) {
                     valid = false;
                     break;
                   }
+                  if (zoneArr[ti] === 2 || zoneArr[ti] === 3) urbanTiles++;
                   const k = `${rx},${ry}`;
                   if (!seen.has(k)) {
                     seen.add(k);
@@ -161,18 +192,42 @@ export function placeUniversityComplex(buf: CityGridBuffers): {
 
             if (!valid) continue;
 
-            const { contactCount, collectorOrArterialContacts } = countUniversityRoadContact(
-              roadTierArr,
-              candSet,
-              tiles
-            );
-            if (contactCount < 4) continue;
-
-            const score =
-              contactCount * 2 +
-              collectorOrArterialContacts * 3 -
-              radius * 0.8 +
-              rng() * 1.5;
+            let score = 0;
+            if (hasAnyRoad) {
+              const { contactCount, collectorOrArterialContacts } = countUniversityRoadContact(
+                roadTierArr,
+                candSet,
+                tiles
+              );
+              if (contactCount < 4) continue;
+              score =
+                contactCount * 2 +
+                collectorOrArterialContacts * 3 -
+                radius * 0.8 +
+                rng() * 1.5;
+            } else {
+              // Pre-road mode: keep campus perimeter clear of water/hard obstacles & prefer built urban sectors
+              let perimeterOk = true;
+              for (let ux = bx - 1; ux <= bx + 10 && perimeterOk; ux++) {
+                for (const uy of [by - 1, by + 10]) {
+                  if (!inBounds(ux, uy)) {
+                    perimeterOk = false;
+                    break;
+                  }
+                  const ui = idxOf(ux, uy);
+                  if (
+                    zoneArr[ui] === 0 ||
+                    isPlannedHighwayTile(buf, ux, uy) ||
+                    hasMaskFlag(reservationMask, ui, MASK_MACRO_HARD | MASK_CLEARWAY | MASK_RAIL_STATION)
+                  ) {
+                    perimeterOk = false;
+                    break;
+                  }
+                }
+              }
+              if (!perimeterOk) continue;
+              score = urbanTiles * 0.65 - radius * 0.8 + rng() * 1.5;
+            }
 
             if (!bestRef.current || score > bestRef.current.score) {
               bestRef.current = {
@@ -190,7 +245,7 @@ export function placeUniversityComplex(buf: CityGridBuffers): {
           }
         }
       }
-      if (bestRef.current && bestRef.current.score >= 16) return bestRef.current;
+      if (bestRef.current && bestRef.current.score >= (hasAnyRoad ? 16 : 18)) return bestRef.current;
     }
 
     return bestRef.current;
@@ -223,6 +278,8 @@ export function placeUniversityComplex(buf: CityGridBuffers): {
   const uMaxX = bestChoice.bx + 10;
   const uMinY = bestChoice.by - 1;
   const uMaxY = bestChoice.by + 10;
+  const loopTiles: number[] = [];
+
   for (let ux = uMinX; ux <= uMaxX; ux++) {
     for (const uy of [uMinY, uMaxY]) {
       if (!inBounds(ux, uy)) continue;
@@ -234,12 +291,16 @@ export function placeUniversityComplex(buf: CityGridBuffers): {
         roadTierArr[ui] === 0 &&
         !universityTileSet.has(ui) &&
         !airportTileSet.has(ui) &&
+        !isPlannedHighwayTile(buf, ux, uy) &&
+        !hasMaskFlag(reservationMask, ui, MASK_MACRO_HARD | MASK_CLEARWAY | MASK_RAIL_STATION) &&
+        getConsecutiveRailOverlapLen(buf, ux, uy, 'H', 4) < 4 &&
         touchesCampus8(ux, uy) &&
         !hasParallelSurfaceRoadNeighbor(roadTierArr, roadAxisArr, ux, uy, 'H') &&
         (!isCorner || !hasParallelSurfaceRoadNeighbor(roadTierArr, roadAxisArr, ux, uy, 'V'))
       ) {
         roadTierArr[ui] = 2;
         markAxis(roadAxisArr, ui, 'H');
+        loopTiles.push(ui);
       }
     }
   }
@@ -253,14 +314,53 @@ export function placeUniversityComplex(buf: CityGridBuffers): {
         roadTierArr[ui] === 0 &&
         !universityTileSet.has(ui) &&
         !airportTileSet.has(ui) &&
+        !isPlannedHighwayTile(buf, ux, uy) &&
+        !hasMaskFlag(reservationMask, ui, MASK_MACRO_HARD | MASK_CLEARWAY | MASK_RAIL_STATION) &&
+        getConsecutiveRailOverlapLen(buf, ux, uy, 'V', 4) < 4 &&
         touchesCampus8(ux, uy) &&
         !hasParallelSurfaceRoadNeighbor(roadTierArr, roadAxisArr, ux, uy, 'V')
       ) {
         roadTierArr[ui] = 2;
         markAxis(roadAxisArr, ui, 'V');
+        loopTiles.push(ui);
       }
     }
   }
+
+  if (reservationMask) {
+    const { mask, stubs } = ensureReservationState(buf);
+    markSetOnMask(mask, universityTileSet, MASK_MACRO_HARD);
+    for (const li of loopTiles) mask[li] |= MASK_MACRO_FRONTAGE;
+    if (!hasAnyRoad) {
+      const northX = bestChoice.bx + 4;
+      const westY = bestChoice.by + 5;
+      if (inBounds(northX, uMinY) && roadTierArr[idxOf(northX, uMinY)] >= 2) {
+        stubs.push({
+          id: `univ_north_${northX}_${uMinY}`,
+          source: 'university',
+          x: northX,
+          y: uMinY,
+          dirX: 0,
+          dirY: -1,
+          axis: 'V',
+          tier: 2,
+        });
+      }
+      if (inBounds(uMinX, westY) && roadTierArr[idxOf(uMinX, westY)] >= 2) {
+        stubs.push({
+          id: `univ_west_${uMinX}_${westY}`,
+          source: 'university',
+          x: uMinX,
+          y: westY,
+          dirX: -1,
+          dirY: 0,
+          axis: 'H',
+          tier: 2,
+        });
+      }
+    }
+  }
+
   universityAnchor = { x: bestChoice.bx + 4, y: bestChoice.by + 5 };
   return {
     universityComplex: {

@@ -4,6 +4,7 @@ import {
   POI,
   TileCoord,
   UNION_HUB_NAMES,
+  isSurfaceRoadTier,
 } from '../../types/game';
 import {
   BFS_DIRS,
@@ -12,6 +13,13 @@ import {
   idxOf,
   inBounds,
 } from './genHelpers';
+import {
+  MASK_MACRO_HARD,
+  MASK_RAIL_CORRIDOR,
+  MASK_RAIL_STATION,
+  ensureReservationState,
+  markRectOnMask,
+} from './macroReservation';
 import { UnionPlacementInfo } from './regionalRailGen';
 
 export {
@@ -21,20 +29,36 @@ export {
 } from './airportGen';
 
 export function placeUnionHub(buf: CityGridBuffers, pois: POI[]): UnionPlacementInfo {
-  const { rng, dtX, dtY, zoneArr, densityArr, roadTierArr, airportTileSet, universityTileSet, portTileSet } = buf;
+  const {
+    rng,
+    dtX,
+    dtY,
+    zoneArr,
+    densityArr,
+    roadTierArr,
+    airportTileSet,
+    universityTileSet,
+    portTileSet,
+    reservationMask,
+  } = buf;
   const unionName = UNION_HUB_NAMES[Math.floor(rng() * UNION_HUB_NAMES.length)];
+  const hasAnyRoad = buf.isPreRoadPhase
+    ? false
+    : !reservationMask || roadTierArr.some((t) => isSurfaceRoadTier(t));
 
   const UNION_W = 3;
   const UNION_H = 2;
   let unionOrigin: TileCoord | null = null;
+  // Prefer placing Union Hub directly south of dtY (Front St alignment) when laying rail first
+  const anchorY = hasAnyRoad ? dtY + 3 : dtY + 2;
   for (let r = 0; r <= 20 && !unionOrigin; r++) {
     for (let oy = -r; oy <= r && !unionOrigin; oy++) {
       for (let ox = -r; ox <= r && !unionOrigin; ox++) {
         if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;
         const ux = dtX + 3 + ox;
-        const uy = dtY + 3 + oy;
+        const uy = anchorY + oy;
         let ok = true;
-        let hasRoad = false;
+        let hasRoad = !hasAnyRoad;
         for (let dy = 0; dy < UNION_H && ok; dy++) {
           for (let dx = 0; dx < UNION_W && ok; dx++) {
             if (!inBounds(ux + dx, uy + dy)) {
@@ -53,13 +77,27 @@ export function placeUnionHub(buf: CityGridBuffers, pois: POI[]): UnionPlacement
               ok = false;
               break;
             }
-            for (const [rx, ry] of BFS_DIRS) {
-              const nx = ux + dx + rx;
-              const ny = uy + dy + ry;
-              if (inBounds(nx, ny)) {
-                const rt = roadTierArr[idxOf(nx, ny)];
-                if (rt >= 1 && rt <= 4) hasRoad = true;
+            if (hasAnyRoad && !hasRoad) {
+              for (const [rx, ry] of BFS_DIRS) {
+                const nx = ux + dx + rx;
+                const ny = uy + dy + ry;
+                if (inBounds(nx, ny)) {
+                  const rt = roadTierArr[idxOf(nx, ny)];
+                  if (rt >= 1 && rt <= 4) hasRoad = true;
+                }
               }
+            }
+          }
+        }
+        // In pre-road mode, ensure east/west throat tiles are also clear of water/islands
+        if (ok && !hasAnyRoad) {
+          const ty = uy + 1;
+          for (let tx = ux - 6; tx <= ux + UNION_W + 5; tx++) {
+            if (!inBounds(tx, ty)) continue;
+            const zi = zoneArr[idxOf(tx, ty)];
+            if (zi === 5) {
+              ok = false;
+              break;
             }
           }
         }
@@ -70,7 +108,7 @@ export function placeUnionHub(buf: CityGridBuffers, pois: POI[]): UnionPlacement
     }
   }
   if (!unionOrigin) {
-    const fb = findNonRoadParcel(buf, dtX + 4, dtY + 4, [], 2, false, true, false);
+    const fb = findNonRoadParcel(buf, dtX + 4, dtY + 4, [], 2, false, hasAnyRoad, false);
     unionOrigin = {
       x: Math.max(2, Math.min(GRID_W - UNION_W - 2, fb.x)),
       y: Math.max(2, Math.min(GRID_H - UNION_H - 2, fb.y)),
@@ -100,6 +138,28 @@ export function placeUnionHub(buf: CityGridBuffers, pois: POI[]): UnionPlacement
   const eastThroatX = pickHorizThroatX(unionRect.x + UNION_W + 5, -1, unionSpot.y);
   const westThroat = { x: westThroatX, y: unionSpot.y };
   const eastThroat = { x: eastThroatX, y: unionSpot.y };
+
+  if (reservationMask) {
+    const { mask, stubs } = ensureReservationState(buf);
+    markRectOnMask(mask, unionRect.x, unionRect.y, UNION_W, UNION_H, MASK_MACRO_HARD | MASK_RAIL_STATION);
+    for (let tx = westThroat.x; tx <= eastThroat.x; tx++) {
+      if (inBounds(tx, unionSpot.y)) {
+        mask[idxOf(tx, unionSpot.y)] |= MASK_RAIL_CORRIDOR;
+      }
+    }
+    if (inBounds(unionSpot.x, unionRect.y - 1)) {
+      stubs.push({
+        id: 'union_hub_north_frontage',
+        source: 'union_hub',
+        x: unionSpot.x,
+        y: unionRect.y - 1,
+        dirX: 0,
+        dirY: -1,
+        axis: 'H',
+        tier: 4,
+      });
+    }
+  }
 
   pois.push({
     x: unionRect.x,

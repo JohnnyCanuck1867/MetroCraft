@@ -17,11 +17,190 @@ import {
   pruneDeadEndStreets,
   recomputeSurfaceRoadAxes,
 } from './genHelpers';
+import {
+  MASK_CLEARWAY,
+  MASK_MACRO_FRONTAGE,
+  MASK_MACRO_HARD,
+  MASK_RAIL_CORRIDOR,
+  MASK_RAIL_STATION,
+  MASK_SUPER_PARCEL,
+  ensureReservationState,
+  hasMaskFlag,
+  isPlannedHighwayTile,
+  markSetOnMask,
+} from './macroReservation';
 import type { AnchorPark } from './campusAndPoiGen';
 
 interface TileLegalityOpts {
   allowOverwriteLocal?: boolean;
   minUrbanOnly?: boolean;
+}
+
+/**
+ * Anchors the Airport Convention Centre (3×2 or 2×3) directly alongside the Airport Parkway
+ * (or projected straight outward parkway stub ray) during Phase 1A while keeping it strictly
+ * outside all runway clearways (1..3) and approach corridors (1..5).
+ */
+export function placeAirportConventionCentreOnParkway(
+  buf: CityGridBuffers,
+  pois: POI[],
+  airportComplex: AirportComplex | undefined
+): boolean {
+  if (!airportComplex) return false;
+  const {
+    cityName,
+    rng,
+    zoneArr,
+    densityArr,
+    roadTierArr,
+    regionalRowArr,
+    airportTileSet,
+    airportClearwaySet,
+    airportApproachSet,
+    universityTileSet,
+    portTileSet,
+    connectorStubs,
+  } = buf;
+  const { mask } = ensureReservationState(buf);
+  const parkwayTiles = airportComplex.parkwayTiles ?? [];
+  const airportStubs = (connectorStubs ?? []).filter(
+    (s) => s.source === 'airport_parkway' && (s.dirX !== 0 || s.dirY !== 0)
+  );
+
+  // Build candidate road-frontage anchors along realized parkway tiles first, then outward stub rays
+  const anchors: { x: number; y: number; axis: 'H' | 'V'; priority: number }[] = [];
+  const seenAnchor = new Set<number>();
+  const pushAnchor = (x: number, y: number, axis: 'H' | 'V', priority: number) => {
+    if (!inBounds(x, y)) return;
+    const ai = idxOf(x, y);
+    if (seenAnchor.has(ai)) return;
+    seenAnchor.add(ai);
+    anchors.push({ x, y, axis, priority });
+  };
+
+  const isPlannedArterialTile = (tx: number, ty: number): boolean => {
+    const art = buf.plannedArterials;
+    if (!art) return false;
+    if (art.hYs.some((ay) => ty === ay || ty === ay + 1)) return true;
+    if (art.vXs.some((ax) => tx === ax || tx === ax + 1)) return true;
+    return false;
+  };
+  const isParallelToPlannedArterial = (tx: number, ty: number, axis: 'H' | 'V'): boolean => {
+    const art = buf.plannedArterials;
+    if (!art) return false;
+    if (axis === 'H') return art.hYs.some((ay) => ty === ay - 1 || ty === ay + 2);
+    return art.vXs.some((ax) => tx === ax - 1 || tx === ax + 2);
+  };
+
+  for (const pt of parkwayTiles) {
+    const ti = idxOf(pt.x, pt.y);
+    const ax: 'H' | 'V' = buf.roadAxisArr[ti] === 'V' ? 'V' : 'H';
+    pushAnchor(pt.x, pt.y, ax, 0);
+  }
+  for (const st of airportStubs) {
+    for (let s = 1; s <= 6; s++) {
+      const rx = st.x + st.dirX * s;
+      const ry = st.y + st.dirY * s;
+      if (!inBounds(rx, ry)) break;
+      const ri = idxOf(rx, ry);
+      if (zoneArr[ri] === 0 || zoneArr[ri] === 5 || isPlannedHighwayTile(buf, rx, ry)) break;
+      if (isPlannedArterialTile(rx, ry) || isParallelToPlannedArterial(rx, ry, st.axis)) break;
+      pushAnchor(rx, ry, st.axis, s);
+    }
+  }
+  anchors.sort((a, b) => a.priority - b.priority);
+
+  const isLegalConvTile = (tx: number, ty: number): boolean => {
+    if (!inBounds(tx, ty)) return false;
+    const ti = idxOf(tx, ty);
+    const z = zoneArr[ti];
+    if (z === 0 || z === 5 || z === 6) return false;
+    if (roadTierArr[ti] > 0 || (regionalRowArr[ti] ?? 0) > 0) return false;
+    if (isPlannedHighwayTile(buf, tx, ty) || isPlannedArterialTile(tx, ty)) return false;
+    if (
+      airportTileSet.has(ti) ||
+      airportClearwaySet?.has(ti) ||
+      airportApproachSet?.has(ti) ||
+      universityTileSet.has(ti) ||
+      portTileSet.has(ti)
+    ) {
+      return false;
+    }
+    if (
+      (mask[ti] &
+        (MASK_MACRO_HARD |
+          MASK_CLEARWAY |
+          MASK_MACRO_FRONTAGE |
+          MASK_RAIL_CORRIDOR |
+          MASK_RAIL_STATION |
+          MASK_SUPER_PARCEL)) !==
+      0
+    ) {
+      return false;
+    }
+    return true;
+  };
+
+  const dimsList: [number, number][] = rng() < 0.5 ? [[3, 2], [2, 3]] : [[2, 3], [3, 2]];
+  const sides = rng() < 0.5 ? ([-1, 1] as const) : ([1, -1] as const);
+
+  // Also avoid hugging projected straight stub ray tiles themselves so the road extends cleanly past the building
+  const stubRaySet = new Set<number>();
+  for (const st of airportStubs) {
+    for (let s = 1; s <= 10; s++) {
+      const rx = st.x + st.dirX * s;
+      const ry = st.y + st.dirY * s;
+      if (!inBounds(rx, ry)) break;
+      stubRaySet.add(idxOf(rx, ry));
+    }
+  }
+
+  for (const anc of anchors) {
+    for (const [w, h] of dimsList) {
+      for (const side of sides) {
+        for (let shift = 0; shift <= 1; shift++) {
+          const sx = anc.axis === 'H' ? anc.x - shift : side < 0 ? anc.x - w : anc.x + 1;
+          const sy = anc.axis === 'H' ? (side < 0 ? anc.y - h : anc.y + 1) : anc.y - shift;
+          let ok = true;
+          const rectTiles: TileCoord[] = [];
+          for (let dy = 0; dy < h && ok; dy++) {
+            for (let dx = 0; dx < w && ok; dx++) {
+              const tx = sx + dx;
+              const ty = sy + dy;
+              if (!isLegalConvTile(tx, ty) || stubRaySet.has(idxOf(tx, ty))) {
+                ok = false;
+                break;
+              }
+              rectTiles.push({ x: tx, y: ty });
+            }
+          }
+          if (!ok) continue;
+
+          const convIdxSet = new Set<number>();
+          for (const t of rectTiles) {
+            const ti = idxOf(t.x, t.y);
+            zoneArr[ti] = 3;
+            densityArr[ti] = Math.max(densityArr[ti], 3);
+            convIdxSet.add(ti);
+          }
+          markSetOnMask(mask, convIdxSet, MASK_MACRO_HARD);
+          pois.push({
+            type: 'convention',
+            name: `${cityName} Airport Convention Centre`,
+            icon: '🏛️',
+            x: sx + Math.floor(w / 2),
+            y: sy + Math.floor(h / 2),
+            rect: { x: sx, y: sy, w, h },
+            tiles: rectTiles,
+            weight: 74,
+            shiftPattern: 'event',
+          });
+          return true;
+        }
+      }
+    }
+  }
+  return false;
 }
 
 export function placeCivicPoisAndSchools(
@@ -47,6 +226,7 @@ export function placeCivicPoisAndSchools(
     regionalRowArr,
     airportTileSet,
     airportClearwaySet,
+    airportApproachSet,
     universityTileSet,
     portTileSet,
   } = buf;
@@ -61,12 +241,19 @@ export function placeCivicPoisAndSchools(
     const z = zoneArr[ti];
     if (z === 0 || z === 5 || z === 6) return false;
     if (opts.allowOverwriteLocal ? roadTierArr[ti] >= 2 : roadTierArr[ti] > 0) return false;
-    if (regionalRowArr[ti] > 0) return false;
+    if ((regionalRowArr[ti] ?? 0) > 0) return false;
+    if (isPlannedHighwayTile(buf, tx, ty)) return false;
     if (
       airportTileSet.has(ti) ||
       airportClearwaySet?.has(ti) ||
+      airportApproachSet?.has(ti) ||
       universityTileSet.has(ti) ||
-      portTileSet.has(ti)
+      portTileSet.has(ti) ||
+      hasMaskFlag(
+        buf.reservationMask,
+        ti,
+        MASK_MACRO_HARD | MASK_CLEARWAY | MASK_MACRO_FRONTAGE | MASK_RAIL_CORRIDOR | MASK_RAIL_STATION | MASK_SUPER_PARCEL
+      )
     ) {
       return false;
     }
@@ -462,9 +649,14 @@ export function placeCivicPoisAndSchools(
     maxRadius: 18,
   });
 
-  // Second Convention Centre near the Airport (3x2 / 2x3)
-  if (airportComplex) {
-    const airConvTargets = buildSeededRadialTargets(airportAnchor.x, airportAnchor.y, 8, 9, 20);
+  // Second Convention Centre near the Airport (fallback only if Phase 1A parkway anchor found no room)
+  const hasAirportConvention = pois.some(
+    (p) => p.type === 'convention' && p.name.includes('Airport Convention Centre')
+  );
+  if (airportComplex && !hasAirportConvention) {
+    const pwTiles = airportComplex.parkwayTiles ?? [];
+    const anchorPt = pwTiles.length > 0 ? pwTiles[pwTiles.length - 1] : airportAnchor;
+    const airConvTargets = buildSeededRadialTargets(anchorPt.x, anchorPt.y, 4, 8, 22);
     const airConvDims: [number, number][] = rng() < 0.5 ? [[3, 2], [2, 3]] : [[2, 3], [3, 2]];
     tryTargetsWithSizes(
       airConvTargets,
@@ -478,12 +670,12 @@ export function placeCivicPoisAndSchools(
         minRoadTier: 2,
         fallbackRoadTier: 1,
         minGap: 7,
-        maxRadius: 20,
+        maxRadius: 22,
       }
     );
   }
 
-  // Regional Hospitals & Exhibition Fairgrounds (with gentle seeded offset jitter)
+  // Regional Hospitals (with gentle seeded offset jitter)
   tryStampRectPOI(66 + jit(4), 70 + jit(4), 2, 2, 'hospital', 'Northview Regional Hospital', 'H', 80, 'hospital24', {
     minRoadTier: 1,
     minGap: 6,
@@ -497,302 +689,10 @@ export function placeCivicPoisAndSchools(
     minGap: 6,
   });
 
-  tryTargetsWithSizes(
-    [{ x: 73 + jit(3), y: dtY + 5 + jit(3) }],
-    [
-      [6, 6],
-      [7, 6],
-      [6, 5],
-    ],
-    'exhibition',
-    'Exhibition Fairgrounds',
-    '🎡',
-    74,
-    'event',
-    {
-      minRoadTier: 2,
-      fallbackRoadTier: 1,
-      minGap: 7,
-      maxRadius: 24,
-      allowOverwriteLocal: true,
-    }
-  );
-
-  // 3. 3-4 Contiguous Regional Malls (<= 6x6) with fictional local-street names
-  const stampContiguousMall = (
-    targetX: number,
-    targetY: number,
-    boxW: number,
-    boxH: number,
-    minTiles: number,
-    maxTiles: number,
-    minRoadTier: number,
-    name: string,
-    weight: number
-  ): boolean => {
-    const bw = Math.min(6, Math.max(3, boxW));
-    const bh = Math.min(6, Math.max(3, boxH));
-    const notchVariant = Math.floor(rng() * 4);
-
-    for (let r = 0; r <= 24; r++) {
-      for (let oy = -r; oy <= r; oy++) {
-        for (let ox = -r; ox <= r; ox++) {
-          if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;
-          const sx = targetX + ox;
-          const sy = targetY + oy;
-
-          const mask: boolean[][] = Array.from({ length: bh }, () => new Array(bw).fill(false));
-          for (let dy = 0; dy < bh; dy++) {
-            for (let dx = 0; dx < bw; dx++) {
-              mask[dy][dx] = isTileAvailable(sx + dx, sy + dy, { allowOverwriteLocal: true });
-            }
-          }
-
-          // Organic corner notch when box >= 4x4 so malls have distinct silhouettes
-          if (bw >= 4 && bh >= 4) {
-            const nw = bw >= 5 ? 2 : 1;
-            const nh = bh >= 5 ? 2 : 1;
-            for (let dy = 0; dy < nh; dy++) {
-              for (let dx = 0; dx < nw; dx++) {
-                const cx = notchVariant === 0 || notchVariant === 2 ? dx : bw - 1 - dx;
-                const cy = notchVariant < 2 ? dy : bh - 1 - dy;
-                mask[cy][cx] = false;
-              }
-            }
-            if (bw >= 5 && bh >= 5 && rng() < 0.65) {
-              const ox2 = notchVariant % 2 === 0 ? bw - 1 : 0;
-              const oy2 = notchVariant < 2 ? bh - 1 : 0;
-              mask[oy2][ox2] = false;
-            }
-          }
-
-          const seen = Array.from({ length: bh }, () => new Array(bw).fill(false));
-          let bestComp: TileCoord[] = [];
-          for (let sy0 = 0; sy0 < bh; sy0++) {
-            for (let sx0 = 0; sx0 < bw; sx0++) {
-              if (!mask[sy0][sx0] || seen[sy0][sx0]) continue;
-              const q: [number, number][] = [[sx0, sy0]];
-              seen[sy0][sx0] = true;
-              const comp: TileCoord[] = [];
-              let head = 0;
-              while (head < q.length) {
-                const [cx, cy] = q[head++];
-                comp.push({ x: sx + cx, y: sy + cy });
-                for (const [ddx, ddy] of [
-                  [1, 0],
-                  [-1, 0],
-                  [0, 1],
-                  [0, -1],
-                ]) {
-                  const nx = cx + ddx;
-                  const ny = cy + ddy;
-                  if (nx >= 0 && nx < bw && ny >= 0 && ny < bh && mask[ny][nx] && !seen[ny][nx]) {
-                    seen[ny][nx] = true;
-                    q.push([nx, ny]);
-                  }
-                }
-              }
-              if (comp.length > bestComp.length) bestComp = comp;
-            }
-          }
-
-          if (bestComp.length < minTiles) continue;
-          if (bestComp.length > maxTiles) bestComp = bestComp.slice(0, maxTiles);
-
-          let minX = bestComp[0].x;
-          let maxX = bestComp[0].x;
-          let minY = bestComp[0].y;
-          let maxY = bestComp[0].y;
-          for (const t of bestComp) {
-            if (t.x < minX) minX = t.x;
-            if (t.x > maxX) maxX = t.x;
-            if (t.y < minY) minY = t.y;
-            if (t.y > maxY) maxY = t.y;
-          }
-          const rw = maxX - minX + 1;
-          const rh = maxY - minY + 1;
-          if (rw < 3 || rh < 3 || rw > 6 || rh > 6) continue;
-
-          const compSet = new Set(bestComp.map((t) => idxOf(t.x, t.y)));
-          let hasRoadFrontage = false;
-          for (const t of bestComp) {
-            for (const [ddx, ddy] of [
-              [1, 0],
-              [-1, 0],
-              [0, 1],
-              [0, -1],
-            ]) {
-              const ax = t.x + ddx;
-              const ay = t.y + ddy;
-              if (!inBounds(ax, ay)) continue;
-              const ai = idxOf(ax, ay);
-              if (compSet.has(ai)) continue;
-              const art = roadTierArr[ai];
-              if (isSurfaceRoadTier(art) && art >= minRoadTier) {
-                hasRoadFrontage = true;
-                break;
-              }
-            }
-            if (hasRoadFrontage) break;
-          }
-          if (!hasRoadFrontage) continue;
-
-          const cxAvg = bestComp.reduce((s, t) => s + t.x, 0) / bestComp.length;
-          const cyAvg = bestComp.reduce((s, t) => s + t.y, 0) / bestComp.length;
-          if (!isSeparatedFromPois(cxAvg, cyAvg, 9)) continue;
-
-          clearLocalAndStampTiles(bestComp, 6, 3);
-          let anchor = bestComp[0];
-          let bestDist = Infinity;
-          for (const t of bestComp) {
-            const d = Math.hypot(t.x - cxAvg, t.y - cyAvg);
-            if (d < bestDist) {
-              bestDist = d;
-              anchor = t;
-            }
-          }
-
-          pois.push({
-            x: anchor.x,
-            y: anchor.y,
-            rect: { x: minX, y: minY, w: rw, h: rh },
-            tiles: bestComp,
-            type: 'mall',
-            name,
-            icon: '🛍️',
-            weight,
-            shiftPattern: 'retail',
-          });
-          return true;
-        }
-      }
-    }
-    return false;
-  };
-
-  const usedMallNames = new Set<string>();
-  const cleanStreetBase = (rawName: string): string =>
-    rawName.replace(/\s+(St|Ave|Rd|Blvd|Pkwy|Dr|Way|Cres|Line)$/i, '').trim();
-  const findNearestSurfaceStreetBase = (cx: number, cy: number): string | null => {
-    let bestTier = -1;
-    let bestDist = Infinity;
-    let bestName: string | null = null;
-    for (let dy = -6; dy <= 6; dy++) {
-      for (let dx = -6; dx <= 6; dx++) {
-        const nx = cx + dx;
-        const ny = cy + dy;
-        if (!inBounds(nx, ny)) continue;
-        const ni = idxOf(nx, ny);
-        const rt = roadTierArr[ni];
-        if (!isSurfaceRoadTier(rt) || rt < 2) continue;
-        const ax = roadAxisArr[ni];
-        const raw =
-          ax === 'V'
-            ? buf.vStreetNames[nx] || buf.hStreetNames[ny]
-            : buf.hStreetNames[ny] || buf.vStreetNames[nx];
-        if (!raw) continue;
-        const d = Math.hypot(dx, dy);
-        if (rt > bestTier || (rt === bestTier && d < bestDist)) {
-          bestTier = rt;
-          bestDist = d;
-          bestName = cleanStreetBase(raw);
-        }
-      }
-    }
-    return bestName;
-  };
-  const pickMallName = (cx: number, cy: number, isDowntown: boolean): string => {
-    if (isDowntown) {
-      const dtOpts = [
-        `${cityName} City Centre`,
-        `${cityName} Galleria`,
-        `The ${cityName} Exchange`,
-      ];
-      const chosen = dtOpts[Math.floor(rng() * dtOpts.length)];
-      usedMallNames.add(chosen);
-      return chosen;
-    }
-    const streetBase = findNearestSurfaceStreetBase(cx, cy);
-    const suffixes = ['Town Centre', 'Square', 'Commons', 'Promenade'];
-    if (streetBase) {
-      for (const suf of suffixes) {
-        const cand = `${streetBase} ${suf}`;
-        if (!usedMallNames.has(cand)) {
-          usedMallNames.add(cand);
-          return cand;
-        }
-      }
-    }
-    const fallbacks = [
-      'Northgate Mills',
-      'Cedarbrook Crossing',
-      'Westview Promenade',
-      'Oakridge Galleria',
-      'Highland Commons',
-      'Maplewood Market',
-    ];
-    for (const fb of fallbacks) {
-      if (!usedMallNames.has(fb)) {
-        usedMallNames.add(fb);
-        return fb;
-      }
-    }
-    return `${cityName} Regional Centre`;
-  };
-
-  stampContiguousMall(dtX - 4, dtY - 10, 5, 4, 12, 18, 2, pickMallName(dtX - 2, dtY - 8, true), 88);
-  stampContiguousMall(68, 72, 6, 5, 16, 24, 2, pickMallName(71, 74, false), 84);
-  stampContiguousMall(134, 48, 5, 6, 15, 24, 2, pickMallName(136, 51, false), 82);
-  stampContiguousMall(198, 56, 6, 6, 16, 24, 2, pickMallName(201, 59, false), 84);
-
   placePOI(38, 122, 'industrial', 'Westport Logistics & Tech Park', '🏭', 76, 'industrial');
   placePOI(218, 84, 'industrial', 'Eastside Manufacturing Park', '🏭', 72, 'industrial');
 
-  // 4. Outer-Suburban 7x8 (or 8x7) Metro Zoo (strictly >= 65 tiles from downtown core)
-  const zooCandidates: TileCoord[] = [];
-  const zooSectorAngles = [
-    -Math.PI * 0.85,
-    -Math.PI * 0.65,
-    -Math.PI * 0.5,
-    -Math.PI * 0.35,
-    -Math.PI * 0.15,
-    Math.PI * 0.08,
-    Math.PI * 0.92,
-  ];
-  for (const ang of zooSectorAngles) {
-    for (const dist of [68, 78, 88]) {
-      const zx = Math.round(dtX + Math.cos(ang + (rng() - 0.5) * 0.2) * dist);
-      const zy = Math.round(dtY + Math.sin(ang + (rng() - 0.5) * 0.2) * dist);
-      if (zx >= 10 && zx <= GRID_W - 18 && zy >= 10 && zy <= GRID_H - 42) {
-        zooCandidates.push({ x: zx, y: zy });
-      }
-    }
-  }
-  zooCandidates.sort(() => rng() - 0.5);
-  const zooDims: [number, number][] =
-    rng() < 0.5
-      ? [[7, 8], [8, 7], [7, 7], [6, 8]]
-      : [[8, 7], [7, 8], [7, 7], [8, 6]];
-  const placedZoo = tryTargetsWithSizes(
-    zooCandidates,
-    zooDims,
-    'park_zoo',
-    'Highland Park & Metro Zoo',
-    '🦁',
-    74,
-    'weekend',
-    {
-      minRoadTier: 2,
-      fallbackRoadTier: 1,
-      minGap: 11,
-      maxRadius: 14,
-      allowOverwriteLocal: true,
-      zoneVal: 5,
-      densityVal: 0,
-      minDistFromDowntown: 65,
-    }
-  );
-  if (!placedZoo) {
+  if (!pois.some((p) => p.type === 'park_zoo')) {
     placePOI(178 + jit(18), 22 + jit(6), 'park_zoo', 'Highland Park & Metro Zoo', '🦁', 74, 'weekend');
   }
 
@@ -934,6 +834,48 @@ export function placeCivicPoisAndSchools(
   gradeSchoolSpecs.forEach((gs, idx) => {
     tryStampSchool(gs.x, gs.y, gs.w, gs.h, 'grade_school', gs.name, `gs_${idx + 1}`);
   });
+
+  // 6. Native Block-Interior Pocket Parks (2x2 .. 4x4) fitted cleanly without cutting streets
+  const parkDims: [number, number][] = [
+    [2, 2], [2, 2], [2, 2], [2, 2],
+    [2, 3], [3, 2], [2, 3],
+    [3, 3], [3, 3],
+    [3, 4], [4, 3],
+    [4, 4],
+  ];
+  let parkAttempts = 0;
+  let parksCreated = 0;
+  while (parkAttempts < 420 && parksCreated < 54) {
+    parkAttempts++;
+    const [pw, ph] = parkDims[Math.floor(rng() * parkDims.length)];
+    const px = 14 + Math.floor(rng() * (GRID_W - 28));
+    const py = 14 + Math.floor(rng() * (GRID_H - 42));
+    const centerZone = zoneArr[idxOf(px + 1, py + 1)];
+    if (centerZone === 1 && rng() < 0.72) continue;
+
+    if (!canPlaceRect(px, py, pw, ph, { allowOverwriteLocal: false })) continue;
+    let borderParkHit = false;
+    for (let dy = -1; dy <= ph && !borderParkHit; dy++) {
+      for (let dx = -1; dx <= pw; dx++) {
+        if (dx >= 0 && dx < pw && dy >= 0 && dy < ph) continue;
+        const bx = px + dx;
+        const by = py + dy;
+        if (!inBounds(bx, by) || zoneArr[idxOf(bx, by)] === 5) {
+          borderParkHit = true;
+          break;
+        }
+      }
+    }
+    if (borderParkHit) continue;
+    for (let dy = 0; dy < ph; dy++) {
+      for (let dx = 0; dx < pw; dx++) {
+        const ti = idxOf(px + dx, py + dy);
+        zoneArr[ti] = 5;
+        densityArr[ti] = 0;
+      }
+    }
+    parksCreated++;
+  }
 
   return schools;
 }

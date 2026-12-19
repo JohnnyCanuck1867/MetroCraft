@@ -12,12 +12,14 @@ import {
 import { APP_VERSION } from '../version';
 import {
   placeAirportComplex,
+  placeAirportConventionCentreOnParkway,
   placeCivicPoisAndSchools,
   placeFerryTerminalsAndRoute,
   placePortComplex,
   placeUnionHub,
   placeUniversityComplex,
 } from './city/campusAndPoiGen';
+import { createCorridorManifest, realizeCorridorManifest } from './city/corridorManifest';
 import {
   CityGridBuffers,
   classifyRegionalCrossings,
@@ -27,12 +29,16 @@ import {
   inBounds,
   mulberry32,
 } from './city/genHelpers';
-import { placeBeachesMarinaAndIslandLife } from './city/islandAndBeachGen';
-import { generateRegionalRailLines } from './city/regionalRailGen';
 import {
-  buildInitialRoadsParksAndHighways,
-  finalizeSurfaceRoadConnectivity,
-} from './city/roadGridGen';
+  placeBeachesMarinaAndIslandLife,
+  placeLakeshoreMarina,
+} from './city/islandAndBeachGen';
+import { createReservationMask } from './city/macroReservation';
+import { alignPortInternalSpurs } from './city/portGen';
+import { generateRegionalRailLines } from './city/regionalRailGen';
+import { finalizeRoadAndRailNetwork } from './city/roadGridGen';
+import { placePhase1BSuperParcels } from './city/superParcelGen';
+import { subdivideSuperblocksAndConnectStubs } from './city/superblockSubdiv';
 
 export { idxOf, inBounds, mulberry32, computeCityPopulation, computeWaterFerryPath };
 
@@ -74,12 +80,6 @@ export function generateNewCity(
 
   const dtX = Math.floor(GRID_W * 0.48);
   const dtY = Math.floor(GRID_H * 0.62);
-  for (const ay of [22, 48, 74, 96, dtY, dtY + 19]) {
-    if (ay + 1 < GRID_H) hStreetNames[ay + 1] = hStreetNames[ay];
-  }
-  for (const ax of [28, 62, 94, dtX, 156, 196, 228]) {
-    if (ax + 1 < GRID_W) vStreetNames[ax + 1] = vStreetNames[ax];
-  }
   const bridges: { x: number; y: number; axis: string; tier: number }[] = [];
 
   // Seeded 2D smooth value noise + fBm for organic terrain & non-circular urban districts
@@ -250,8 +250,53 @@ export function generateNewCity(
     1.0
   );
 
-  const majorArterialYs = [48, 74, 96, dtY];
-  const majorArterialXs = [62, 94, dtX, 156, 196];
+  const islandTileSet = new Set<number>();
+  const buf: CityGridBuffers = {
+    cityName,
+    rng,
+    dtX,
+    dtY,
+    zoneArr,
+    densityArr,
+    roadTierArr,
+    roadGradeArr,
+    roadAxisArr,
+    regionalRowArr,
+    elevArr,
+    demandArr,
+    congArr,
+    accArr,
+    todArr,
+    islandTileSet,
+    airportTileSet: new Set<number>(),
+    airportClearwaySet: new Set<number>(),
+    airportApproachSet: new Set<number>(),
+    universityTileSet: new Set<number>(),
+    portTileSet: new Set<number>(),
+    airportFrontageSet: new Set<number>(),
+    portFrontageSet: new Set<number>(),
+    bridges,
+    hStreetNames,
+    vStreetNames,
+    highwayNames,
+    shuffledStreets,
+  };
+
+  // Sync CorridorManifest early so zoning corridorBoost aligns with planned arterials & highways
+  const corridorManifest = createCorridorManifest(buf);
+  buf.plannedHighways = {
+    hY: corridorManifest.hHighway.coord,
+    vX: corridorManifest.vHighway.coord,
+    vMaxY: corridorManifest.southHighwayTerminusY - 1,
+    rampXs: corridorManifest.rampXs,
+    rampYs: corridorManifest.rampYs,
+  };
+  buf.plannedArterials = {
+    hYs: corridorManifest.hArterials.map((a) => a.baseCoord),
+    vXs: corridorManifest.vArterials.map((a) => a.baseCoord),
+  };
+  const majorArterialYs = corridorManifest.majorArterialYs;
+  const majorArterialXs = corridorManifest.majorArterialXs;
 
   // 1. Terrain: Great Lake waterfront, Harbour Island(s), River Ravine & Escarpment
   const getBayShoreY = (x: number) =>
@@ -273,7 +318,6 @@ export function generateNewCity(
   const island2Rx = 6.2 + rng() * 2.2;
   const island2Ry = 2.6 + rng() * 0.6;
 
-  const islandTileSet = new Set<number>();
   for (let y = 0; y < GRID_H; y++) {
     for (let x = 0; x < GRID_W; x++) {
       const i = idxOf(x, y);
@@ -295,7 +339,7 @@ export function generateNewCity(
       const distRavine = Math.abs(x - ravineX);
 
       let isWater = y > shoreY && !isIsland;
-      if (!isWater && distRavine < 2.1 && y > 14) {
+      if (!isWater && distRavine < 2.1) {
         isWater = true;
       }
 
@@ -405,59 +449,52 @@ export function generateNewCity(
     }
   }
 
-  const buf: CityGridBuffers = {
-    cityName,
-    rng,
-    dtX,
-    dtY,
-    zoneArr,
-    densityArr,
-    roadTierArr,
-    roadGradeArr,
-    roadAxisArr,
-    regionalRowArr,
-    elevArr,
-    demandArr,
-    congArr,
-    accArr,
-    todArr,
-    islandTileSet,
-    airportTileSet: new Set<number>(),
-    airportClearwaySet: new Set<number>(),
-    universityTileSet: new Set<number>(),
-    portTileSet: new Set<number>(),
-    airportFrontageSet: new Set<number>(),
-    portFrontageSet: new Set<number>(),
-    bridges,
-    hStreetNames,
-    vStreetNames,
-    highwayNames,
-    shuffledStreets,
-  };
+  // Initialize reservation mask & stub registry for Reserve -> Rail First -> Skeleton -> Subdivide pipeline
+  buf.reservationMask = createReservationMask(zoneArr, islandTileSet);
+  buf.connectorStubs = [];
+  buf.isPreRoadPhase = true;
 
-  // 2. Road Network, Parks, Highways, Airport, University & Port/Harbour
-  const roadMeta = buildInitialRoadsParksAndHighways(buf);
-  const { airportComplex, airportAnchor } = placeAirportComplex(buf);
-  const { universityComplex, universityAnchor } = placeUniversityComplex(buf);
-  const portComplex = placePortComplex(buf);
-  finalizeSurfaceRoadConnectivity(buf, roadMeta, airportComplex, universityComplex);
-
-  // 3. Union Station Complex + Regional Commuter Rail (1-4 lines + ROW)
+  // Phase 1A: Regional Rail & Union Hub FIRST, followed by Macro Facilities & Shoreline Docks
   const pois: POI[] = [];
   const unionInfo = placeUnionHub(buf, pois);
   const regionalLines = generateRegionalRailLines(buf, unionInfo);
+  const { airportComplex, airportAnchor } = placeAirportComplex(buf);
+  placeAirportConventionCentreOnParkway(buf, pois, airportComplex);
+  const { universityComplex, universityAnchor } = placeUniversityComplex(buf);
+  const portComplex = placePortComplex(buf);
+  const { ferryTerminals, ferryCalc } = placeFerryTerminalsAndRoute(buf, pois);
+  placeLakeshoreMarina(buf, pois);
+  buf.isPreRoadPhase = false;
 
-  // 4. Civic POIs & Schools (placed AFTER Regional Rail ROW)
+  // Phase 2: Realize Arterial/Highway Skeleton + Shared River Bridges + High-Tier Portal Connectors
+  realizeCorridorManifest(buf, corridorManifest);
+
+  // Phase 1B: Reserve > 4x4 Super-Parcels (Anchor Major Parks, Metro Zoo, Exhibition, Malls)
+  const anchorParks = placePhase1BSuperParcels(buf, pois);
+
+  // Phase 3: Subdivide bounded superblocks into Collectors/Locals & connect remaining ConnectorStubs
+  subdivideSuperblocksAndConnectStubs(buf, corridorManifest);
+  alignPortInternalSpurs(buf, portComplex);
+
+  // Phase 4: Fit <= 4x4 Civic POIs/Schools/Pocket Parks, run Single Finalize Pass, classify crossings & beaches
   const schools = placeCivicPoisAndSchools(
     buf,
     pois,
-    roadMeta.anchorParks,
+    anchorParks,
     airportComplex,
     airportAnchor,
     universityComplex,
     universityAnchor,
     portComplex
   );
+
+  finalizeRoadAndRailNetwork(buf, {
+    manifest: corridorManifest,
+    airportComplex,
+    universityComplex,
+    unionSpot: unionInfo.unionSpot,
+    regionalLines,
+  });
 
   const regionalCrossings = classifyRegionalCrossings({
     zoneArr,
@@ -481,15 +518,11 @@ export function generateNewCity(
     }
   }
 
-  // 5. 2x2 Waterfront & Island Ferry Terminals + Smooth Water-Bound Ferry Route
-  const { ferryTerminals, ferryCalc } = placeFerryTerminalsAndRoute(buf, pois);
-
-  // 6. Beaches, 4x4/4x5 Marina/Yacht Club, Size-Scaled Island POIs, Cottages, Island & Park Footpaths
   const { beachTiles, islandTiles, footpathPolylines } = placeBeachesMarinaAndIslandLife(
     buf,
     pois,
     ferryTerminals,
-    roadMeta.anchorParks
+    anchorParks
   );
 
   const initialStations = [
@@ -587,7 +620,7 @@ export function generateNewCity(
     projects: [],
     activeDraftProjectId: null,
     pois,
-    majorParks: roadMeta.anchorParks.map((ap) => ({
+    majorParks: anchorParks.map((ap) => ({
       name: ap.name,
       rect: { x: ap.x, y: ap.y, w: ap.w, h: ap.h },
     })),

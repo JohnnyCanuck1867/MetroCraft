@@ -8,6 +8,7 @@ import {
   isDividedTwoTileRoadTier,
   isSurfaceRoadTier,
 } from '../../types/game';
+import type { ConnectorStub } from './macroReservation';
 
 export function idxOf(x: number, y: number): number {
   return y * GRID_W + x;
@@ -219,6 +220,7 @@ export interface CityGridBuffers {
   islandTileSet: Set<number>;
   airportTileSet: Set<number>;
   airportClearwaySet?: Set<number>;
+  airportApproachSet?: Set<number>;
   universityTileSet: Set<number>;
   portTileSet: Set<number>;
   airportFrontageSet: Set<number>;
@@ -228,6 +230,20 @@ export interface CityGridBuffers {
   vStreetNames: string[];
   highwayNames: Record<string, string>;
   shuffledStreets: string[];
+  isPreRoadPhase?: boolean;
+  reservationMask?: Uint8Array;
+  connectorStubs?: ConnectorStub[];
+  plannedHighways?: {
+    hY: number;
+    vX: number;
+    vMaxY: number;
+    rampXs?: number[];
+    rampYs?: number[];
+  };
+  plannedArterials?: {
+    hYs: number[];
+    vXs: number[];
+  };
 }
 
 export function markAxis(roadAxisArr: string[], i: number, axis: 'H' | 'V'): void {
@@ -400,7 +416,20 @@ export function findNonRoadParcel(
   requireSurfaceRoadAccess = false,
   avoidRegionalRow = true
 ): TileCoord {
-  const { zoneArr, roadTierArr, regionalRowArr, airportTileSet, universityTileSet, portTileSet } = buf;
+  const {
+    zoneArr,
+    roadTierArr,
+    regionalRowArr,
+    airportTileSet,
+    airportClearwaySet,
+    airportApproachSet,
+    universityTileSet,
+    portTileSet,
+    reservationMask,
+  } = buf;
+  const hasAnyRoad = buf.isPreRoadPhase
+    ? false
+    : !reservationMask || roadTierArr.some((t) => isSurfaceRoadTier(t));
   for (let r = 0; r <= 18; r++) {
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
@@ -411,8 +440,19 @@ export function findNonRoadParcel(
         if (zoneArr[ci] === 0 || roadTierArr[ci] > 0) continue;
         if (!allowPark && zoneArr[ci] === 5) continue;
         if (avoidRegionalRow && regionalRowArr[ci] > 0) continue;
-        if (airportTileSet.has(ci) || universityTileSet.has(ci) || portTileSet.has(ci)) continue;
-        if (requireSurfaceRoadAccess) {
+        if (
+          airportTileSet.has(ci) ||
+          airportClearwaySet?.has(ci) ||
+          airportApproachSet?.has(ci) ||
+          universityTileSet.has(ci) ||
+          portTileSet.has(ci)
+        ) {
+          continue;
+        }
+        if (reservationMask && (reservationMask[ci] & ((1 << 2) | (1 << 3) | (1 << 6) | (1 << 7))) !== 0) {
+          continue;
+        }
+        if (requireSurfaceRoadAccess && hasAnyRoad) {
           let touchesSurface = false;
           for (const [rx, ry] of BFS_DIRS) {
             if (!inBounds(cx + rx, cy + ry)) continue;
@@ -683,13 +723,23 @@ export function cleanDividedArterialPairsAndTransitions(buf: CityGridBuffers): v
           } else {
             roadTierArr[ti] = 2;
           }
+        } else {
+          const nRoad = y > 0 && isSurfaceRoadTier(roadTierArr[idxOf(x, y - 1)]);
+          const sRoad = y + 1 < GRID_H && isSurfaceRoadTier(roadTierArr[idxOf(x, y + 1)]);
+          const wRoad = x > 0 && isSurfaceRoadTier(roadTierArr[idxOf(x - 1, y)]);
+          const eRoad = x + 1 < GRID_W && isSurfaceRoadTier(roadTierArr[idxOf(x + 1, y)]);
+          if ((nRoad && sRoad) || (wRoad && eRoad)) {
+            roadTierArr[ti] = 2;
+          } else {
+            clearRoadTile(x, y);
+          }
         }
       }
     }
   }
 
-  // Pass 2: Trim very short (<= 3 tile) dead-end divided coastal stubs cleanly back to their last cross street
-  const trimCoastalStub = (isHoriz: boolean, x: number, y: number, dir: -1 | 1) => {
+  // Pass 2: Trim dead-end divided arterial/concession stubs (water, clearway, mid-block) cleanly back to their last cross street
+  const trimDeadEndDividedStub = (isHoriz: boolean, x: number, y: number, dir: -1 | 1) => {
     const x0 = x;
     const y0 = y;
     const x1 = isHoriz ? x : x + 1;
@@ -697,18 +747,14 @@ export function cleanDividedArterialPairsAndTransitions(buf: CityGridBuffers): v
     if (!isDiv(x0, y0) || !isDiv(x1, y1)) return;
     const endX = x0 + (isHoriz ? dir : 0);
     const endY = y0 + (isHoriz ? 0 : dir);
-    if (inBounds(endX, endY) && roadTierArr[idxOf(endX, endY)] !== 0) return;
     const end2X = x1 + (isHoriz ? dir : 0);
     const end2Y = y1 + (isHoriz ? 0 : dir);
-    if (inBounds(end2X, end2Y) && roadTierArr[idxOf(end2X, end2Y)] !== 0) return;
-
-    const hitsWater =
-      (inBounds(endX, endY) && zoneArr[idxOf(endX, endY)] === 0) ||
-      (inBounds(end2X, end2Y) && zoneArr[idxOf(end2X, end2Y)] === 0);
-    if (!hitsWater) return;
+    // Preserve map-edge outlets reaching off-grid borders
+    if (!inBounds(endX, endY) || !inBounds(end2X, end2Y)) return;
+    if (roadTierArr[idxOf(endX, endY)] !== 0 || roadTierArr[idxOf(end2X, end2Y)] !== 0) return;
 
     const stubCoords: [number, number][] = [];
-    for (let step = 0; step <= 3; step++) {
+    for (let step = 0; step <= 14; step++) {
       const cx0 = x0 - (isHoriz ? dir * step : 0);
       const cy0 = y0 - (isHoriz ? 0 : dir * step);
       const cx1 = x1 - (isHoriz ? dir * step : 0);
@@ -716,7 +762,12 @@ export function cleanDividedArterialPairsAndTransitions(buf: CityGridBuffers): v
       if (!isDiv(cx0, cy0) || !isDiv(cx1, cy1)) break;
       const i0 = idxOf(cx0, cy0);
       const i1 = idxOf(cx1, cy1);
-      if (airportFrontageSet.has(i0) || portFrontageSet.has(i0) || airportFrontageSet.has(i1) || portFrontageSet.has(i1)) {
+      if (
+        airportFrontageSet.has(i0) ||
+        portFrontageSet.has(i0) ||
+        airportFrontageSet.has(i1) ||
+        portFrontageSet.has(i1)
+      ) {
         return;
       }
       const hasPerp = isHoriz
@@ -734,21 +785,28 @@ export function cleanDividedArterialPairsAndTransitions(buf: CityGridBuffers): v
     }
   };
 
-  for (let y = 1; y < GRID_H - 1; y++) {
-    for (let x = 1; x < GRID_W - 1; x++) {
-      if (isDiv(x, y) && isDiv(x + 1, y)) {
-        trimCoastalStub(false, x, y, 1);
-        trimCoastalStub(false, x, y, -1);
-      }
-      if (isDiv(x, y) && isDiv(x, y + 1)) {
-        trimCoastalStub(true, x, y, 1);
-        trimCoastalStub(true, x, y, -1);
+  for (let trimPass = 0; trimPass < 2; trimPass++) {
+    for (let y = 1; y < GRID_H - 1; y++) {
+      for (let x = 1; x < GRID_W - 1; x++) {
+        if (isDiv(x, y) && isDiv(x + 1, y)) {
+          trimDeadEndDividedStub(false, x, y, 1);
+          trimDeadEndDividedStub(false, x, y, -1);
+        }
+        if (isDiv(x, y) && isDiv(x, y + 1)) {
+          trimDeadEndDividedStub(true, x, y, 1);
+          trimDeadEndDividedStub(true, x, y, -1);
+        }
       }
     }
   }
 
-  // Pass 3: Snap ~95% of mid-block 1<->2 tile width transitions to cross-street intersections
-  const canPaintTwinLand = (tx: number, ty: number): boolean => {
+  // Pass 3: Snap mid-block 1<->2 tile width transitions cleanly to cross-street intersections
+  const canPaintTwinLand = (
+    tx: number,
+    ty: number,
+    isHoriz: boolean,
+    outerSide: -1 | 1
+  ): boolean => {
     if (!inBounds(tx, ty)) return false;
     const ti = idxOf(tx, ty);
     if (
@@ -758,16 +816,32 @@ export function cleanDividedArterialPairsAndTransitions(buf: CityGridBuffers): v
       airportTileSet.has(ti) ||
       airportClearwaySet?.has(ti) ||
       universityTileSet.has(ti) ||
-      portTileSet.has(ti)
+      portTileSet.has(ti) ||
+      airportFrontageSet.has(ti) ||
+      portFrontageSet.has(ti)
     ) {
       return false;
     }
-    return roadTierArr[ti] < 5;
+    if (roadTierArr[ti] >= 5) return false;
+    // Never paint a twin lane directly parallel-adjacent to another surface road on the outer side
+    const ox = tx + (isHoriz ? 0 : outerSide);
+    const oy = ty + (isHoriz ? outerSide : 0);
+    if (inBounds(ox, oy)) {
+      const oi = idxOf(ox, oy);
+      if (isSurfaceRoadTier(roadTierArr[oi])) {
+        const axNeed = isHoriz ? 'H' : 'V';
+        if (roadAxisArr[oi] === axNeed || roadAxisArr[oi] === 'X' || isDiv(ox, oy)) {
+          return false;
+        }
+      }
+    }
+    return true;
   };
 
   const snapAxisTransitions = (isHoriz: boolean) => {
     const outerMax = isHoriz ? GRID_H - 1 : GRID_W - 1;
     const innerMax = isHoriz ? GRID_W - 2 : GRID_H - 2;
+    const axNeed = isHoriz ? 'H' : 'V';
     for (let b = 1; b < outerMax; b++) {
       for (let p = 1; p < innerMax; p++) {
         const x0 = isHoriz ? p : b;
@@ -775,21 +849,27 @@ export function cleanDividedArterialPairsAndTransitions(buf: CityGridBuffers): v
         const x1 = isHoriz ? p : b + 1;
         const y1 = isHoriz ? b + 1 : p;
         if (!isDiv(x0, y0) || !isDiv(x1, y1)) continue;
+        const a0 = roadAxisArr[idxOf(x0, y0)];
+        const a1 = roadAxisArr[idxOf(x1, y1)];
+        if ((a0 !== axNeed && a0 !== 'X') || (a1 !== axNeed && a1 !== 'X')) continue;
         const divTier = Math.max(3, Math.min(4, roadTierArr[idxOf(x0, y0)]));
 
-        // Require genuine longitudinal divided corridor depth (at least 3 consecutive divided slices)
-        let backCorridorDepth = 0;
-        for (let s = 1; s <= 4; s++) {
-          const bx = x0 - (isHoriz ? 0 : s);
-          const by = y0 - (isHoriz ? s : 0);
-          const b1x = x1 - (isHoriz ? 0 : s);
-          const b1y = y1 - (isHoriz ? s : 0);
-          if (isDiv(bx, by) && isDiv(b1x, b1y)) backCorridorDepth++;
-          else break;
-        }
-        if (backCorridorDepth < 2) continue;
-
         for (const dir of [-1, 1] as const) {
+          // Require genuine longitudinal divided corridor depth along -dir on the SAME axis
+          let backCorridorDepth = 0;
+          for (let s = 1; s <= 4; s++) {
+            const bx = x0 - (isHoriz ? dir * s : 0);
+            const by = y0 - (isHoriz ? 0 : dir * s);
+            const b1x = x1 - (isHoriz ? dir * s : 0);
+            const b1y = y1 - (isHoriz ? 0 : dir * s);
+            if (!isDiv(bx, by) || !isDiv(b1x, b1y)) break;
+            const ba0 = roadAxisArr[idxOf(bx, by)];
+            const ba1 = roadAxisArr[idxOf(b1x, b1y)];
+            if ((ba0 !== axNeed && ba0 !== 'X') || (ba1 !== axNeed && ba1 !== 'X')) break;
+            backCorridorDepth++;
+          }
+          if (backCorridorDepth < 2) continue;
+
           const nx0 = x0 + (isHoriz ? dir : 0);
           const ny0 = y0 + (isHoriz ? 0 : dir);
           const nx1 = x1 + (isHoriz ? dir : 0);
@@ -808,7 +888,7 @@ export function cleanDividedArterialPairsAndTransitions(buf: CityGridBuffers): v
           // Always prioritize trimming back short stubs to the previous cross-street first
           let backDist = -1;
           let canTrimBack = true;
-          for (let step = 0; step <= 5; step++) {
+          for (let step = 0; step <= 12; step++) {
             const bx0 = x0 - (isHoriz ? dir * step : 0);
             const by0 = y0 - (isHoriz ? 0 : dir * step);
             const bx1 = x1 - (isHoriz ? dir * step : 0);
@@ -854,6 +934,7 @@ export function cleanDividedArterialPairsAndTransitions(buf: CityGridBuffers): v
           // Otherwise try extending forward strictly up to 4 tiles if safely landing on an existing cross street
           let extDist = -1;
           let extValid = true;
+          const outerSide: -1 | 1 = singleInLane1 ? -1 : 1;
           for (let step = 1; step <= 4; step++) {
             const cx0 = x0 + (isHoriz ? dir * step : 0);
             const cy0 = y0 + (isHoriz ? 0 : dir * step);
@@ -870,7 +951,7 @@ export function cleanDividedArterialPairsAndTransitions(buf: CityGridBuffers): v
               extValid = false;
               break;
             }
-            if (!canPaintTwinLand(cAddX, cAddY)) {
+            if (!canPaintTwinLand(cAddX, cAddY, isHoriz, outerSide)) {
               extValid = false;
               break;
             }
@@ -899,15 +980,6 @@ export function cleanDividedArterialPairsAndTransitions(buf: CityGridBuffers): v
               if (roadTierArr[i1] < divTier) roadTierArr[i1] = divTier;
               markAxis(roadAxisArr, i0, isHoriz ? 'H' : 'V');
               markAxis(roadAxisArr, i1, isHoriz ? 'H' : 'V');
-            }
-          } else {
-            // Residual mid-block tip: apply narrower speed tier without widening
-            const dropX = singleInLane1 ? x0 : x1;
-            const dropY = singleInLane1 ? y0 : y1;
-            const narrowTier = Math.max(1, Math.min(2, singleInLane1 ? tN1 : tN0));
-            const dropIdx = idxOf(dropX, dropY);
-            if (roadTierArr[dropIdx] > narrowTier) {
-              roadTierArr[dropIdx] = narrowTier;
             }
           }
         }

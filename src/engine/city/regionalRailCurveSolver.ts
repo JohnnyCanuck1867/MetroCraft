@@ -1,6 +1,12 @@
-import { GRID_H, GRID_W, RegionalLine, TileCoord } from '../../types/game';
+import { GRID_H, GRID_W, RegionalLine, TileCoord, isSurfaceRoadTier } from '../../types/game';
 import { sampleRegionalCurveTileCenters } from '../regionalCurve';
 import { CityGridBuffers, findNonRoadParcel, idxOf, inBounds } from './genHelpers';
+import {
+  MASK_RAIL_CORRIDOR,
+  MASK_RAIL_STATION,
+  ensureReservationState,
+  isPlannedHighwayTile,
+} from './macroReservation';
 import {
   AIRPORT_CURVE_PAD,
   MAX_CURVE_ROAD_RUN,
@@ -23,7 +29,11 @@ export function findClearRegionalParcel(
     airportTileSet,
     universityTileSet,
     portTileSet,
+    reservationMask,
   } = buf;
+  const hasAnyRoad = buf.isPreRoadPhase
+    ? false
+    : !reservationMask || roadTierArr.some((t) => isSurfaceRoadTier(t));
   let bestPt: TileCoord | null = null;
   let bestScore = -1e9;
   for (let r = 0; r <= 15; r++) {
@@ -36,21 +46,24 @@ export function findClearRegionalParcel(
         const ci = idxOf(cx, cy);
         if (zoneArr[ci] === 0 || zoneArr[ci] === 5 || roadTierArr[ci] > 0) continue;
         if (airportTileSet.has(ci) || universityTileSet.has(ci) || portTileSet.has(ci)) continue;
+        if (isPlannedHighwayTile(buf, cx, cy)) continue;
         if (hazards.minDistToRamps(cx + 0.5, cy + 0.5) < 3.2) continue;
         if (hazards.minDistToAirport(cx + 0.5, cy + 0.5) < 2.2) continue;
         if (hazards.isNearWater(cx, cy, 2)) continue;
-        let touchesSurface = false;
-        for (const [rx, ry] of [
-          [1, 0],
-          [-1, 0],
-          [0, 1],
-          [0, -1],
-        ]) {
-          if (!inBounds(cx + rx, cy + ry)) continue;
-          const rt = roadTierArr[idxOf(cx + rx, cy + ry)];
-          if (rt >= 1 && rt <= 4) {
-            touchesSurface = true;
-            break;
+        let touchesSurface = !hasAnyRoad;
+        if (hasAnyRoad) {
+          for (const [rx, ry] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+          ]) {
+            if (!inBounds(cx + rx, cy + ry)) continue;
+            const rt = roadTierArr[idxOf(cx + rx, cy + ry)];
+            if (rt >= 1 && rt <= 4) {
+              touchesSurface = true;
+              break;
+            }
           }
         }
         if (!touchesSurface) continue;
@@ -74,7 +87,7 @@ export function findClearRegionalParcel(
     if (bestPt && bestScore >= 12 && r >= 6) break;
   }
   if (bestPt) return bestPt;
-  return findNonRoadParcel(buf, targetX, targetY, avoidCoords, minSpacing, false, true, false);
+  return findNonRoadParcel(buf, targetX, targetY, avoidCoords, minSpacing, false, hasAnyRoad, false);
 }
 
 export function buildCleanRegionalRailPath(
@@ -523,13 +536,11 @@ export function buildCleanRegionalRailPath(
   return traceRailWaypoints(wps);
 }
 
-export function stampRegionalRowAndVillages(
+export function stampRegionalRowMaskAndStubs(
   buf: CityGridBuffers,
-  unionSpot: TileCoord,
   regionalLines: RegionalLine[]
 ): void {
   const {
-    rng,
     zoneArr,
     densityArr,
     roadTierArr,
@@ -537,6 +548,9 @@ export function stampRegionalRowAndVillages(
     airportTileSet,
     universityTileSet,
   } = buf;
+  const hasMask = Boolean(buf.reservationMask);
+  const resState = hasMask ? ensureReservationState(buf) : null;
+  const seenStationKey = new Set<string>();
 
   const stampRegionalRow = (line: RegionalLine) => {
     const samples = sampleRegionalCurveTileCenters(line.path, line.stations, 5.5, 0.22);
@@ -560,6 +574,7 @@ export function stampRegionalRowAndVillages(
               densityArr[ti] = 0;
             }
           }
+          if (resState) resState.mask[ti] |= MASK_RAIL_CORRIDOR;
         }
       }
     }
@@ -573,11 +588,45 @@ export function stampRegionalRowAndVillages(
           densityArr[ti] = 0;
         }
       }
+      if (resState) {
+        resState.mask[ti] |= MASK_RAIL_CORRIDOR | MASK_RAIL_STATION;
+        const sk = `${st.x},${st.y}`;
+        if (!st.isUnion && !seenStationKey.has(sk)) {
+          seenStationKey.add(sk);
+          resState.stubs.push({
+            id: `reg_st_${st.x}_${st.y}`,
+            source: 'regional_station',
+            x: st.x,
+            y: st.y,
+            dirX: 0,
+            dirY: 0,
+            axis: 'H',
+            tier: 2,
+            allowConnectToLocal: true,
+          });
+        }
+      }
     }
   };
   for (const rl of regionalLines) {
     stampRegionalRow(rl);
   }
+}
+
+export function seedRegionalStationVillages(
+  buf: CityGridBuffers,
+  unionSpot: TileCoord,
+  regionalLines: RegionalLine[]
+): void {
+  const {
+    rng,
+    zoneArr,
+    densityArr,
+    roadTierArr,
+    regionalRowArr,
+    airportTileSet,
+    universityTileSet,
+  } = buf;
 
   // Seed organic transit-oriented village pockets around non-Union regional stations
   const seedRegionalStationVillage = (
@@ -641,5 +690,16 @@ export function stampRegionalRowAndVillages(
       const distUnion = Math.hypot(st.x - unionSpot.x, st.y - unionSpot.y);
       seedRegionalStationVillage(st, distUnion < 76);
     }
+  }
+}
+
+export function stampRegionalRowAndVillages(
+  buf: CityGridBuffers,
+  unionSpot: TileCoord,
+  regionalLines: RegionalLine[]
+): void {
+  stampRegionalRowMaskAndStubs(buf, regionalLines);
+  if (!buf.reservationMask) {
+    seedRegionalStationVillages(buf, unionSpot, regionalLines);
   }
 }

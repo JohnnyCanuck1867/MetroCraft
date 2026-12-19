@@ -15,6 +15,17 @@ import {
   pruneDeadEndStreets,
   recomputeSurfaceRoadAxes,
 } from './genHelpers';
+import {
+  MASK_CLEARWAY,
+  MASK_MACRO_HARD,
+  MASK_RAIL_CORRIDOR,
+  MASK_RAIL_STATION,
+  MASK_SUPER_PARCEL,
+  ensureReservationState,
+  hasMaskFlag,
+  isPlannedHighwayTile,
+  markRectOnMask,
+} from './macroReservation';
 
 export function placeFerryTerminalsAndRoute(
   buf: CityGridBuffers,
@@ -36,7 +47,12 @@ export function placeFerryTerminalsAndRoute(
     airportClearwaySet,
     universityTileSet,
     portTileSet,
+    portFrontageSet,
+    reservationMask,
   } = buf;
+  const hasAnyRoad = buf.isPreRoadPhase
+    ? false
+    : !reservationMask || roadTierArr.some((t) => isSurfaceRoadTier(t));
 
   const isMainlandFerryTileOk = (tx: number, ty: number, allowLocalRoad: boolean): boolean => {
     if (!inBounds(tx, ty)) return false;
@@ -45,12 +61,18 @@ export function placeFerryTerminalsAndRoute(
     const z = zoneArr[ti];
     if (z === 0 || z === 5 || z === 6) return false;
     if (allowLocalRoad ? roadTierArr[ti] >= 2 : roadTierArr[ti] > 0) return false;
-    if (regionalRowArr[ti] > 0) return false;
+    if ((regionalRowArr[ti] ?? 0) > 0) return false;
+    if (isPlannedHighwayTile(buf, tx, ty)) return false;
     if (
       airportTileSet.has(ti) ||
       airportClearwaySet?.has(ti) ||
       universityTileSet.has(ti) ||
-      portTileSet.has(ti)
+      portTileSet.has(ti) ||
+      hasMaskFlag(
+        reservationMask,
+        ti,
+        MASK_MACRO_HARD | MASK_CLEARWAY | MASK_RAIL_CORRIDOR | MASK_RAIL_STATION | MASK_SUPER_PARCEL
+      )
     ) {
       return false;
     }
@@ -182,9 +204,13 @@ export function placeFerryTerminalsAndRoute(
           if (!waterInfo.dockTile) continue;
           if (pois.some((p) => Math.abs(p.x - sx) < 5 && Math.abs(p.y - sy) < 5)) continue;
 
-          const spur = findTier2SpurToRect(sx, sy);
+          const spur = hasAnyRoad
+            ? findTier2SpurToRect(sx, sy)
+            : isMainlandFerryTileOk(sx, sy - 1, true)
+            ? []
+            : null;
           if (!spur) continue;
-          if (pass === 0 && spur.length > 0) continue; // Pass 0 prefers existing Tier >= 2 abutment
+          if (hasAnyRoad && pass === 0 && spur.length > 0) continue; // Pass 0 prefers existing Tier >= 2 abutment
 
           let touchedRoads = spur.length > 0;
           for (let dy = 0; dy < 2; dy++) {
@@ -211,6 +237,30 @@ export function placeFerryTerminalsAndRoute(
           if (touchedRoads) {
             pruneDeadEndStreets(buf);
             recomputeSurfaceRoadAxes(buf);
+          }
+
+          if (reservationMask) {
+            const { mask, stubs } = ensureReservationState(buf);
+            markRectOnMask(mask, sx, sy, 2, 2, MASK_MACRO_HARD);
+            if (!hasAnyRoad && inBounds(sx, sy - 1)) {
+              const fi = idxOf(sx, sy - 1);
+              if (zoneArr[fi] !== 0 && zoneArr[fi] !== 5) {
+                if (roadTierArr[fi] < 2) roadTierArr[fi] = 2;
+                markAxis(roadAxisArr, fi, 'V');
+                portFrontageSet.add(fi);
+                stubs.push({
+                  id: `ferry_dock_${sx}_${sy}`,
+                  source: 'ferry',
+                  x: sx,
+                  y: sy - 1,
+                  dirX: 0,
+                  dirY: -1,
+                  axis: 'V',
+                  tier: 2,
+                  protectAsPortFrontage: true,
+                });
+              }
+            }
           }
 
           pois.push({

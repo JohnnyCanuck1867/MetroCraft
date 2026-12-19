@@ -3,6 +3,7 @@ import {
   GRID_W,
   PortComplex,
   TileCoord,
+  isSurfaceRoadTier,
 } from '../../types/game';
 import {
   CityGridBuffers,
@@ -10,6 +11,18 @@ import {
   inBounds,
   markAxis,
 } from './genHelpers';
+import {
+  MASK_CLEARWAY,
+  MASK_MACRO_FRONTAGE,
+  MASK_MACRO_HARD,
+  MASK_RAIL_CORRIDOR,
+  MASK_RAIL_STATION,
+  MASK_SUPER_PARCEL,
+  ensureReservationState,
+  hasMaskFlag,
+  isPlannedHighwayTile,
+  markSetOnMask,
+} from './macroReservation';
 
 export function placePortComplex(buf: CityGridBuffers): PortComplex | undefined {
   const {
@@ -21,6 +34,7 @@ export function placePortComplex(buf: CityGridBuffers): PortComplex | undefined 
     roadTierArr,
     roadGradeArr,
     roadAxisArr,
+    regionalRowArr,
     islandTileSet,
     airportTileSet,
     universityTileSet,
@@ -28,7 +42,11 @@ export function placePortComplex(buf: CityGridBuffers): PortComplex | undefined 
     portFrontageSet,
     hStreetNames,
     vStreetNames,
+    reservationMask,
   } = buf;
+  const hasAnyRoad = buf.isPreRoadPhase
+    ? false
+    : !reservationMask || roadTierArr.some((t) => t > 0 && t <= 4);
 
   const isRiverWater = (tx: number, ty: number): boolean => {
     const ravineX = Math.floor(GRID_W * 0.68) + Math.sin(ty * 0.065) * 11;
@@ -103,7 +121,7 @@ export function placePortComplex(buf: CityGridBuffers): PortComplex | undefined 
       const topY = depthSpan === 2 ? minSy - 4 : minSy - 5;
       if (topY < 105) continue;
 
-      // Ensure inland 4-lane arterial band (topY - 1, topY) and port interior avoid parks, highways, ramps, airport, univ
+      // Ensure inland 4-lane arterial band (topY - 1, topY) and port interior avoid parks, highways, ramps, rail, airport, univ
       let valid = true;
       let indScore = 0;
       let crossMajorCount = 0;
@@ -125,7 +143,17 @@ export function placePortComplex(buf: CityGridBuffers): PortComplex | undefined 
             valid = false;
             break;
           }
-          if (airportTileSet.has(ti) || universityTileSet.has(ti)) {
+          if (
+            airportTileSet.has(ti) ||
+            universityTileSet.has(ti) ||
+            (regionalRowArr[ti] ?? 0) > 0 ||
+            isPlannedHighwayTile(buf, x, y) ||
+            hasMaskFlag(
+              reservationMask,
+              ti,
+              MASK_MACRO_HARD | MASK_CLEARWAY | MASK_RAIL_CORRIDOR | MASK_RAIL_STATION | MASK_SUPER_PARCEL
+            )
+          ) {
             valid = false;
             break;
           }
@@ -199,7 +227,8 @@ export function placePortComplex(buf: CityGridBuffers): PortComplex | undefined 
         zoneArr[ai] === 5 ||
         airportTileSet.has(ai) ||
         universityTileSet.has(ai) ||
-        roadTierArr[ai] >= 5
+        roadTierArr[ai] >= 5 ||
+        hasMaskFlag(reservationMask, ai, MASK_MACRO_HARD | MASK_CLEARWAY | MASK_RAIL_STATION)
       ) {
         return false;
       }
@@ -210,32 +239,64 @@ export function placePortComplex(buf: CityGridBuffers): PortComplex | undefined 
       return true;
     };
 
-    for (let x = xStart - 1; x <= xStart + len; x++) {
+    for (let x = xStart; x < xStart + len; x++) {
       stampPortArterialTile(x, topY - 1);
       stampPortArterialTile(x, topY);
     }
 
-    // Extend West & East ends of the 4-lane arterial into the nearest perpendicular arterial/collector intersection
-    for (const dir of [-1, 1] as const) {
-      let cx = dir === -1 ? xStart - 2 : xStart + len + 1;
-      for (let step = 0; step < 28; step++) {
-        if (!inBounds(cx, topY) || !inBounds(cx, topY - 1)) break;
-        const iTop = idxOf(cx, topY - 1);
-        const iBot = idxOf(cx, topY);
-        const hasCrossRoad =
-          (inBounds(cx, topY - 2) &&
-            roadTierArr[idxOf(cx, topY - 2)] >= 1 &&
-            roadTierArr[idxOf(cx, topY - 2)] !== 6) ||
-          (inBounds(cx, topY + 1) &&
-            roadTierArr[idxOf(cx, topY + 1)] >= 1 &&
-            roadTierArr[idxOf(cx, topY + 1)] !== 6 &&
-            !portTileSet.has(idxOf(cx, topY + 1))) ||
-          roadTierArr[iTop] >= 3 ||
-          roadTierArr[iBot] >= 3;
-        const ok1 = stampPortArterialTile(cx, topY - 1);
-        const ok2 = stampPortArterialTile(cx, topY);
-        if (hasCrossRoad || (!ok1 && !ok2)) break;
-        cx += dir;
+    if (!hasAnyRoad) {
+      const { mask, stubs } = ensureReservationState(buf);
+      markSetOnMask(mask, portTileSet, MASK_MACRO_HARD);
+      markSetOnMask(mask, portFrontageSet, MASK_MACRO_FRONTAGE);
+      stubs.push(
+        {
+          id: 'port_lake_west_1',
+          source: 'port',
+          x: xStart,
+          y: topY - 1,
+          dirX: -1,
+          dirY: 0,
+          axis: 'H',
+          tier: 3,
+          twinDy: 1,
+          protectAsPortFrontage: true,
+        },
+        {
+          id: 'port_lake_east_1',
+          source: 'port',
+          x: xStart + len - 1,
+          y: topY - 1,
+          dirX: 1,
+          dirY: 0,
+          axis: 'H',
+          tier: 3,
+          twinDy: 1,
+          protectAsPortFrontage: true,
+        }
+      );
+    } else {
+      // Extend West & East ends of the 4-lane arterial into the nearest perpendicular arterial/collector intersection
+      for (const dir of [-1, 1] as const) {
+        let cx = dir === -1 ? xStart - 2 : xStart + len + 1;
+        for (let step = 0; step < 28; step++) {
+          if (!inBounds(cx, topY) || !inBounds(cx, topY - 1)) break;
+          const iTop = idxOf(cx, topY - 1);
+          const iBot = idxOf(cx, topY);
+          const hasCrossRoad =
+            (inBounds(cx, topY - 2) &&
+              roadTierArr[idxOf(cx, topY - 2)] >= 1 &&
+              roadTierArr[idxOf(cx, topY - 2)] !== 6) ||
+            (inBounds(cx, topY + 1) &&
+              roadTierArr[idxOf(cx, topY + 1)] >= 1 &&
+              roadTierArr[idxOf(cx, topY + 1)] !== 6 &&
+              !portTileSet.has(idxOf(cx, topY + 1))) ||
+            roadTierArr[iTop] >= 3 ||
+            roadTierArr[iBot] >= 3;
+          const ok1 = stampPortArterialTile(cx, topY - 1);
+          const ok2 = stampPortArterialTile(cx, topY);
+          if (hasCrossRoad || (!ok1 && !ok2)) break;
+          cx += dir;
+        }
       }
     }
 
@@ -320,7 +381,14 @@ export function placePortComplex(buf: CityGridBuffers): PortComplex | undefined 
           zoneArr[ti] === 5 ||
           airportTileSet.has(ti) ||
           universityTileSet.has(ti) ||
-          roadTierArr[ti] >= 5
+          roadTierArr[ti] >= 5 ||
+          (regionalRowArr[ti] ?? 0) > 0 ||
+          isPlannedHighwayTile(buf, x, y) ||
+          hasMaskFlag(
+            reservationMask,
+            ti,
+            MASK_MACRO_HARD | MASK_CLEARWAY | MASK_RAIL_CORRIDOR | MASK_RAIL_STATION | MASK_SUPER_PARCEL
+          )
         ) {
           valid = false;
         }
@@ -334,9 +402,20 @@ export function placePortComplex(buf: CityGridBuffers): PortComplex | undefined 
       let wx = bankXs[dy] + 1;
       while (wx < GRID_W - 8 && zoneArr[idxOf(wx, y)] === 0) wx++;
       for (let k = 0; k < 2; k++) {
-        if (inBounds(wx + k, y) && roadTierArr[idxOf(wx + k, y)] === 0 && zoneArr[idxOf(wx + k, y)] !== 5) {
-          zoneArr[idxOf(wx + k, y)] = 0;
-          densityArr[idxOf(wx + k, y)] = 0;
+        const wi = inBounds(wx + k, y) ? idxOf(wx + k, y) : -1;
+        if (
+          wi >= 0 &&
+          roadTierArr[wi] === 0 &&
+          zoneArr[wi] !== 5 &&
+          (regionalRowArr[wi] ?? 0) === 0 &&
+          !hasMaskFlag(reservationMask, wi, MASK_MACRO_HARD | MASK_RAIL_CORRIDOR | MASK_RAIL_STATION)
+        ) {
+          zoneArr[wi] = 0;
+          densityArr[wi] = 0;
+          if (reservationMask) {
+            const { mask } = ensureReservationState(buf);
+            mask[wi] |= 1; // MASK_WATER
+          }
         }
       }
     }
@@ -370,6 +449,40 @@ export function placePortComplex(buf: CityGridBuffers): PortComplex | undefined 
     }
     vStreetNames[leftEdgeX - 1] = 'Portway Rd';
     vStreetNames[leftEdgeX] = 'Portway Rd';
+
+    if (reservationMask) {
+      const { mask, stubs } = ensureReservationState(buf);
+      markSetOnMask(mask, portTileSet, MASK_MACRO_HARD);
+      markSetOnMask(mask, portFrontageSet, MASK_MACRO_FRONTAGE);
+      if (!hasAnyRoad) {
+        stubs.push(
+          {
+            id: 'port_river_north_1',
+            source: 'port',
+            x: leftEdgeX - 1,
+            y: yStart,
+            dirX: 0,
+            dirY: -1,
+            axis: 'V',
+            tier: 3,
+            twinDx: 1,
+            protectAsPortFrontage: true,
+          },
+          {
+            id: 'port_river_south_1',
+            source: 'port',
+            x: leftEdgeX - 1,
+            y: yStart + riverLen - 1,
+            dirX: 0,
+            dirY: 1,
+            axis: 'V',
+            tier: 3,
+            twinDx: 1,
+            protectAsPortFrontage: true,
+          }
+        );
+      }
+    }
 
     // Internal tier 1 U-loop spurs toward riverbank
     const loopX = Math.min(minBx - 1, leftEdgeX + 3);
@@ -412,3 +525,234 @@ export function placePortComplex(buf: CityGridBuffers): PortComplex | undefined 
 
   return undefined;
 }
+
+/**
+ * Post-Phase-3 alignment pass: snaps internal Port Tier 1 dockside spurs within +-2 tiles
+ * to match perpendicular city streets arriving across Portway Ave / Portway Rd, eliminating
+ * awkward 1-tile staggered intersections while keeping internal dock U-loops contiguous.
+ */
+export function alignPortInternalSpurs(
+  buf: CityGridBuffers,
+  portComplex?: PortComplex
+): void {
+  if (!portComplex || portComplex.arterialTiles.length === 0 || portComplex.tiles.length === 0) {
+    return;
+  }
+  const { zoneArr, densityArr, roadTierArr, roadGradeArr, roadAxisArr, portTileSet, portFrontageSet } = buf;
+
+  if (portComplex.placement === 'lakefront') {
+    const topY = Math.max(...portComplex.arterialTiles.map((t) => t.y));
+    const xStart = Math.min(...portComplex.tiles.map((t) => t.x));
+    const xEnd = Math.max(...portComplex.tiles.map((t) => t.x));
+    const entryY = topY + 1;
+    if (!inBounds(xStart, entryY) || !inBounds(xEnd, topY - 2)) return;
+
+    const oldSpurs: number[] = [];
+    for (let x = xStart; x <= xEnd; x++) {
+      const si = idxOf(x, entryY);
+      if (portFrontageSet.has(si) && roadTierArr[si] === 1) oldSpurs.push(x);
+    }
+    if (oldSpurs.length < 2) return;
+
+    // Detect U-loop horizontal row
+    let loopY = -1;
+    for (let y = topY + 2; y <= Math.min(GRID_H - 1, topY + 5); y++) {
+      let rowCount = 0;
+      for (let x = oldSpurs[0]; x <= oldSpurs[oldSpurs.length - 1]; x++) {
+        const si = idxOf(x, y);
+        if (portFrontageSet.has(si) && roadTierArr[si] === 1) rowCount++;
+      }
+      if (rowCount >= Math.max(3, oldSpurs[oldSpurs.length - 1] - oldSpurs[0] - 1)) {
+        loopY = y;
+        break;
+      }
+    }
+    if (loopY < 0) return;
+
+    const hasNorthCross = (x: number): boolean => {
+      if (!inBounds(x, topY - 2)) return false;
+      const ni = idxOf(x, topY - 2);
+      return isSurfaceRoadTier(roadTierArr[ni]) && !portTileSet.has(ni);
+    };
+    const isColumnOpenInPort = (x: number): boolean => {
+      if (x <= xStart || x >= xEnd) return false;
+      for (let y = entryY; y <= loopY; y++) {
+        const ti = idxOf(x, y);
+        if (!portTileSet.has(ti) || zoneArr[ti] === 0) return false;
+        if (roadTierArr[ti] >= 2) return false;
+      }
+      return true;
+    };
+
+    const newSpurs = [...oldSpurs];
+    let changed = false;
+    for (let k = 0; k < oldSpurs.length; k++) {
+      const sx = oldSpurs[k];
+      if (hasNorthCross(sx)) continue;
+      for (const delta of [-1, 1, -2, 2]) {
+        const candX = sx + delta;
+        if (!hasNorthCross(candX) || !isColumnOpenInPort(candX)) continue;
+        const tooClose = newSpurs.some((other, oi) => oi !== k && Math.abs(other - candX) < 4);
+        if (tooClose) continue;
+        newSpurs[k] = candX;
+        changed = true;
+        break;
+      }
+    }
+    if (!changed) return;
+
+    newSpurs.sort((a, b) => a - b);
+    // Clear previous internal spur & loop tiles back to industrial yellow
+    for (const sx of oldSpurs) {
+      for (let y = entryY; y <= loopY; y++) {
+        const si = idxOf(sx, y);
+        if (roadTierArr[si] === 1) {
+          roadTierArr[si] = 0;
+          roadAxisArr[si] = '';
+          roadGradeArr[si] = 0;
+          zoneArr[si] = 4;
+          densityArr[si] = y === entryY ? 3 : 2;
+          portFrontageSet.delete(si);
+        }
+      }
+    }
+    for (let x = oldSpurs[0]; x <= oldSpurs[oldSpurs.length - 1]; x++) {
+      const si = idxOf(x, loopY);
+      if (roadTierArr[si] === 1) {
+        roadTierArr[si] = 0;
+        roadAxisArr[si] = '';
+        roadGradeArr[si] = 0;
+        zoneArr[si] = 4;
+        densityArr[si] = 2;
+        portFrontageSet.delete(si);
+      }
+    }
+    // Stamp aligned vertical spurs and horizontal U-loop span
+    for (const sx of newSpurs) {
+      for (let y = entryY; y <= loopY; y++) {
+        const si = idxOf(sx, y);
+        if (zoneArr[si] !== 0 && roadTierArr[si] < 3) {
+          roadTierArr[si] = 1;
+          roadGradeArr[si] = 0;
+          markAxis(roadAxisArr, si, 'V');
+          portFrontageSet.add(si);
+        }
+      }
+    }
+    for (let x = newSpurs[0]; x <= newSpurs[newSpurs.length - 1]; x++) {
+      const si = idxOf(x, loopY);
+      if (zoneArr[si] !== 0 && roadTierArr[si] < 3) {
+        roadTierArr[si] = 1;
+        roadGradeArr[si] = 0;
+        markAxis(roadAxisArr, si, 'H');
+        portFrontageSet.add(si);
+      }
+    }
+  } else if (portComplex.placement === 'riverfront') {
+    const leftEdgeX = Math.max(...portComplex.arterialTiles.map((t) => t.x));
+    const yStart = Math.min(...portComplex.tiles.map((t) => t.y));
+    const yEnd = Math.max(...portComplex.tiles.map((t) => t.y));
+    const entryX = leftEdgeX + 1;
+    if (!inBounds(leftEdgeX - 2, yStart) || !inBounds(entryX, yEnd)) return;
+
+    const oldSpurs: number[] = [];
+    for (let y = yStart; y <= yEnd; y++) {
+      const si = idxOf(entryX, y);
+      if (portFrontageSet.has(si) && roadTierArr[si] === 1) oldSpurs.push(y);
+    }
+    if (oldSpurs.length < 2) return;
+
+    let loopX = -1;
+    for (let x = leftEdgeX + 2; x <= Math.min(GRID_W - 1, leftEdgeX + 5); x++) {
+      let colCount = 0;
+      for (let y = oldSpurs[0]; y <= oldSpurs[oldSpurs.length - 1]; y++) {
+        const si = idxOf(x, y);
+        if (portFrontageSet.has(si) && roadTierArr[si] === 1) colCount++;
+      }
+      if (colCount >= Math.max(3, oldSpurs[oldSpurs.length - 1] - oldSpurs[0] - 1)) {
+        loopX = x;
+        break;
+      }
+    }
+    if (loopX < 0) return;
+
+    const hasWestCross = (y: number): boolean => {
+      if (!inBounds(leftEdgeX - 2, y)) return false;
+      const wi = idxOf(leftEdgeX - 2, y);
+      return isSurfaceRoadTier(roadTierArr[wi]) && !portTileSet.has(wi);
+    };
+    const isRowOpenInPort = (y: number): boolean => {
+      if (y <= yStart || y >= yEnd) return false;
+      for (let x = entryX; x <= loopX; x++) {
+        const ti = idxOf(x, y);
+        if (!portTileSet.has(ti) || zoneArr[ti] === 0) return false;
+        if (roadTierArr[ti] >= 2) return false;
+      }
+      return true;
+    };
+
+    const newSpurs = [...oldSpurs];
+    let changed = false;
+    for (let k = 0; k < oldSpurs.length; k++) {
+      const sy = oldSpurs[k];
+      if (hasWestCross(sy)) continue;
+      for (const delta of [-1, 1, -2, 2]) {
+        const candY = sy + delta;
+        if (!hasWestCross(candY) || !isRowOpenInPort(candY)) continue;
+        const tooClose = newSpurs.some((other, oi) => oi !== k && Math.abs(other - candY) < 4);
+        if (tooClose) continue;
+        newSpurs[k] = candY;
+        changed = true;
+        break;
+      }
+    }
+    if (!changed) return;
+
+    newSpurs.sort((a, b) => a - b);
+    for (const sy of oldSpurs) {
+      for (let x = entryX; x <= loopX; x++) {
+        const si = idxOf(x, sy);
+        if (roadTierArr[si] === 1) {
+          roadTierArr[si] = 0;
+          roadAxisArr[si] = '';
+          roadGradeArr[si] = 0;
+          zoneArr[si] = 4;
+          densityArr[si] = x === entryX ? 3 : 2;
+          portFrontageSet.delete(si);
+        }
+      }
+    }
+    for (let y = oldSpurs[0]; y <= oldSpurs[oldSpurs.length - 1]; y++) {
+      const si = idxOf(loopX, y);
+      if (roadTierArr[si] === 1) {
+        roadTierArr[si] = 0;
+        roadAxisArr[si] = '';
+        roadGradeArr[si] = 0;
+        zoneArr[si] = 4;
+        densityArr[si] = 2;
+        portFrontageSet.delete(si);
+      }
+    }
+    for (const sy of newSpurs) {
+      for (let x = entryX; x <= loopX; x++) {
+        const si = idxOf(x, sy);
+        if (zoneArr[si] !== 0 && roadTierArr[si] < 3) {
+          roadTierArr[si] = 1;
+          roadGradeArr[si] = 0;
+          markAxis(roadAxisArr, si, 'H');
+          portFrontageSet.add(si);
+        }
+      }
+    }
+    for (let y = newSpurs[0]; y <= newSpurs[newSpurs.length - 1]; y++) {
+      const si = idxOf(loopX, y);
+      if (zoneArr[si] !== 0 && roadTierArr[si] < 3) {
+        roadTierArr[si] = 1;
+        roadGradeArr[si] = 0;
+        markAxis(roadAxisArr, si, 'V');
+        portFrontageSet.add(si);
+      }
+    }
+  }
+}
+

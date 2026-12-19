@@ -107,6 +107,34 @@ export function createRegionalRailHazardContext(
       if (roadTierArr[idxOf(x, y)] === 6) rampTiles.push({ x, y });
     }
   }
+  if (rampTiles.length === 0 && buf.plannedHighways) {
+    const hw = buf.plannedHighways;
+    const addPlannedRamp = (rx: number, ry: number) => {
+      for (let dy = 0; dy < 2; dy++) {
+        for (let dx = 0; dx < 2; dx++) {
+          const x = rx + dx;
+          const y = ry + dy;
+          if (inBounds(x, y) && zoneArr[idxOf(x, y)] !== 0) {
+            rampTiles.push({ x, y });
+          }
+        }
+      }
+    };
+    (hw.rampXs ?? [62, buf.dtX, 196]).forEach((ax) => {
+      addPlannedRamp(ax + 2, hw.hY + 2);
+      addPlannedRamp(ax - 2, hw.hY - 3);
+    });
+    (hw.rampYs ?? [74, buf.dtY]).forEach((ay) => {
+      addPlannedRamp(hw.vX + 2, ay - 2);
+      addPlannedRamp(hw.vX - 3, ay + 2);
+    });
+    addPlannedRamp(hw.vX - 3, hw.vMaxY - 1);
+    addPlannedRamp(hw.vX + 2, hw.vMaxY - 1);
+    addPlannedRamp(hw.vX + 2, hw.hY + 2);
+    addPlannedRamp(hw.vX - 3, hw.hY - 3);
+    addPlannedRamp(hw.vX + 2, hw.hY - 3);
+    addPlannedRamp(hw.vX - 3, hw.hY + 2);
+  }
   const collectTileCoords = (set: Set<number>): { x: number; y: number }[] => {
     const out: { x: number; y: number }[] = [];
     set.forEach((ti) => out.push({ x: ti % GRID_W, y: Math.floor(ti / GRID_W) }));

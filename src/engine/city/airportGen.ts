@@ -1,12 +1,15 @@
 import {
   AirportComplex,
-  AirportExpansionPlan,
   GRID_H,
   GRID_W,
-  GameState,
   TileCoord,
   TileRect,
 } from '../../types/game';
+import {
+  buildRandomWingRects,
+  collectClearwayIndicesForRunways,
+} from './airportClearway';
+import { registerAirportParkwayAndStubs } from './airportParkwayStubs';
 import {
   BFS_DIRS,
   CityGridBuffers,
@@ -16,181 +19,24 @@ import {
   markAxis,
   pruneDeadEndStreets,
 } from './genHelpers';
+import {
+  MASK_MACRO_HARD,
+  MASK_RAIL_CORRIDOR,
+  MASK_RAIL_STATION,
+  hasMaskFlag,
+  isPlannedHighwayTile,
+} from './macroReservation';
 
-export type AirportTransitBuildKind =
-  | 'track'
-  | 'station'
-  | 'depot'
-  | 'terminal'
-  | 'portal'
-  | 'facility';
-
-export interface AirportClearwayCheckOptions {
-  tier: number;
-  kind: AirportTransitBuildKind;
-}
-
-export interface AirportClearwayResult {
-  blocked: boolean;
-  zone?: 'footprint' | 'clearway_1_3' | 'clearway_4_5';
-  reason?: string;
-}
-
-function getRunwayRects(airport: AirportComplex): TileRect[] {
-  return airport.runwayRects && airport.runwayRects.length > 0
-    ? airport.runwayRects
-    : [airport.runwayRect];
-}
-
-function getTerminalRects(airport: AirportComplex): TileRect[] {
-  return airport.terminalRects && airport.terminalRects.length > 0
-    ? airport.terminalRects
-    : [airport.terminalRect];
-}
-
-function isTileInRect(tx: number, ty: number, r: TileRect): boolean {
-  return tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h;
-}
-
-/**
- * Computes graded runway clearway zone at tile `(tx, ty)`:
- * - `'footprint'`: inside runway/terminal complex tiles
- * - `'clearway_1_3'`: 1..3 tiles laterally off runway sides OR 1..3 tiles off runway ends
- * - `'clearway_4_5'`: 4..5 tiles beyond runway ends (approach/departure path)
- */
-export function getAirportClearwayZoneAt(
-  airport: AirportComplex | undefined,
-  tx: number,
-  ty: number
-): 'footprint' | 'clearway_1_3' | 'clearway_4_5' | null {
-  if (!airport) return null;
-
-  if (airport.tiles.some((t) => t.x === tx && t.y === ty)) {
-    return 'footprint';
-  }
-
-  // Airport terminals, parkway, and curb loops are exempt from side-clearway blocks
-  // so players can build surface/streetcar/station access along the terminal frontage.
-  for (const tr of getTerminalRects(airport)) {
-    if (isTileInRect(tx, ty, tr)) return 'footprint';
-  }
-  if (airport.parkwayTiles?.some((t) => t.x === tx && t.y === ty)) {
-    return null;
-  }
-  if (airport.curbLoopTiles?.some((t) => t.x === tx && t.y === ty)) {
-    return null;
-  }
-
-  let bestZone: 'clearway_1_3' | 'clearway_4_5' | null = null;
-
-  for (const r of getRunwayRects(airport)) {
-    const isHoriz = r.w >= r.h;
-    const dx = tx < r.x ? r.x - tx : tx >= r.x + r.w ? tx - (r.x + r.w - 1) : 0;
-    const dy = ty < r.y ? r.y - ty : ty >= r.y + r.h ? ty - (r.y + r.h - 1) : 0;
-
-    if (isHoriz) {
-      // Approach / departure ends (1..5 tiles off east/west ends across runway width)
-      if (dx >= 1 && dx <= 5 && dy === 0) {
-        if (dx <= 3) return 'clearway_1_3';
-        bestZone = 'clearway_4_5';
-        continue;
-      }
-      // Lateral clearway (1..3 tiles north/south of runway) & 1..3 end shoulders
-      if (dx <= 3 && dy <= 3 && Math.max(dx, dy) >= 1) {
-        if (dy <= 1 || dx === 0) {
-          return 'clearway_1_3';
-        }
-      }
-    } else {
-      // Vertical runway: approach / departure ends (1..5 tiles off north/south ends)
-      if (dy >= 1 && dy <= 5 && dx === 0) {
-        if (dy <= 3) return 'clearway_1_3';
-        bestZone = 'clearway_4_5';
-        continue;
-      }
-      // Lateral clearway (1..3 tiles east/west of runway) & 1..3 end shoulders
-      if (dy <= 3 && dx <= 3 && Math.max(dx, dy) >= 1) {
-        if (dx <= 1 || dy === 0) {
-          return 'clearway_1_3';
-        }
-      }
-    }
-  }
-
-  return bestZone;
-}
-
-/**
- * Enforces graded airport runway clearway exclusion rules:
- * - Underground (`tier < 0`): permitted everywhere (runways, terminals, clearways 1..5).
- * - Complex footprint & Clearway Zones `1-3`: blocks all surface and elevated transit.
- * - Approach Clearway Zones `4-5` (off runway ends): allows surface (`tier === 0`) ROW track guideways,
- *   while blocking elevated (`>= +1`) guideways, portals, depots, terminals, facilities, and stations.
- */
-export function checkAirportClearway(
-  gameState: GameState,
-  tx: number,
-  ty: number,
-  opts: AirportClearwayCheckOptions
-): AirportClearwayResult {
-  if (opts.tier < 0) return { blocked: false };
-  const zone = getAirportClearwayZoneAt(gameState.airportComplex, tx, ty);
-  if (!zone) return { blocked: false };
-
-  if (zone === 'footprint') {
-    return {
-      blocked: true,
-      zone,
-      reason:
-        'Surface/elevated transit cannot overlap airport runway or terminal grounds (build underground -1/-2/-3).',
-    };
-  }
-
-  if (zone === 'clearway_1_3') {
-    return {
-      blocked: true,
-      zone,
-      reason:
-        'Blocked by Airport Runway Clearway (Zones 1–3 prohibit surface & elevated transit; tunnel underground).',
-    };
-  }
-
-  // zone === 'clearway_4_5'
-  if (opts.kind === 'track' && opts.tier === 0) {
-    return { blocked: false, zone };
-  }
-
-  return {
-    blocked: true,
-    zone,
-    reason:
-      'Airport Approach Clearway (Zones 4–5): elevated structures, portals, depots, and stations prohibited (surface ROW track or underground tunnel only).',
-  };
-}
-
-function collectClearwayIndicesForRunways(
-  runwayRects: TileRect[],
-  exemptSet: Set<number>
-): Set<number> {
-  const out = new Set<number>();
-  for (const r of runwayRects) {
-    for (let y = r.y - 3; y <= r.y + r.h + 2; y++) {
-      for (let x = r.x - 5; x <= r.x + r.w + 4; x++) {
-        if (!inBounds(x, y)) continue;
-        const ti = idxOf(x, y);
-        if (exemptSet.has(ti)) continue;
-        const isHoriz = r.w >= r.h;
-        const dx = x < r.x ? r.x - x : x >= r.x + r.w ? x - (r.x + r.w - 1) : 0;
-        const dy = y < r.y ? r.y - y : y >= r.y + r.h ? y - (r.y + r.h - 1) : 0;
-        const in13 = isHoriz
-          ? (dx >= 1 && dx <= 3 && dy <= 1) || (dx === 0 && dy >= 1 && dy <= 3)
-          : (dy >= 1 && dy <= 3 && dx <= 1) || (dy === 0 && dx >= 1 && dx <= 3);
-        if (in13) out.add(ti);
-      }
-    }
-  }
-  return out;
-}
+export type {
+  AirportClearwayCheckOptions,
+  AirportClearwayResult,
+  AirportTransitBuildKind,
+} from './airportClearway';
+export {
+  checkAirportClearway,
+  getAirportClearwayZoneAt,
+} from './airportClearway';
+export { findAirportExpansionPlan } from './airportExpansion';
 
 interface AirportCandidate {
   score: number;
@@ -202,92 +48,6 @@ interface AirportCandidate {
   bisectRoadTiles: TileCoord[];
   passengerAnchors: TileCoord[];
   tiles: TileCoord[];
-}
-
-function buildRandomWingRects(
-  rng: () => number,
-  x0: number,
-  y0: number,
-  wAvail: number,
-  hAvail: number,
-  isHoriz: boolean,
-  abutEdge: 'min' | 'max' | 'both'
-): TileRect[] {
-  const rects: TileRect[] = [];
-  if (wAvail < 2 || hAvail < 2) return rects;
-
-  if (isHoriz) {
-    const mainW = Math.max(4, Math.min(wAvail, 4 + Math.floor(rng() * Math.max(1, wAvail - 4))));
-    const mainX = x0 + Math.floor((wAvail - mainW) / 2);
-
-    if (abutEdge === 'both') {
-      // Unified midfield between N and S runways: bridge across full gap + staggered side wings abutting N & S
-      const coreW = Math.max(3, Math.min(mainW, 3 + Math.floor(rng() * 3)));
-      const coreX = x0 + Math.floor((wAvail - coreW) / 2);
-      rects.push({ x: coreX, y: y0, w: coreW, h: hAvail });
-      const topW = Math.max(4, Math.min(wAvail, mainW));
-      const topX = Math.max(x0, Math.min(x0 + wAvail - topW, coreX - Math.floor(rng() * 3)));
-      rects.push({ x: topX, y: y0, w: topW, h: Math.min(hAvail, 2) });
-      const botW = Math.max(4, Math.min(wAvail, 4 + Math.floor(rng() * Math.max(1, wAvail - 4))));
-      const botX = Math.max(x0, Math.min(x0 + wAvail - botW, coreX + coreW - botW + Math.floor(rng() * 3)));
-      const botH = Math.min(hAvail, 2);
-      rects.push({ x: botX, y: y0 + hAvail - botH, w: botW, h: botH });
-      return rects;
-    }
-
-    const mainH = Math.max(2, Math.min(hAvail, 2 + Math.floor(rng() * Math.max(1, hAvail - 2))));
-    const mainY = abutEdge === 'min' ? y0 : y0 + hAvail - mainH;
-    rects.push({ x: mainX, y: mainY, w: mainW, h: mainH });
-
-    if (hAvail >= 3) {
-      const extW = Math.max(2, Math.min(mainW - 1, 2 + Math.floor(rng() * 3)));
-      const extX = rng() < 0.5 ? mainX : mainX + mainW - extW;
-      rects.push({ x: extX, y: y0, w: extW, h: hAvail });
-    }
-    if (wAvail >= 7 && rng() < 0.75) {
-      const wingW = Math.max(2, Math.min(4, Math.floor(wAvail / 3)));
-      const wingH = Math.max(2, Math.min(hAvail, 2 + Math.floor(rng() * Math.max(1, hAvail - 1))));
-      const wingX = rng() < 0.5 ? Math.max(x0, mainX - 2) : Math.min(x0 + wAvail - wingW, mainX + mainW - 1);
-      const wingY = abutEdge === 'min' ? y0 : y0 + hAvail - wingH;
-      rects.push({ x: wingX, y: wingY, w: wingW, h: wingH });
-    }
-  } else {
-    const mainH = Math.max(4, Math.min(hAvail, 4 + Math.floor(rng() * Math.max(1, hAvail - 4))));
-    const mainY = y0 + Math.floor((hAvail - mainH) / 2);
-
-    if (abutEdge === 'both') {
-      const coreH = Math.max(3, Math.min(mainH, 3 + Math.floor(rng() * 3)));
-      const coreY = y0 + Math.floor((hAvail - coreH) / 2);
-      rects.push({ x: x0, y: coreY, w: wAvail, h: coreH });
-      const leftH = Math.max(4, Math.min(hAvail, mainH));
-      const leftY = Math.max(y0, Math.min(y0 + hAvail - leftH, coreY - Math.floor(rng() * 3)));
-      rects.push({ x: x0, y: leftY, w: Math.min(wAvail, 2), h: leftH });
-      const rightH = Math.max(4, Math.min(hAvail, 4 + Math.floor(rng() * Math.max(1, hAvail - 4))));
-      const rightY = Math.max(y0, Math.min(y0 + hAvail - rightH, coreY + coreH - rightH + Math.floor(rng() * 3)));
-      const rightW = Math.min(wAvail, 2);
-      rects.push({ x: x0 + wAvail - rightW, y: rightY, w: rightW, h: rightH });
-      return rects;
-    }
-
-    const mainW = Math.max(2, Math.min(wAvail, 2 + Math.floor(rng() * Math.max(1, wAvail - 2))));
-    const mainX = abutEdge === 'min' ? x0 : x0 + wAvail - mainW;
-    rects.push({ x: mainX, y: mainY, w: mainW, h: mainH });
-
-    if (wAvail >= 3) {
-      const extH = Math.max(2, Math.min(mainH - 1, 2 + Math.floor(rng() * 3)));
-      const extY = rng() < 0.5 ? mainY : mainY + mainH - extH;
-      rects.push({ x: x0, y: extY, w: wAvail, h: extH });
-    }
-    if (hAvail >= 7 && rng() < 0.75) {
-      const wingH = Math.max(2, Math.min(4, Math.floor(hAvail / 3)));
-      const wingW = Math.max(2, Math.min(wAvail, 2 + Math.floor(rng() * Math.max(1, wAvail - 1))));
-      const wingY = rng() < 0.5 ? Math.max(y0, mainY - 2) : Math.min(y0 + hAvail - wingH, mainY + mainH - 1);
-      const wingX = abutEdge === 'min' ? x0 : x0 + wAvail - wingW;
-      rects.push({ x: wingX, y: wingY, w: wingW, h: wingH });
-    }
-  }
-
-  return rects;
 }
 
 export function placeAirportComplex(buf: CityGridBuffers): {
@@ -306,6 +66,7 @@ export function placeAirportComplex(buf: CityGridBuffers): {
     roadAxisArr,
     airportTileSet,
     airportClearwaySet,
+    airportApproachSet,
     airportFrontageSet,
   } = buf;
 
@@ -317,14 +78,16 @@ export function placeAirportComplex(buf: CityGridBuffers): {
     runwayCount === 2 ? 'midfield_parkway' : 'outer_edge';
   const staggered = runwayCount === 2 && rng() < 0.5;
   const staggerDelta = staggered ? (rng() < 0.5 ? 2 : -2) : 0;
-  const gapOptions = [5, 6, 7, 8, 9, 10];
+  const gapOptions = [5, 6, 7, 8];
   const runwayGap = gapOptions[Math.floor(rng() * gapOptions.length)];
-  const wantsMidfieldRoad = runwayCount === 2 && runwayGap >= 6 && rng() < 0.55;
+  const wantsMidfieldRoad = runwayCount === 2 && runwayGap >= 6;
   const wantsCurbLoop = rng() < 0.5;
   const singleSide = rng() < 0.5 ? -1 : 1;
 
   // Pick a repeatable shape seed per city so shapes look organic & varied
   const shapeRandSeed = Math.floor(rng() * 100000);
+
+  const preRoadMode = Boolean(buf.reservationMask);
 
   const isNearHighwayOrWater = (tx: number, ty: number, pad: number): boolean => {
     for (let dy = -pad; dy <= pad; dy++) {
@@ -333,7 +96,15 @@ export function placeAirportComplex(buf: CityGridBuffers): {
         const cy = ty + dy;
         if (!inBounds(cx, cy)) return true;
         const ci = idxOf(cx, cy);
-        if (zoneArr[ci] === 0 || roadTierArr[ci] >= 5) return true;
+        if (
+          zoneArr[ci] === 0 ||
+          roadTierArr[ci] >= 5 ||
+          isPlannedHighwayTile(buf, cx, cy) ||
+          (buf.regionalRowArr[ci] ?? 0) > 0 ||
+          hasMaskFlag(buf.reservationMask, ci, MASK_MACRO_HARD | MASK_RAIL_CORRIDOR | MASK_RAIL_STATION)
+        ) {
+          return true;
+        }
       }
     }
     return false;
@@ -475,7 +246,16 @@ export function placeAirportComplex(buf: CityGridBuffers): {
         for (let rx = r.x; rx < r.x + r.w; rx++) {
           if (!inBounds(rx, ry)) return null;
           const ti = idxOf(rx, ry);
-          if (zoneArr[ti] === 0 || zoneArr[ti] === 5 || roadTierArr[ti] >= 3) return null;
+          if (
+            zoneArr[ti] === 0 ||
+            zoneArr[ti] === 5 ||
+            roadTierArr[ti] >= 3 ||
+            isPlannedHighwayTile(buf, rx, ry) ||
+            (buf.regionalRowArr[ti] ?? 0) > 0 ||
+            hasMaskFlag(buf.reservationMask, ti, MASK_MACRO_HARD | MASK_RAIL_CORRIDOR | MASK_RAIL_STATION)
+          ) {
+            return null;
+          }
           runwayKeySet.add(ti);
           if (!tileSeen.has(ti)) {
             tileSeen.add(ti);
@@ -493,7 +273,14 @@ export function placeAirportComplex(buf: CityGridBuffers): {
     for (const br of bisectRoadCoords) {
       if (!inBounds(br.x, br.y)) return null;
       const bi = idxOf(br.x, br.y);
-      if (zoneArr[bi] === 0 || zoneArr[bi] === 5 || roadTierArr[bi] >= 4 || runwayKeySet.has(bi)) {
+      if (
+        zoneArr[bi] === 0 ||
+        zoneArr[bi] === 5 ||
+        roadTierArr[bi] >= 4 ||
+        runwayKeySet.has(bi) ||
+        isPlannedHighwayTile(buf, br.x, br.y) ||
+        hasMaskFlag(buf.reservationMask, bi, MASK_MACRO_HARD | MASK_RAIL_STATION)
+      ) {
         return null;
       }
       if (!bisectSeen.has(bi)) {
@@ -507,14 +294,21 @@ export function placeAirportComplex(buf: CityGridBuffers): {
         for (let rx = rect.x; rx < rect.x + rect.w; rx++) {
           if (!inBounds(rx, ry)) return null;
           const ti = idxOf(rx, ry);
-          if (zoneArr[ti] === 0 || zoneArr[ti] === 5 || roadTierArr[ti] >= 4) return null;
+          if (
+            zoneArr[ti] === 0 ||
+            zoneArr[ti] === 5 ||
+            roadTierArr[ti] >= 4 ||
+            isPlannedHighwayTile(buf, rx, ry) ||
+            (buf.regionalRowArr[ti] ?? 0) > 0 ||
+            hasMaskFlag(buf.reservationMask, ti, MASK_MACRO_HARD | MASK_RAIL_CORRIDOR | MASK_RAIL_STATION)
+          ) {
+            return null;
+          }
           if (runwayKeySet.has(ti) || bisectSeen.has(ti)) continue;
           if (roadTierArr[ti] >= 1 && roadTierArr[ti] <= 3) {
             if (rwCount === 1) {
               if (roadTierArr[ti] >= 3) return null;
-              // Tier 1-2 local/collector under a single-runway terminal gets erased cleanly
             } else {
-              // Existing up-to-4-lane city road bisecting a dual-runway midfield stays intact
               bisectSeen.add(ti);
               bisectRoadTiles.push({ x: rx, y: ry });
               continue;
@@ -713,7 +507,7 @@ export function placeAirportComplex(buf: CityGridBuffers): {
     }
 
     // Refine 3x3 scan placement by nudging +-1 tile if terminal landed 1 tile short of a Tier 2-4 through road
-    if (best && !hasDirectThruRoadTouch(best)) {
+    if (!preRoadMode && best && !hasDirectThruRoadTouch(best)) {
       const nudgeDirs: [number, number][] = [
         [1, 0],
         [-1, 0],
@@ -779,9 +573,12 @@ export function placeAirportComplex(buf: CityGridBuffers): {
 
   // Fallback 1-tile wing frontage snap when a terminal wing still sits 1 tile short of a Tier 2-4 road
   // and whole-layout +-1 shifting wasn't permitted around highways/water.
-  if (!hasDirectThruRoadTouch(bestCandidate)) {
+  if (!preRoadMode && !hasDirectThruRoadTouch(bestCandidate)) {
     const ownedCand = new Set(bestCandidate.tiles.map((t) => idxOf(t.x, t.y)));
-    const cwProtect = collectClearwayIndicesForRunways(bestCandidate.runwayRects, ownedCand);
+    const { roadClearway: cwProtect } = collectClearwayIndicesForRunways(
+      bestCandidate.runwayRects,
+      ownedCand
+    );
     let bestSnapGroup: TileCoord[] = [];
     for (const [dx, dy] of BFS_DIRS) {
       const group: TileCoord[] = [];
@@ -840,6 +637,7 @@ export function placeAirportComplex(buf: CityGridBuffers): {
 
   // 2. Register Bisecting Roads & Clear Tier 1-2 Roads / Stray Parcels in Runway Clearways 1-3 BEFORE Parkway BFS
   const parkwayTiles: TileCoord[] = [];
+  const curbLoopTiles: TileCoord[] = [];
   const parkwaySet = new Set<number>();
   const facilitySet = new Set(bestCandidate.facilityTiles.map((t) => idxOf(t.x, t.y)));
   const runwaySet = new Set<number>();
@@ -861,7 +659,6 @@ export function placeAirportComplex(buf: CityGridBuffers): {
     airportClearwaySet?.delete(pi);
   };
 
-  // Preserve/stamp central bisecting road tiles between midfield wings
   const bisectAxis: 'H' | 'V' = bestCandidate.orientation;
   for (const bt of bestCandidate.bisectRoadTiles) {
     const bi = idxOf(bt.x, bt.y);
@@ -872,18 +669,16 @@ export function placeAirportComplex(buf: CityGridBuffers): {
     addParkwayTile(bt.x, bt.y);
   }
 
-  // Clear Tier 1-2 roads & stray R/C/I tiles inside 1-3 clearways and trim dangling stubs before routing Airport Parkway
   const exemptBeforeParkway = new Set<number>(airportTileSet);
   for (const pt of parkwayTiles) exemptBeforeParkway.add(idxOf(pt.x, pt.y));
 
-  const cw13 = collectClearwayIndicesForRunways(bestCandidate.runwayRects, exemptBeforeParkway);
-  for (const ci of cw13) {
+  const { roadClearway, approachZoneClearway } = collectClearwayIndicesForRunways(
+    bestCandidate.runwayRects,
+    exemptBeforeParkway
+  );
+  for (const ci of roadClearway) {
     airportClearwaySet?.add(ci);
-    if (
-      (roadTierArr[ci] === 1 || roadTierArr[ci] === 2) &&
-      zoneArr[ci] !== 0 &&
-      !airportFrontageSet.has(ci)
-    ) {
+    if ((roadTierArr[ci] === 1 || roadTierArr[ci] === 2) && zoneArr[ci] !== 0 && !airportFrontageSet.has(ci)) {
       roadTierArr[ci] = 0;
       roadAxisArr[ci] = '';
       roadGradeArr[ci] = 0;
@@ -893,144 +688,133 @@ export function placeAirportComplex(buf: CityGridBuffers): {
       densityArr[ci] = 0;
     }
   }
-  pruneDeadEndStreets(buf);
-
-  // 3. Connect Airport Parkway (standard road reaching >= 1 facility tile, routing around clearways onto live roads)
-  const terminalFrontageSeeds: number[] = [];
-  const seenSeed = new Set<number>();
-  for (const ft of bestCandidate.facilityTiles) {
-    for (const [dx, dy] of BFS_DIRS) {
-      const nx = ft.x + dx;
-      const ny = ft.y + dy;
-      if (!inBounds(nx, ny)) continue;
-      const ni = idxOf(nx, ny);
-      if (facilitySet.has(ni) || runwaySet.has(ni) || seenSeed.has(ni)) continue;
-      if (zoneArr[ni] === 0 || zoneArr[ni] === 5 || roadTierArr[ni] >= 5) continue;
-      seenSeed.add(ni);
-      terminalFrontageSeeds.push(ni);
+  for (const zi of approachZoneClearway) {
+    airportApproachSet?.add(zi);
+    if ((zoneArr[zi] === 2 || zoneArr[zi] === 3 || zoneArr[zi] === 4) && roadTierArr[zi] === 0) {
+      zoneArr[zi] = 1;
+      densityArr[zi] = 0;
     }
   }
 
-  const isAlreadyRoadConnectedToFacility = terminalFrontageSeeds.some((si) =>
-    roadTierArr[si] >= 1 && roadTierArr[si] <= 4
-  );
-
-  if (isAlreadyRoadConnectedToFacility) {
-    for (const si of terminalFrontageSeeds) {
-      if (roadTierArr[si] >= 1 && roadTierArr[si] <= 4) {
-        addParkwayTile(si % GRID_W, Math.floor(si / GRID_W));
+  if (preRoadMode) {
+    const preReg = registerAirportParkwayAndStubs(buf, {
+      runwaySet,
+      facilitySet,
+      facilityTiles: bestCandidate.facilityTiles,
+      bisectRoadTiles: bestCandidate.bisectRoadTiles,
+      orientation: bestCandidate.orientation,
+      wantsCurbLoop,
+    });
+    parkwayTiles.length = 0;
+    parkwayTiles.push(...preReg.parkwayTiles);
+    curbLoopTiles.push(...preReg.curbLoopTiles);
+  } else {
+    pruneDeadEndStreets(buf);
+    const terminalFrontageSeeds: number[] = [];
+    const seenSeed = new Set<number>();
+    for (const ft of bestCandidate.facilityTiles) {
+      for (const [dx, dy] of BFS_DIRS) {
+        const nx = ft.x + dx;
+        const ny = ft.y + dy;
+        if (!inBounds(nx, ny)) continue;
+        const ni = idxOf(nx, ny);
+        if (facilitySet.has(ni) || runwaySet.has(ni) || seenSeed.has(ni)) continue;
+        if (zoneArr[ni] === 0 || zoneArr[ni] === 5 || roadTierArr[ni] >= 5) continue;
+        seenSeed.add(ni);
+        terminalFrontageSeeds.push(ni);
       }
     }
-  }
-
-  // Connect bisecting roads / unconnected terminals via BFS to the nearest surviving Collector/Arterial
-  const bfsStarts =
-    bestCandidate.bisectRoadTiles.length > 0
-      ? bestCandidate.bisectRoadTiles.map((t) => idxOf(t.x, t.y))
-      : !isAlreadyRoadConnectedToFacility
-      ? terminalFrontageSeeds
-      : [];
-
-  if (bfsStarts.length > 0) {
-    const startSet = new Set<number>(bfsStarts);
-    const runParkwayBfs = (allowClearway: boolean): boolean => {
-      const q: number[] = [];
-      const parent = new Map<number, number>();
-      for (const si of bfsStarts) {
-        parent.set(si, -1);
-        q.push(si);
+    const isAlreadyRoadConnectedToFacility = terminalFrontageSeeds.some((si) => roadTierArr[si] >= 1 && roadTierArr[si] <= 4);
+    if (isAlreadyRoadConnectedToFacility) {
+      for (const si of terminalFrontageSeeds) {
+        if (roadTierArr[si] >= 1 && roadTierArr[si] <= 4) addParkwayTile(si % GRID_W, Math.floor(si / GRID_W));
       }
-      let hitRoad: number | null = null;
-      let head = 0;
-      while (head < q.length && head < 3200) {
-        const ci = q[head++];
-        if (!startSet.has(ci) && roadTierArr[ci] >= 2 && roadTierArr[ci] <= 4) {
-          hitRoad = ci;
-          break;
+    }
+    const bfsStarts =
+      bestCandidate.bisectRoadTiles.length > 0
+        ? bestCandidate.bisectRoadTiles.map((t) => idxOf(t.x, t.y))
+        : !isAlreadyRoadConnectedToFacility
+        ? terminalFrontageSeeds
+        : [];
+    if (bfsStarts.length > 0) {
+      const startSet = new Set<number>(bfsStarts);
+      const runParkwayBfs = (allowClearway: boolean): boolean => {
+        const q: number[] = [];
+        const parent = new Map<number, number>();
+        for (const si of bfsStarts) {
+          parent.set(si, -1);
+          q.push(si);
         }
-        const cx = ci % GRID_W;
-        const cy = Math.floor(ci / GRID_W);
-        for (const [dx, dy] of BFS_DIRS) {
-          const nx = cx + dx;
-          const ny = cy + dy;
-          if (!inBounds(nx, ny)) continue;
-          const ni = idxOf(nx, ny);
-          if (parent.has(ni)) continue;
-          if (zoneArr[ni] === 0 || zoneArr[ni] === 5 || runwaySet.has(ni) || facilitySet.has(ni)) {
-            continue;
+        let hitRoad: number | null = null;
+        let head = 0;
+        while (head < q.length && head < 3200) {
+          const ci = q[head++];
+          if (!startSet.has(ci) && roadTierArr[ci] >= 2 && roadTierArr[ci] <= 4) {
+            hitRoad = ci;
+            break;
           }
-          if (!allowClearway && airportClearwaySet?.has(ni) && roadTierArr[ni] === 0) continue;
-          if (roadTierArr[ni] >= 5) continue;
-          parent.set(ni, ci);
-          q.push(ni);
+          const cx = ci % GRID_W;
+          const cy = Math.floor(ci / GRID_W);
+          for (const [dx, dy] of BFS_DIRS) {
+            const nx = cx + dx;
+            const ny = cy + dy;
+            if (!inBounds(nx, ny)) continue;
+            const ni = idxOf(nx, ny);
+            if (parent.has(ni)) continue;
+            if (zoneArr[ni] === 0 || zoneArr[ni] === 5 || runwaySet.has(ni) || facilitySet.has(ni)) continue;
+            if (!allowClearway && airportClearwaySet?.has(ni) && roadTierArr[ni] === 0) continue;
+            if (roadTierArr[ni] >= 5) continue;
+            parent.set(ni, ci);
+            q.push(ni);
+          }
         }
-      }
-      if (hitRoad === null) return false;
-      let cur = hitRoad;
-      while (cur !== -1) {
-        const prev = parent.get(cur) ?? -1;
-        const cx = cur % GRID_W;
-        const cy = Math.floor(cur / GRID_W);
-        const px = prev >= 0 ? prev % GRID_W : cx;
-        const axis: 'H' | 'V' = cx !== px ? 'H' : 'V';
-        if (roadTierArr[cur] === 0) {
-          roadTierArr[cur] = 2;
-          markAxis(roadAxisArr, cur, axis);
+        if (hitRoad === null) return false;
+        let cur = hitRoad;
+        while (cur !== -1) {
+          const prev = parent.get(cur) ?? -1;
+          const cx = cur % GRID_W;
+          const cy = Math.floor(cur / GRID_W);
+          const px = prev >= 0 ? prev % GRID_W : cx;
+          const axis: 'H' | 'V' = cx !== px ? 'H' : 'V';
+          if (roadTierArr[cur] === 0) {
+            roadTierArr[cur] = 2;
+            markAxis(roadAxisArr, cur, axis);
+          }
+          if (terminalFrontageSeeds.includes(cur) || startSet.has(cur) || airportClearwaySet?.has(cur)) addParkwayTile(cx, cy);
+          cur = prev;
         }
-        if (
-          terminalFrontageSeeds.includes(cur) ||
-          startSet.has(cur) ||
-          airportClearwaySet?.has(cur)
-        ) {
-          addParkwayTile(cx, cy);
-        }
-        cur = prev;
-      }
-      return true;
-    };
-
-    if (!runParkwayBfs(false)) {
-      runParkwayBfs(true);
+        return true;
+      };
+      if (!runParkwayBfs(false)) runParkwayBfs(true);
     }
-  }
-
-  // 4. Conditional 50/50 Tier 1 Curb Loop connected off existing terminal-adjacent road (>= 8 qualifying frontage tiles)
-  const curbLoopTiles: TileCoord[] = [];
-  if (wantsCurbLoop) {
-    const loopCandidates: { x: number; y: number; axis: 'H' | 'V' }[] = [];
-    for (const si of terminalFrontageSeeds) {
-      const sx = si % GRID_W;
-      const sy = Math.floor(si / GRID_W);
-      if (
-        zoneArr[si] === 0 ||
-        zoneArr[si] === 5 ||
-        roadTierArr[si] >= 2 ||
-        parkwaySet.has(si) ||
-        airportClearwaySet?.has(si)
-      ) {
-        continue;
+    if (wantsCurbLoop) {
+      const loopCandidates: { x: number; y: number; axis: 'H' | 'V' }[] = [];
+      for (const si of terminalFrontageSeeds) {
+        const sx = si % GRID_W;
+        const sy = Math.floor(si / GRID_W);
+        if (zoneArr[si] === 0 || zoneArr[si] === 5 || roadTierArr[si] >= 2 || parkwaySet.has(si) || airportClearwaySet?.has(si)) continue;
+        const touchHoriz =
+          (inBounds(sx, sy - 1) && facilitySet.has(idxOf(sx, sy - 1))) ||
+          (inBounds(sx, sy + 1) && facilitySet.has(idxOf(sx, sy + 1)));
+        loopCandidates.push({ x: sx, y: sy, axis: touchHoriz ? 'H' : 'V' });
       }
-      const touchHoriz =
-        (inBounds(sx, sy - 1) && facilitySet.has(idxOf(sx, sy - 1))) ||
-        (inBounds(sx, sy + 1) && facilitySet.has(idxOf(sx, sy + 1)));
-      loopCandidates.push({ x: sx, y: sy, axis: touchHoriz ? 'H' : 'V' });
-    }
-    const connectedToRoad = loopCandidates.some((lc) =>
-      BFS_DIRS.some(([dx, dy]) => {
-        const nx = lc.x + dx;
-        const ny = lc.y + dy;
-        return inBounds(nx, ny) && roadTierArr[idxOf(nx, ny)] >= 2;
-      })
-    );
-    if (connectedToRoad && loopCandidates.length >= 8) {
-      for (const lc of loopCandidates) {
-        const li = idxOf(lc.x, lc.y);
-        if (roadTierArr[li] === 0 && !hasParallelSurfaceRoadNeighbor(roadTierArr, roadAxisArr, lc.x, lc.y, lc.axis)) {
-          roadTierArr[li] = 1;
-          markAxis(roadAxisArr, li, lc.axis);
-          airportFrontageSet.add(li);
-          airportClearwaySet?.delete(li);
-          curbLoopTiles.push({ x: lc.x, y: lc.y });
+      const connectedToRoad = loopCandidates.some((lc) =>
+        BFS_DIRS.some(([dx, dy]) => {
+          const nx = lc.x + dx;
+          const ny = lc.y + dy;
+          return inBounds(nx, ny) && roadTierArr[idxOf(nx, ny)] >= 2;
+        })
+      );
+      if (connectedToRoad && loopCandidates.length >= 8) {
+        for (const lc of loopCandidates) {
+          const li = idxOf(lc.x, lc.y);
+          if (roadTierArr[li] === 0 && !hasParallelSurfaceRoadNeighbor(roadTierArr, roadAxisArr, lc.x, lc.y, lc.axis)) {
+            roadTierArr[li] = 1;
+            markAxis(roadAxisArr, li, lc.axis);
+            airportFrontageSet.add(li);
+            airportClearwaySet?.delete(li);
+            curbLoopTiles.push({ x: lc.x, y: lc.y });
+          }
         }
       }
     }
@@ -1062,180 +846,3 @@ export function placeAirportComplex(buf: CityGridBuffers): {
   };
 }
 
-/**
- * Plans a rare Urban Evolution Airport Expansion (adding a parallel/staggered runway
- * and optional concourse wing) without overlapping water, parks, highways, RR ROW,
- * or protected transit facilities.
- */
-export function findAirportExpansionPlan(
-  st: GameState,
-  rng: () => number,
-  hardProtectedTiles: Set<number>
-): { rect: TileRect; plan: AirportExpansionPlan } | null {
-  const airport = st.airportComplex;
-  if (!airport || airport.expanded) return null;
-
-  const existingRunways = getRunwayRects(airport);
-  if (existingRunways.length >= 3) return null;
-
-  const ori = airport.orientation ?? (airport.runwayRect.w >= airport.runwayRect.h ? 'H' : 'V');
-  const rw0 = existingRunways[0];
-
-  const airportOccupied = new Set<number>();
-  for (const t of airport.tiles) {
-    if (inBounds(t.x, t.y)) airportOccupied.add(idxOf(t.x, t.y));
-  }
-  for (const t of airport.parkwayTiles || []) {
-    if (inBounds(t.x, t.y)) airportOccupied.add(idxOf(t.x, t.y));
-  }
-  for (const t of airport.curbLoopTiles || []) {
-    if (inBounds(t.x, t.y)) airportOccupied.add(idxOf(t.x, t.y));
-  }
-
-  const canUseRect = (r: TileRect, maxRoadOverwrite: number): boolean => {
-    if (r.x < 4 || r.y < 4 || r.x + r.w > GRID_W - 4 || r.y + r.h > GRID_H - 4) {
-      return false;
-    }
-    let roadCount = 0;
-    for (let cy = r.y; cy < r.y + r.h; cy++) {
-      for (let cx = r.x; cx < r.x + r.w; cx++) {
-        const ti = idxOf(cx, cy);
-        const z = st.zoneArr[ti];
-        if (z === 0 || z === 5 || z === 6) return false;
-        if (st.regionalRowArr[ti] > 0) return false;
-        if (st.roadTierArr[ti] >= 3) return false;
-        if (hardProtectedTiles.has(ti) || airportOccupied.has(ti)) return false;
-        if (st.roadTierArr[ti] > 0) roadCount++;
-      }
-    }
-    return roadCount <= maxRoadOverwrite;
-  };
-
-  const endsClear = (r: TileRect): boolean => {
-    const isH = r.w >= r.h;
-    for (let step = 1; step <= 5; step++) {
-      const checks = isH
-        ? [
-            { x: r.x - step, y: r.y + 1 },
-            { x: r.x + r.w - 1 + step, y: r.y + 1 },
-          ]
-        : [
-            { x: r.x + 1, y: r.y - step },
-            { x: r.x + 1, y: r.y + r.h - 1 + step },
-          ];
-      for (const c of checks) {
-        if (!inBounds(c.x, c.y)) return false;
-        const ci = idxOf(c.x, c.y);
-        if (st.zoneArr[ci] === 0 || st.roadTierArr[ci] >= 5) return false;
-      }
-    }
-    return true;
-  };
-
-  const term0 = getTerminalRects(airport)[0];
-  const rwCenterCoord = ori === 'H' ? rw0.y + rw0.h / 2 : rw0.x + rw0.w / 2;
-  const termCenterCoord = ori === 'H' ? term0.y + term0.h / 2 : term0.x + term0.w / 2;
-  const primaryOffsets =
-    termCenterCoord < rwCenterCoord
-      ? [-7, -8, -6, 6, 7, -5, 5]
-      : [7, 8, 6, -6, -7, 5, -5];
-  const shiftOffsets = rng() < 0.5 ? [0, 3, -3] : [3, -3, 0];
-
-  for (const off of primaryOffsets) {
-    for (const shift of shiftOffsets) {
-      const newRunwayRect: TileRect =
-        ori === 'H'
-          ? { x: rw0.x + shift, y: rw0.y + off, w: 12, h: 3 }
-          : { x: rw0.x + off, y: rw0.y + shift, w: 3, h: 12 };
-
-      if (!canUseRect(newRunwayRect, 6) || !endsClear(newRunwayRect)) continue;
-
-      let newTerminalRect: TileRect | undefined;
-      let newAnchor: TileCoord | undefined;
-
-      const termCandidates: TileRect[] =
-        ori === 'H'
-          ? [
-              {
-                x: newRunwayRect.x + 2,
-                y: off > 0 ? newRunwayRect.y - 3 : newRunwayRect.y + newRunwayRect.h,
-                w: 4,
-                h: 3,
-              },
-              {
-                x: newRunwayRect.x + 6,
-                y: off > 0 ? newRunwayRect.y - 3 : newRunwayRect.y + newRunwayRect.h,
-                w: 4,
-                h: 3,
-              },
-            ]
-          : [
-              {
-                x: off > 0 ? newRunwayRect.x - 3 : newRunwayRect.x + newRunwayRect.w,
-                y: newRunwayRect.y + 2,
-                w: 3,
-                h: 4,
-              },
-              {
-                x: off > 0 ? newRunwayRect.x - 3 : newRunwayRect.x + newRunwayRect.w,
-                y: newRunwayRect.y + 6,
-                w: 3,
-                h: 4,
-              },
-            ];
-
-      for (const tc of termCandidates) {
-        if (canUseRect(tc, 4)) {
-          newTerminalRect = tc;
-          newAnchor = {
-            x: tc.x + Math.floor(tc.w / 2),
-            y: tc.y + Math.floor(tc.h / 2),
-          };
-          break;
-        }
-      }
-
-      const newTiles: TileCoord[] = [];
-      const seen = new Set<number>();
-      for (const rect of newTerminalRect ? [newRunwayRect, newTerminalRect] : [newRunwayRect]) {
-        for (let cy = rect.y; cy < rect.y + rect.h; cy++) {
-          for (let cx = rect.x; cx < rect.x + rect.w; cx++) {
-            const ti = idxOf(cx, cy);
-            if (!seen.has(ti)) {
-              seen.add(ti);
-              newTiles.push({ x: cx, y: cy });
-            }
-          }
-        }
-      }
-
-      let minX = GRID_W;
-      let minY = GRID_H;
-      let maxX = 0;
-      let maxY = 0;
-      for (const t of newTiles) {
-        if (t.x < minX) minX = t.x;
-        if (t.y < minY) minY = t.y;
-        if (t.x > maxX) maxX = t.x;
-        if (t.y > maxY) maxY = t.y;
-      }
-
-      const padX0 = Math.max(2, minX - 1);
-      const padY0 = Math.max(2, minY - 1);
-      const padX1 = Math.min(GRID_W - 3, maxX + 1);
-      const padY1 = Math.min(GRID_H - 3, maxY + 1);
-
-      return {
-        rect: { x: padX0, y: padY0, w: padX1 - padX0 + 1, h: padY1 - padY0 + 1 },
-        plan: {
-          newRunwayRect,
-          newTerminalRect,
-          newTiles,
-          newAnchor,
-        },
-      };
-    }
-  }
-
-  return null;
-}
