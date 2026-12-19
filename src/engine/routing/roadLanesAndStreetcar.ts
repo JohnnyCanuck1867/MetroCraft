@@ -194,6 +194,23 @@ export function getHighwayCarriagewayDirs(
   const ti = idxOf(x, y);
   if (gameState.roadTierArr[ti] !== 5) return { allowedDx: 0, allowedDy: 0 };
 
+  const segAxis = gameState.roadAxisArr[ti];
+  const grade = gameState.roadGradeArr[ti];
+  if (grade !== 3 && (segAxis === 'NW' || segAxis === 'NE')) {
+    const nIs5 = y > 0 && gameState.roadTierArr[idxOf(x, y - 1)] === 5;
+    const sIs5 = y + 1 < GRID_H && gameState.roadTierArr[idxOf(x, y + 1)] === 5;
+    const wIs5 = x > 0 && gameState.roadTierArr[idxOf(x - 1, y)] === 5;
+    const eIs5 = x + 1 < GRID_W && gameState.roadTierArr[idxOf(x + 1, y)] === 5;
+    if (segAxis === 'NW') {
+      if ((sIs5 && !nIs5) || (wIs5 && !eIs5)) return { allowedDx: -1, allowedDy: -1 };
+      if ((nIs5 && !sIs5) || (eIs5 && !wIs5)) return { allowedDx: 1, allowedDy: 1 };
+      return { allowedDx: 0, allowedDy: 0 };
+    }
+    if ((sIs5 && !nIs5) || (eIs5 && !wIs5)) return { allowedDx: -1, allowedDy: 1 };
+    if ((nIs5 && !sIs5) || (wIs5 && !eIs5)) return { allowedDx: 1, allowedDy: -1 };
+    return { allowedDx: 0, allowedDy: 0 };
+  }
+
   let allowedDx: -1 | 0 | 1 = 0;
   let allowedDy: -1 | 0 | 1 = 0;
 

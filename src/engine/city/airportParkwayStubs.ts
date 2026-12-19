@@ -1,4 +1,4 @@
-import { GRID_H, GRID_W } from '../../types/game';
+import { AirportComplex, GRID_H, GRID_W } from '../../types/game';
 import {
   BFS_DIRS,
   CityGridBuffers,
@@ -27,6 +27,8 @@ export function registerAirportParkwayAndStubs(
     bisectRoadTiles: { x: number; y: number }[];
     orientation: 'H' | 'V';
     wantsCurbLoop: boolean;
+    bisectRoadWidth?: 1 | 2;
+    skipLoopAndStems?: boolean;
   }
 ): {
   parkwayTiles: { x: number; y: number }[];
@@ -55,7 +57,8 @@ export function registerAirportParkwayAndStubs(
 
   const parkwayTiles: { x: number; y: number }[] = [];
   const parkwaySet = new Set<number>();
-  const parkwayTier = bisectRoadTiles.length > 0 && rng() < 0.55 ? 3 : 2;
+  const bisectRoadWidth: 1 | 2 = params.bisectRoadWidth === 2 ? 2 : 1;
+  const parkwayTier = bisectRoadTiles.length > 0 && bisectRoadWidth === 2 ? 3 : 2;
   const parkwayName = `${cityName} Airport Pkwy`;
 
   const stampParkwayTile = (x: number, y: number, axis: 'H' | 'V') => {
@@ -91,46 +94,67 @@ export function registerAirportParkwayAndStubs(
     for (const bt of bisectRoadTiles) {
       stampParkwayTile(bt.x, bt.y, orientation);
     }
-    const sorted = [...bisectRoadTiles].sort((a, b) =>
-      orientation === 'H' ? a.x - b.x : a.y - b.y
-    );
-    const minPt = sorted[0];
-    const maxPt = sorted[sorted.length - 1];
-    const endpoints: { pt: { x: number; y: number }; dirX: -1 | 0 | 1; dirY: -1 | 0 | 1 }[] =
+    // Collect distinct lane offsets along the perpendicular axis (1 row/col for width 1, 2 for width 2)
+    const laneCoords = Array.from(
+      new Set(bisectRoadTiles.map((bt) => (orientation === 'H' ? bt.y : bt.x)))
+    ).sort((a, b) => a - b);
+    const minAlong = Math.min(...bisectRoadTiles.map((bt) => (orientation === 'H' ? bt.x : bt.y)));
+    const maxAlong = Math.max(...bisectRoadTiles.map((bt) => (orientation === 'H' ? bt.x : bt.y)));
+    const endpoints: { along: number; dirX: -1 | 0 | 1; dirY: -1 | 0 | 1 }[] =
       orientation === 'H'
         ? [
-            { pt: minPt, dirX: -1, dirY: 0 },
-            { pt: maxPt, dirX: 1, dirY: 0 },
+            { along: minAlong, dirX: -1, dirY: 0 },
+            { along: maxAlong, dirX: 1, dirY: 0 },
           ]
         : [
-            { pt: minPt, dirX: 0, dirY: -1 },
-            { pt: maxPt, dirX: 0, dirY: 1 },
+            { along: minAlong, dirX: 0, dirY: -1 },
+            { along: maxAlong, dirX: 0, dirY: 1 },
           ];
 
     endpoints.forEach((ep, idx) => {
-      let lx = ep.pt.x;
-      let ly = ep.pt.y;
-      let steppedPastClearway = !airportClearwaySet?.has(idxOf(lx, ly));
+      let lastAlong = ep.along;
+      const stepSign = orientation === 'H' ? ep.dirX : ep.dirY;
+      let steppedPastClearway = laneCoords.every((lc) => {
+        const tx = orientation === 'H' ? ep.along : lc;
+        const ty = orientation === 'H' ? lc : ep.along;
+        return !airportClearwaySet?.has(idxOf(tx, ty));
+      });
       for (let s = 1; s <= 10; s++) {
-        const nx = ep.pt.x + ep.dirX * s;
-        const ny = ep.pt.y + ep.dirY * s;
-        if (!canExtendThrough(nx, ny)) break;
-        const ni = idxOf(nx, ny);
-        const wasCw = airportClearwaySet?.has(ni) ?? false;
-        stampParkwayTile(nx, ny, orientation);
-        lx = nx;
-        ly = ny;
-        if (!wasCw) {
+        const nextAlong = ep.along + stepSign * s;
+        // Extend all lane rows/cols together so width never steps down mid-corridor
+        const allClear = laneCoords.every((lc) => {
+          const nx = orientation === 'H' ? nextAlong : lc;
+          const ny = orientation === 'H' ? lc : nextAlong;
+          return canExtendThrough(nx, ny);
+        });
+        if (!allClear) break;
+        let anyCw = false;
+        let anyHitMain = false;
+        for (const lc of laneCoords) {
+          const nx = orientation === 'H' ? nextAlong : lc;
+          const ny = orientation === 'H' ? lc : nextAlong;
+          const ni = idxOf(nx, ny);
+          if (airportClearwaySet?.has(ni)) anyCw = true;
+          if (roadTierArr[ni] >= 3 && !parkwaySet.has(ni)) anyHitMain = true;
+          stampParkwayTile(nx, ny, orientation);
+        }
+        lastAlong = nextAlong;
+        if (!anyCw) {
           steppedPastClearway = true;
-          if (s >= 2 && (regionalRowArr[ni] ?? 0) === 0) break;
+          if (anyHitMain) break;
+          const leadX = orientation === 'H' ? nextAlong : laneCoords[0];
+          const leadY = orientation === 'H' ? laneCoords[0] : nextAlong;
+          if (s >= 2 && (regionalRowArr[idxOf(leadX, leadY)] ?? 0) === 0) break;
         }
       }
       if (steppedPastClearway) {
+        const stubX = orientation === 'H' ? lastAlong : laneCoords[0];
+        const stubY = orientation === 'H' ? laneCoords[0] : lastAlong;
         stubs.push({
           id: `airport_parkway_${idx}`,
           source: 'airport_parkway',
-          x: lx,
-          y: ly,
+          x: stubX,
+          y: stubY,
           dirX: ep.dirX,
           dirY: ep.dirY,
           axis: orientation,
@@ -139,6 +163,9 @@ export function registerAirportParkwayAndStubs(
         });
       }
     });
+  } else if (params.skipLoopAndStems) {
+    // Unified midfield loops + two-way exit stems were already stamped directly by airportGen.ts
+    return { parkwayTiles, curbLoopTiles: [] };
   } else if (facilityTiles.length > 0) {
     // Non-bisecting terminal frontage: build ONE straight tangent strip along the outer bounding line
     // (never wrapping inside stepped H-wing courtyard notches!)
@@ -439,3 +466,104 @@ export function registerAirportParkwayAndStubs(
 
   return { parkwayTiles, curbLoopTiles };
 }
+
+/**
+ * After the arterial/collector skeleton is realized, detect any single-runway frontage service road
+ * running immediately parallel (1 tile away, 0 empty tiles gap) beside a non-airport main road,
+ * and emit hard gray barrier fence edges between them — leaving the first and last tiles open
+ * so both ends act as clean intersections.
+ */
+export function finalizeSingleRunwayServiceFences(
+  buf: CityGridBuffers,
+  airportComplex: AirportComplex | undefined
+): void {
+  if (!airportComplex) return;
+  const { roadTierArr, roadAxisArr, airportFrontageSet } = buf;
+  const pwTiles = airportComplex.parkwayTiles ?? [];
+  if (pwTiles.length < 3) return;
+  if (airportComplex.layoutKind === 'midfield_unified') return;
+
+  if (!buf.airportFenceEdges) buf.airportFenceEdges = [];
+  const seenSeam = new Set<string>();
+  const addFence = (x1: number, y1: number, x2: number, y2: number, axis: 'H' | 'V') => {
+    const key = `${x1},${y1}|${x2},${y2}`;
+    if (seenSeam.has(key)) return;
+    seenSeam.add(key);
+    buf.airportFenceEdges!.push({ x1, y1, x2, y2, axis });
+  };
+
+  const pwSet = new Set(pwTiles.map((t) => idxOf(t.x, t.y)));
+  // Check both horizontal and vertical parallel adjacencies
+  const checkAxis = (axis: 'H' | 'V') => {
+    const byLine = new Map<number, number[]>();
+    for (const t of pwTiles) {
+      const ti = idxOf(t.x, t.y);
+      const ax = roadAxisArr[ti];
+      // Skip if this tile was consumed/superseded by a highway or non-matching axis
+      if (roadTierArr[ti] === 0 || roadTierArr[ti] >= 5) continue;
+      if (ax !== axis && ax !== 'X') continue;
+      const lineKey = axis === 'H' ? t.y : t.x;
+      const pos = axis === 'H' ? t.x : t.y;
+      if (!byLine.has(lineKey)) byLine.set(lineKey, []);
+      byLine.get(lineKey)!.push(pos);
+    }
+
+    for (const [lineCoord, positions] of byLine.entries()) {
+      const sorted = Array.from(new Set(positions)).sort((a, b) => a - b);
+      for (const side of [-1, 1]) {
+        const adjLine = lineCoord + side;
+        if (axis === 'H' ? adjLine < 0 || adjLine >= GRID_H : adjLine < 0 || adjLine >= GRID_W) continue;
+        // Collect contiguous runs where the parallel neighbor is a non-airport main road (Tier 2..4)
+        let run: number[] = [];
+        const flushRun = () => {
+          if (run.length >= 3) {
+            // Leave first and last tiles open as intersections; fence every interior tile seam
+            for (let k = 1; k < run.length - 1; k++) {
+              const p = run[k];
+              if (axis === 'H') {
+                const seamY = side > 0 ? lineCoord + 1 : lineCoord;
+                addFence(p, seamY, p + 1, seamY, 'H');
+              } else {
+                const seamX = side > 0 ? lineCoord + 1 : lineCoord;
+                addFence(seamX, p, seamX, p + 1, 'V');
+              }
+            }
+          }
+          run = [];
+        };
+
+        for (let i = 0; i < sorted.length; i++) {
+          const p = sorted[i];
+          const prevP = i > 0 ? sorted[i - 1] : p - 1;
+          if (p - prevP > 1) flushRun();
+          const sx = axis === 'H' ? p : lineCoord;
+          const sy = axis === 'H' ? lineCoord : p;
+          const nx = axis === 'H' ? p : adjLine;
+          const ny = axis === 'H' ? adjLine : p;
+          const si = idxOf(sx, sy);
+          const ni = idxOf(nx, ny);
+          const nTier = roadTierArr[ni];
+          const nAx = roadAxisArr[ni];
+          const isParallelMain =
+            nTier >= 2 &&
+            nTier <= 4 &&
+            (nAx === axis || nAx === 'X') &&
+            !pwSet.has(ni) &&
+            airportFrontageSet.has(si) &&
+            !airportFrontageSet.has(ni);
+          // Also avoid placing a fence across a perpendicular street touching the same tile
+          if (isParallelMain && roadTierArr[si] <= 2) {
+            run.push(p);
+          } else {
+            flushRun();
+          }
+        }
+        flushRun();
+      }
+    }
+  };
+
+  checkAxis('H');
+  checkAxis('V');
+}
+

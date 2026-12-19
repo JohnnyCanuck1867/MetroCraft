@@ -44,6 +44,8 @@ export interface HighwayDef {
   minSpan: number;
   maxSpan: number;
   name: string;
+  coordByPos?: Int16Array;
+  axisByPos?: ('H' | 'V' | 'NE' | 'NW')[];
 }
 
 export interface RealizedCorridor {
@@ -65,6 +67,7 @@ export interface CorridorManifest {
   rampXs: number[];
   rampYs: number[];
   sharedBridgeRows: number[];
+  highwayPolylines: { axis: 'H' | 'V'; points: { x: number; y: number }[] }[];
   realizedCorridors: RealizedCorridor[];
 }
 
@@ -181,6 +184,156 @@ export function createCorridorManifest(buf: CityGridBuffers): CorridorManifest {
   const rampXs = [v1, v3, v5];
   const rampYs = [h2, h4].filter((y) => y < southHighwayTerminusY - 5);
 
+  // Build piecewise straight + occasional 45° bend centerlines strictly outside the main interchange,
+  // ramp zones, and south terminus (so ramps, overpasses, and the main interchange stay cleanly orthogonal).
+  const buildPiecewiseHighway = (
+    axis: 'H' | 'V',
+    baseCoord: number,
+    spanLen: number,
+    maxPos: number,
+    minCoord: number,
+    maxCoord: number,
+    forbidden: [number, number][]
+  ): { coordByPos: Int16Array; axisByPos: ('H' | 'V' | 'NE' | 'NW')[] } => {
+    const coordByPos = new Int16Array(spanLen).fill(baseCoord);
+    const axisByPos: ('H' | 'V' | 'NE' | 'NW')[] = new Array(spanLen).fill(axis);
+    const merged = [...forbidden]
+      .sort((a, b) => a[0] - b[0])
+      .reduce<[number, number][]>((acc, cur) => {
+        if (acc.length === 0 || cur[0] > acc[acc.length - 1][1] + 1) {
+          acc.push([cur[0], cur[1]]);
+        } else {
+          acc[acc.length - 1][1] = Math.max(acc[acc.length - 1][1], cur[1]);
+        }
+        return acc;
+      }, []);
+
+    const openSpans: [number, number][] = [];
+    let cursor = 0;
+    for (const [fs, fe] of merged) {
+      if (fs - 1 >= cursor) openSpans.push([cursor, fs - 1]);
+      cursor = Math.max(cursor, fe + 1);
+    }
+    if (cursor <= maxPos) openSpans.push([cursor, maxPos]);
+
+    let curCoord = baseCoord;
+    let sweepsPlaced = 0;
+    const sweepPlans = new Map<number, { end: number; dir: 1 | -1 }>();
+    for (const [os, oe] of openSpans) {
+      const len = oe - os + 1;
+      if (len < 16 || sweepsPlaced >= 2 || rng() > 0.85) continue;
+      const roomUp = curCoord - minCoord;
+      const roomDown = maxCoord - curCoord;
+      const maxRoom = Math.max(roomUp, roomDown);
+      if (maxRoom < 5) continue;
+      const dir: 1 | -1 =
+        roomUp >= 6 && roomDown >= 6 ? (rng() < 0.5 ? 1 : -1) : roomDown >= roomUp ? 1 : -1;
+      const availRoom = dir > 0 ? roomDown : roomUp;
+      const dLen = randInt(5, Math.min(9, availRoom, len - 6));
+      if (dLen < 5) continue;
+      const start = os + randInt(2, Math.max(2, len - dLen - 3));
+      sweepPlans.set(start, { end: start + dLen - 1, dir });
+      curCoord += dir * dLen;
+      sweepsPlaced++;
+    }
+
+    let c = baseCoord;
+    let activeSweep: { end: number; dir: 1 | -1 } | null = null;
+    for (let p = 0; p <= maxPos; p++) {
+      if (!activeSweep && sweepPlans.has(p)) {
+        activeSweep = sweepPlans.get(p)!;
+      }
+      if (activeSweep) {
+        c += activeSweep.dir;
+        coordByPos[p] = c;
+        axisByPos[p] = activeSweep.dir > 0 ? 'NW' : 'NE';
+        if (p >= activeSweep.end) activeSweep = null;
+      } else {
+        coordByPos[p] = c;
+        axisByPos[p] = axis;
+      }
+    }
+    return { coordByPos, axisByPos };
+  };
+
+  const hMinY = Math.max(h0 + 5, 22);
+  const hMaxY = Math.min(h1 - 5, 58);
+  const hForbidden: [number, number][] = [
+    [0, vHighwayX + 10],
+    [GRID_W - 14, GRID_W - 1],
+    ...rampXs.map((ax): [number, number] => [ax - 8, ax + 8]),
+  ];
+  const hGeom = buildPiecewiseHighway(
+    'H',
+    hHighwayY,
+    GRID_W,
+    GRID_W - 1,
+    hMinY,
+    hMaxY,
+    hForbidden
+  );
+
+  const vMinX = Math.max(v0 + 5, 24);
+  const vMaxX = Math.min(v1 - 5, 68);
+  const vForbidden: [number, number][] = [
+    [0, hHighwayY + 9],
+    [Math.max(0, southHighwayTerminusY - 9), southHighwayTerminusY],
+    ...rampYs.map((ay): [number, number] => [ay - 8, ay + 8]),
+  ];
+  const vGeom = buildPiecewiseHighway(
+    'V',
+    vHighwayX,
+    GRID_H,
+    southHighwayTerminusY - 1,
+    vMinX,
+    vMaxX,
+    vForbidden
+  );
+
+  const buildPolyline = (
+    axis: 'H' | 'V',
+    coordByPos: Int16Array,
+    maxPos: number
+  ): { x: number; y: number }[] => {
+    const raw: { x: number; y: number }[] = [];
+    const pt = (p: number, c: number) =>
+      axis === 'H' ? { x: p, y: c } : { x: c, y: p };
+    raw.push(pt(0, coordByPos[0] + 0.5));
+    for (let p = 1; p <= maxPos; p++) {
+      const prevDelta = p >= 2 ? coordByPos[p - 1] - coordByPos[p - 2] : 0;
+      const curDelta = coordByPos[p] - coordByPos[p - 1];
+      if (curDelta !== prevDelta) {
+        raw.push(pt(p - 0.5, coordByPos[p - 1] + 0.5));
+      }
+    }
+    raw.push(pt(maxPos + 1, coordByPos[maxPos] + 0.5));
+    // Collapse any duplicate points
+    const out: { x: number; y: number }[] = [];
+    for (const v of raw) {
+      const last = out[out.length - 1];
+      if (!last || Math.abs(last.x - v.x) > 1e-4 || Math.abs(last.y - v.y) > 1e-4) {
+        out.push(v);
+      }
+    }
+    return out;
+  };
+
+  const highwayPolylines: { axis: 'H' | 'V'; points: { x: number; y: number }[] }[] = [
+    { axis: 'H', points: buildPolyline('H', hGeom.coordByPos, GRID_W - 1) },
+    { axis: 'V', points: buildPolyline('V', vGeom.coordByPos, southHighwayTerminusY - 1) },
+  ];
+
+  for (let x = 0; x < GRID_W; x++) {
+    if (hGeom.axisByPos[x] === 'H') {
+      for (let d = -1; d <= 1; d++) highwayNames[`H:${hGeom.coordByPos[x] + d}`] = hHwyName;
+    }
+  }
+  for (let y = 0; y < southHighwayTerminusY; y++) {
+    if (vGeom.axisByPos[y] === 'V') {
+      for (let d = -1; d <= 1; d++) highwayNames[`V:${vGeom.coordByPos[y] + d}`] = vHwyName;
+    }
+  }
+
   return {
     hHighway: {
       id: 'hwy_h_main',
@@ -190,6 +343,8 @@ export function createCorridorManifest(buf: CityGridBuffers): CorridorManifest {
       minSpan: 0,
       maxSpan: GRID_W - 1,
       name: hHwyName,
+      coordByPos: hGeom.coordByPos,
+      axisByPos: hGeom.axisByPos,
     },
     vHighway: {
       id: 'hwy_v_main',
@@ -199,6 +354,8 @@ export function createCorridorManifest(buf: CityGridBuffers): CorridorManifest {
       minSpan: 0,
       maxSpan: southHighwayTerminusY - 1,
       name: vHwyName,
+      coordByPos: vGeom.coordByPos,
+      axisByPos: vGeom.axisByPos,
     },
     southHighwayTerminusY,
     hArterials,
@@ -208,6 +365,7 @@ export function createCorridorManifest(buf: CityGridBuffers): CorridorManifest {
     rampXs,
     rampYs,
     sharedBridgeRows,
+    highwayPolylines,
     realizedCorridors: [],
   };
 }
@@ -244,6 +402,12 @@ export function realizeCorridorManifest(
     const i1 = idxOf(x1, y1);
     const hardFlags = MASK_MACRO_HARD | MASK_CLEARWAY | MASK_RAIL_STATION | MASK_ISLAND;
     if ((mask[i0] & hardFlags) !== 0 || (mask[i1] & hardFlags) !== 0) return false;
+    if (
+      buf.oneWayRoadDirs &&
+      (buf.oneWayRoadDirs[`${x0},${y0}`] || buf.oneWayRoadDirs[`${x1},${y1}`])
+    ) {
+      return false;
+    }
     if (zoneArr[i0] === 0 || zoneArr[i1] === 0) {
       if (!allowWaterBridge) return false;
       if (
@@ -264,7 +428,9 @@ export function realizeCorridorManifest(
     return true;
   };
 
-  // 1. Realize Primary 2-Lane Arterials strictly straight along centerline (clean gaps at Phase 1A obstacles)
+  // 1. Realize Primary 2-Lane Arterials strictly straight along centerline,
+  // adding a tight orthogonal bypass jog whenever an arterial/concession hits an airport runway/clearway
+  // (works identically for N/S concessions beside vertical runways and E/W concessions beside horizontal runways).
   const stampCorridor = (c: CorridorDef): RealizedCorridor => {
     const len = c.axis === 'H' ? GRID_W : GRID_H;
     const coordByPos = new Int16Array(len).fill(-1);
@@ -274,6 +440,96 @@ export function realizeCorridorManifest(
         coordByPos[pos] = c.baseCoord;
       } else {
         coordByPos[pos] = -1;
+      }
+    }
+
+    const jogPairs: { jogPos: number; fromCoord: number; toCoord: number }[] = [];
+    const hitsAirport = (pos: number, coord: number) => {
+      for (let d = 0; d < 2; d++) {
+        const tx = c.axis === 'H' ? pos : coord + d;
+        const ty = c.axis === 'H' ? coord + d : pos;
+        if (!inBounds(tx, ty)) continue;
+        const ti = idxOf(tx, ty);
+        if (buf.airportTileSet.has(ti) || buf.airportClearwaySet?.has(ti)) return true;
+      }
+      return false;
+    };
+    const isJogClear = (jogPos: number, fromC: number, toC: number): boolean => {
+      const lo = Math.min(fromC, toC);
+      const hi = Math.max(fromC, toC) + 1;
+      const hardFlags = MASK_MACRO_HARD | MASK_CLEARWAY | MASK_RAIL_STATION | MASK_ISLAND;
+      for (let cc = lo; cc <= hi; cc++) {
+        for (let w = 0; w < 2; w++) {
+          const tx = c.axis === 'H' ? jogPos + w : cc;
+          const ty = c.axis === 'H' ? cc : jogPos + w;
+          if (!inBounds(tx, ty)) return false;
+          const ti = idxOf(tx, ty);
+          if ((mask[ti] & hardFlags) !== 0 || zoneArr[ti] === 0) return false;
+          if (buf.oneWayRoadDirs && buf.oneWayRoadDirs[`${tx},${ty}`]) return false;
+        }
+      }
+      return true;
+    };
+
+    let p = c.minSpan;
+    while (p <= c.maxSpan) {
+      if (coordByPos[p] >= 0) {
+        p++;
+        continue;
+      }
+      const gs = p;
+      while (p <= c.maxSpan && coordByPos[p] < 0) p++;
+      const ge = p - 1;
+      const gapLen = ge - gs + 1;
+      let touchesAirport = false;
+      for (let k = gs; k <= ge; k++) {
+        if (hitsAirport(k, c.baseCoord)) {
+          touchesAirport = true;
+          break;
+        }
+      }
+      if (!touchesAirport || gapLen > 38) continue;
+
+      const hasLeftAnchor = gs - 2 >= c.minSpan && coordByPos[gs - 2] >= 0;
+      const hasRightAnchor = ge + 2 <= c.maxSpan && coordByPos[ge + 2] >= 0;
+      if (!hasLeftAnchor && !hasRightAnchor) continue;
+      const jogStartPos = hasLeftAnchor ? gs - 2 : gs;
+      const jogEndPos = hasRightAnchor ? ge + 1 : ge;
+      const spanStart = hasLeftAnchor ? gs - 2 : gs;
+      const spanEnd = hasRightAnchor ? ge + 2 : ge;
+
+      const maxDim = c.axis === 'H' ? GRID_H - 6 : GRID_W - 6;
+      let bestOffset = 0;
+      for (let mag = 1; mag <= 12 && bestOffset === 0; mag++) {
+        for (const sign of [-1, 1]) {
+          const cand = c.baseCoord + sign * mag;
+          if (cand < 4 || cand + 1 >= maxDim) continue;
+          let ok = true;
+          for (let k = spanStart; k <= spanEnd; k++) {
+            if (!canStampArterialPairAt(c.axis, k, cand, true)) {
+              ok = false;
+              break;
+            }
+          }
+          if (!ok) continue;
+          if (hasLeftAnchor && !isJogClear(jogStartPos, c.baseCoord, cand)) continue;
+          if (hasRightAnchor && !isJogClear(jogEndPos, c.baseCoord, cand)) continue;
+          bestOffset = sign * mag;
+          break;
+        }
+      }
+
+      if (bestOffset !== 0) {
+        const bypassCoord = c.baseCoord + bestOffset;
+        for (let k = spanStart; k <= spanEnd; k++) {
+          coordByPos[k] = bypassCoord;
+        }
+        if (hasLeftAnchor) {
+          jogPairs.push({ jogPos: jogStartPos, fromCoord: c.baseCoord, toCoord: bypassCoord });
+        }
+        if (hasRightAnchor) {
+          jogPairs.push({ jogPos: jogEndPos, fromCoord: bypassCoord, toCoord: c.baseCoord });
+        }
       }
     }
 
@@ -295,6 +551,22 @@ export function realizeCorridorManifest(
         }
         if (c.axis === 'H') hStreetNames[ty] = c.name;
         else vStreetNames[tx] = c.name;
+      }
+    }
+
+    const perpAxis: 'H' | 'V' = c.axis === 'H' ? 'V' : 'H';
+    for (const jp of jogPairs) {
+      const lo = Math.min(jp.fromCoord, jp.toCoord);
+      const hi = Math.max(jp.fromCoord, jp.toCoord) + 1;
+      for (let cc = lo; cc <= hi; cc++) {
+        for (let w = 0; w < 2; w++) {
+          const tx = c.axis === 'H' ? jp.jogPos + w : cc;
+          const ty = c.axis === 'H' ? cc : jp.jogPos + w;
+          if (!inBounds(tx, ty)) continue;
+          const ti = idxOf(tx, ty);
+          if (c.tier > roadTierArr[ti]) roadTierArr[ti] = c.tier;
+          markAxis(roadAxisArr, ti, perpAxis);
+        }
       }
     }
 
@@ -367,13 +639,23 @@ export function realizeCorridorManifest(
     }
   }
 
-  // 3. Stamp Highways (Tier 5) + Overpass Grades + Clear 2x2 Ramps (Tier 6)
+  // 3. Stamp Highways (Tier 5, piecewise straight + 45° bends) + Overpass Grades + Clear 2x2 Ramps (Tier 6)
   const hHighwayY = manifest.hHighway.coord;
   const vHighwayX = manifest.vHighway.coord;
+  const hYByX = manifest.hHighway.coordByPos;
+  const hAxisByX = manifest.hHighway.axisByPos;
+  const vXByY = manifest.vHighway.coordByPos;
+  const vAxisByY = manifest.vHighway.axisByPos;
   const southHighwayTerminusY = manifest.southHighwayTerminusY;
 
-  const paintHighwayStrip = (axis: 'H' | 'V', center: number, minSpan: number, maxSpan: number) => {
+  const paintHighwayStrip = (axis: 'H' | 'V', minSpan: number, maxSpan: number) => {
+    const coordArr = axis === 'H' ? hYByX : vXByY;
+    const axArr = axis === 'H' ? hAxisByX : vAxisByY;
+    const fallbackCoord = axis === 'H' ? hHighwayY : vHighwayX;
     for (let p = minSpan; p <= maxSpan; p++) {
+      const center = coordArr ? coordArr[p] : fallbackCoord;
+      const segAxis = axArr ? axArr[p] : axis;
+      const isDiag = segAxis === 'NW' || segAxis === 'NE';
       for (let d = -1; d <= 1; d++) {
         const x = axis === 'H' ? p : center + d;
         const y = axis === 'H' ? center + d : p;
@@ -383,44 +665,85 @@ export function realizeCorridorManifest(
         if (zoneArr[ti] === 0) {
           if (canBridgeWaterSpanForBuf(buf, x, y, axis)) {
             roadTierArr[ti] = 5;
-            markAxis(roadAxisArr, ti, axis);
+            roadAxisArr[ti] = segAxis;
             if (d === 0) bridges.push({ x, y, axis, tier: 5 });
           }
           continue;
         }
         roadTierArr[ti] = 5;
-        markAxis(roadAxisArr, ti, axis);
+        roadAxisArr[ti] = segAxis;
+      }
+      // Reserve d = +-2 shoulder wedge tiles along 45° segments (and their bend entry/exit tiles)
+      // so buildings/POIs never clip under the constant-width 3.0-tile mitered highway ribbon
+      // (crossing streets are still allowed through).
+      const prevAx = axArr && p > minSpan ? axArr[p - 1] : axis;
+      const nextAx = axArr && p < maxSpan ? axArr[p + 1] : axis;
+      const nearDiag =
+        isDiag ||
+        prevAx === 'NW' ||
+        prevAx === 'NE' ||
+        nextAx === 'NW' ||
+        nextAx === 'NE';
+      if (nearDiag && buf.highwayBufferSet) {
+        for (const d of [-2, 2]) {
+          const x = axis === 'H' ? p : center + d;
+          const y = axis === 'H' ? center + d : p;
+          if (!inBounds(x, y)) continue;
+          const ti = idxOf(x, y);
+          if (zoneArr[ti] === 0) continue;
+          buf.highwayBufferSet.add(ti);
+          if (roadTierArr[ti] === 0 && (mask[ti] & (MASK_MACRO_HARD | MASK_RAIL_STATION)) === 0) {
+            zoneArr[ti] = 1;
+            densityArr[ti] = 0;
+          }
+        }
       }
     }
   };
 
-  paintHighwayStrip('H', hHighwayY, 0, GRID_W - 1);
-  paintHighwayStrip('V', vHighwayX, 0, southHighwayTerminusY - 1);
+  paintHighwayStrip('H', 0, GRID_W - 1);
+  paintHighwayStrip('V', 0, southHighwayTerminusY - 1);
 
   for (let x = 0; x < GRID_W; x++) {
-    if (x >= vHighwayX - 1 && x <= vHighwayX + 1) continue;
-    const north = hHighwayY >= 2 ? roadTierArr[idxOf(x, hHighwayY - 2)] : 0;
-    const south = hHighwayY + 2 < GRID_H ? roadTierArr[idxOf(x, hHighwayY + 2)] : 0;
-    if (isSurfaceRoadTier(north) && isSurfaceRoadTier(south)) {
+    const hy = hYByX ? hYByX[x] : hHighwayY;
+    const hAx = hAxisByX ? hAxisByX[x] : 'H';
+    const vxAtH = vXByY ? vXByY[hy] : vHighwayX;
+    if (x >= vxAtH - 1 && x <= vxAtH + 1) continue;
+    const northI = hy >= 2 ? idxOf(x, hy - 2) : -1;
+    const southI = hy + 2 < GRID_H ? idxOf(x, hy + 2) : -1;
+    const north = northI >= 0 ? roadTierArr[northI] : 0;
+    const south = southI >= 0 ? roadTierArr[southI] : 0;
+    const northPerp = northI >= 0 && (roadAxisArr[northI] === 'V' || roadAxisArr[northI] === 'X');
+    const southPerp = southI >= 0 && (roadAxisArr[southI] === 'V' || roadAxisArr[southI] === 'X');
+    if (isSurfaceRoadTier(north) && isSurfaceRoadTier(south) && northPerp && southPerp) {
+      const keepDiag = hAx === 'NW' || hAx === 'NE';
       for (let dy = -1; dy <= 1; dy++) {
-        const hi = idxOf(x, hHighwayY + dy);
+        const hi = idxOf(x, hy + dy);
         if (zoneArr[hi] !== 0 && roadTierArr[hi] === 5) {
           roadGradeArr[hi] = 2;
-          roadAxisArr[hi] = 'X';
+          if (!keepDiag) roadAxisArr[hi] = 'X';
         }
       }
     }
   }
   for (let y = 12; y <= southHighwayTerminusY - 2; y++) {
-    if (y >= hHighwayY - 1 && y <= hHighwayY + 1) continue;
-    const west = vHighwayX >= 2 ? roadTierArr[idxOf(vHighwayX - 2, y)] : 0;
-    const east = vHighwayX + 2 < GRID_W ? roadTierArr[idxOf(vHighwayX + 2, y)] : 0;
-    if (isSurfaceRoadTier(west) && isSurfaceRoadTier(east)) {
+    const vx = vXByY ? vXByY[y] : vHighwayX;
+    const vAx = vAxisByY ? vAxisByY[y] : 'V';
+    const hyAtV = hYByX ? hYByX[vx] : hHighwayY;
+    if (y >= hyAtV - 1 && y <= hyAtV + 1) continue;
+    const westI = vx >= 2 ? idxOf(vx - 2, y) : -1;
+    const eastI = vx + 2 < GRID_W ? idxOf(vx + 2, y) : -1;
+    const west = westI >= 0 ? roadTierArr[westI] : 0;
+    const east = eastI >= 0 ? roadTierArr[eastI] : 0;
+    const westPerp = westI >= 0 && (roadAxisArr[westI] === 'H' || roadAxisArr[westI] === 'X');
+    const eastPerp = eastI >= 0 && (roadAxisArr[eastI] === 'H' || roadAxisArr[eastI] === 'X');
+    if (isSurfaceRoadTier(west) && isSurfaceRoadTier(east) && westPerp && eastPerp) {
+      const keepDiag = vAx === 'NW' || vAx === 'NE';
       for (let dx = -1; dx <= 1; dx++) {
-        const vi = idxOf(vHighwayX + dx, y);
+        const vi = idxOf(vx + dx, y);
         if (zoneArr[vi] !== 0 && roadTierArr[vi] === 5) {
           roadGradeArr[vi] = 1;
-          roadAxisArr[vi] = 'X';
+          if (!keepDiag) roadAxisArr[vi] = 'X';
         }
       }
     }
@@ -499,17 +822,20 @@ export function realizeCorridorManifest(
   };
 
   manifest.rampXs.forEach((ax) => {
-    place2x2RampBlock(ax + 2, hHighwayY + 2);
-    place2x2RampBlock(ax - 2, hHighwayY - 3);
+    const hyAt = hYByX ? hYByX[ax] : hHighwayY;
+    place2x2RampBlock(ax + 2, hyAt + 2);
+    place2x2RampBlock(ax - 2, hyAt - 3);
   });
   manifest.rampYs.forEach((ay) => {
-    place2x2RampBlock(vHighwayX + 2, ay - 2);
-    place2x2RampBlock(vHighwayX - 3, ay + 2);
+    const vxAt = vXByY ? vXByY[ay] : vHighwayX;
+    place2x2RampBlock(vxAt + 2, ay - 2);
+    place2x2RampBlock(vxAt - 3, ay + 2);
   });
 
-  clearInterchangeShoulder(vHighwayX, southHighwayTerminusY - 1, 5, 3);
-  place2x2RampBlock(vHighwayX - 3, southHighwayTerminusY - 2);
-  place2x2RampBlock(vHighwayX + 2, southHighwayTerminusY - 2);
+  const vTermX = vXByY ? vXByY[southHighwayTerminusY - 1] : vHighwayX;
+  clearInterchangeShoulder(vTermX, southHighwayTerminusY - 1, 5, 3);
+  place2x2RampBlock(vTermX - 3, southHighwayTerminusY - 2);
+  place2x2RampBlock(vTermX + 2, southHighwayTerminusY - 2);
 
   clearInterchangeShoulder(vHighwayX, hHighwayY, 6, 6);
   place2x2RampBlock(vHighwayX + 2, hHighwayY + 2);

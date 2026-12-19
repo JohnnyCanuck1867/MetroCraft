@@ -275,17 +275,30 @@ export interface TileRect {
   h: number;
 }
 
+export interface AirportFenceEdge {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  axis: 'H' | 'V';
+}
+
 export interface AirportComplex {
   name: string;
+  secondaryName?: string;
+  secondaryAnchor?: TileCoord;
   runwayRect: TileRect;
   terminalRect: TileRect;
   tiles: TileCoord[];
   orientation?: 'H' | 'V';
   archetype?: 'midfield_parkway' | 'outer_edge';
+  layoutKind?: 'single' | 'midfield_unified' | 'midfield_pair' | 'separate_pair';
   runwayRects?: TileRect[];
   terminalRects?: TileRect[];
   parkwayTiles?: TileCoord[];
   curbLoopTiles?: TileCoord[];
+  midfieldLoopCells?: TileCoord[];
+  midfieldStemTiles?: TileCoord[];
   passengerAnchors?: TileCoord[];
   expanded?: boolean;
 }
@@ -643,6 +656,9 @@ export interface GameState {
   hStreetNames: string[];
   vStreetNames: string[];
   highwayNames: Record<string, string>; // key e.g. "H:36" or "V:44"
+  highwayPolylines?: { axis: 'H' | 'V'; points: { x: number; y: number }[] }[];
+  oneWayRoadDirs?: Record<string, 'N' | 'S' | 'E' | 'W'>;
+  airportFenceEdges?: AirportFenceEdge[];
   zoneArr: number[];
   densityArr: number[];
   roadTierArr: number[];

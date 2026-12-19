@@ -121,15 +121,19 @@ export function createRegionalRailHazardContext(
       }
     };
     (hw.rampXs ?? [62, buf.dtX, 196]).forEach((ax) => {
-      addPlannedRamp(ax + 2, hw.hY + 2);
-      addPlannedRamp(ax - 2, hw.hY - 3);
+      const hyAt = hw.hYByX && ax >= 0 && ax < hw.hYByX.length ? hw.hYByX[ax] : hw.hY;
+      addPlannedRamp(ax + 2, hyAt + 2);
+      addPlannedRamp(ax - 2, hyAt - 3);
     });
     (hw.rampYs ?? [74, buf.dtY]).forEach((ay) => {
-      addPlannedRamp(hw.vX + 2, ay - 2);
-      addPlannedRamp(hw.vX - 3, ay + 2);
+      const vxAt = hw.vXByY && ay >= 0 && ay < hw.vXByY.length ? hw.vXByY[ay] : hw.vX;
+      addPlannedRamp(vxAt + 2, ay - 2);
+      addPlannedRamp(vxAt - 3, ay + 2);
     });
-    addPlannedRamp(hw.vX - 3, hw.vMaxY - 1);
-    addPlannedRamp(hw.vX + 2, hw.vMaxY - 1);
+    const vTermX =
+      hw.vXByY && hw.vMaxY >= 0 && hw.vMaxY < hw.vXByY.length ? hw.vXByY[hw.vMaxY] : hw.vX;
+    addPlannedRamp(vTermX - 3, hw.vMaxY - 1);
+    addPlannedRamp(vTermX + 2, hw.vMaxY - 1);
     addPlannedRamp(hw.vX + 2, hw.hY + 2);
     addPlannedRamp(hw.vX - 3, hw.hY - 3);
     addPlannedRamp(hw.vX + 2, hw.hY - 3);

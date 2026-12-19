@@ -19,6 +19,7 @@ import {
   placeUnionHub,
   placeUniversityComplex,
 } from './city/campusAndPoiGen';
+import { finalizeSingleRunwayServiceFences } from './city/airportParkwayStubs';
 import { createCorridorManifest, realizeCorridorManifest } from './city/corridorManifest';
 import {
   CityGridBuffers,
@@ -275,6 +276,10 @@ export function generateNewCity(
     portTileSet: new Set<number>(),
     airportFrontageSet: new Set<number>(),
     portFrontageSet: new Set<number>(),
+    highwayBufferSet: new Set<number>(),
+    midfieldLoopCellSet: new Set<number>(),
+    oneWayRoadDirs: {},
+    airportFenceEdges: [],
     bridges,
     hStreetNames,
     vStreetNames,
@@ -290,6 +295,8 @@ export function generateNewCity(
     vMaxY: corridorManifest.southHighwayTerminusY - 1,
     rampXs: corridorManifest.rampXs,
     rampYs: corridorManifest.rampYs,
+    hYByX: corridorManifest.hHighway.coordByPos,
+    vXByY: corridorManifest.vHighway.coordByPos,
   };
   buf.plannedArterials = {
     hYs: corridorManifest.hArterials.map((a) => a.baseCoord),
@@ -468,6 +475,7 @@ export function generateNewCity(
 
   // Phase 2: Realize Arterial/Highway Skeleton + Shared River Bridges + High-Tier Portal Connectors
   realizeCorridorManifest(buf, corridorManifest);
+  finalizeSingleRunwayServiceFences(buf, airportComplex);
 
   // Phase 1B: Reserve > 4x4 Super-Parcels (Anchor Major Parks, Metro Zoo, Exhibition, Malls)
   const anchorParks = placePhase1BSuperParcels(buf, pois);
@@ -495,6 +503,52 @@ export function generateNewCity(
     unionSpot: unionInfo.unionSpot,
     regionalLines,
   });
+
+  // Name secondary separate 1-runway airport after the highest-tier named city arterial within 15 tiles
+  // (explicitly skipping provincial highways/ramps and self-referential "Airport"/"Airfield" names).
+  if (airportComplex?.secondaryAnchor) {
+    const sa = airportComplex.secondaryAnchor;
+    let bestTier = 0;
+    let bestDist = Infinity;
+    let bestRoadName = '';
+    const rMax = 15;
+    for (let dy = -rMax; dy <= rMax; dy++) {
+      for (let dx = -rMax; dx <= rMax; dx++) {
+        const dist = Math.hypot(dx, dy);
+        if (dist > rMax) continue;
+        const nx = sa.x + dx;
+        const ny = sa.y + dy;
+        if (!inBounds(nx, ny)) continue;
+        const ti = idxOf(nx, ny);
+        const tier = roadTierArr[ti];
+        if (tier < 1 || tier > 4) continue; // city roads only — skip highways (5) & ramps (6)
+        const ax = roadAxisArr[ti];
+        const rawName =
+          ax === 'V'
+            ? vStreetNames[nx] || hStreetNames[ny] || ''
+            : hStreetNames[ny] || vStreetNames[nx] || '';
+        if (!rawName) continue;
+        if (/airport|airfield|concourse|regional|municipal/i.test(rawName)) continue;
+        if (tier > bestTier || (tier === bestTier && dist < bestDist)) {
+          bestTier = tier;
+          bestDist = dist;
+          bestRoadName = rawName;
+        }
+      }
+    }
+    if (bestRoadName) {
+      const rootName = bestRoadName
+        .replace(/\s+(St|Ave|Rd|Blvd|Dr|Pkwy|Cres|Ln|Ct|Way|Pl|Terr|Cir|East|West|North|South|E|W|N|S)\.?$/i, '')
+        .trim();
+      const suffix = rng() < 0.5 ? 'Airfield' : 'Field';
+      const finalName = `${rootName || bestRoadName} ${suffix}`;
+      airportComplex.secondaryName = finalName;
+      const secPoi = pois.find(
+        (p) => p.type === 'airport' && p.x === sa.x && p.y === sa.y
+      );
+      if (secPoi) secPoi.name = finalName;
+    }
+  }
 
   const regionalCrossings = classifyRegionalCrossings({
     zoneArr,
@@ -535,6 +589,25 @@ export function generateNewCity(
       isUnion: true,
     },
   ];
+
+  if (buf.highwayBufferSet) {
+    buf.highwayBufferSet.forEach((ti) => {
+      if (zoneArr[ti] !== 0 && roadTierArr[ti] === 0) {
+        zoneArr[ti] = 1;
+        densityArr[ti] = 0;
+      }
+    });
+  }
+  if (airportComplex?.midfieldLoopCells) {
+    for (const ct of airportComplex.midfieldLoopCells) {
+      if (!inBounds(ct.x, ct.y)) continue;
+      const ti = idxOf(ct.x, ct.y);
+      if (zoneArr[ti] !== 0 && roadTierArr[ti] === 0) {
+        zoneArr[ti] = 1;
+        densityArr[ti] = 0;
+      }
+    }
+  }
 
   const cityPopulation = computeCityPopulation(zoneArr, densityArr);
 
@@ -599,6 +672,15 @@ export function generateNewCity(
     hStreetNames,
     vStreetNames,
     highwayNames,
+    highwayPolylines: corridorManifest.highwayPolylines,
+    oneWayRoadDirs:
+      buf.oneWayRoadDirs && Object.keys(buf.oneWayRoadDirs).length > 0
+        ? buf.oneWayRoadDirs
+        : undefined,
+    airportFenceEdges:
+      buf.airportFenceEdges && buf.airportFenceEdges.length > 0
+        ? buf.airportFenceEdges
+        : undefined,
     zoneArr,
     densityArr,
     roadTierArr,

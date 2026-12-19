@@ -68,6 +68,9 @@ export function getAirportClearwayZoneAt(
   if (airport.curbLoopTiles?.some((t) => t.x === tx && t.y === ty)) {
     return null;
   }
+  if (airport.midfieldLoopCells?.some((t) => t.x === tx && t.y === ty)) {
+    return null;
+  }
 
   let bestZone: 'clearway_1_3' | 'clearway_4_5' | null = null;
 
@@ -174,10 +177,10 @@ export function collectClearwayIndicesForRunways(
         const dx = x < r.x ? r.x - x : x >= r.x + r.w ? x - (r.x + r.w - 1) : 0;
         const dy = y < r.y ? r.y - y : y >= r.y + r.h ? y - (r.y + r.h - 1) : 0;
         // Road exclusion: 2 blank tiles off runway ends (roads allowed on tile 3+, so 2-tile roads land on 3-4),
-        // plus 3-tile lateral clearway beside runways.
+        // plus 1-tile lateral clearway beside runways so parallel concessions stay close and continuous.
         const inRoadClearway = isHoriz
-          ? (dx >= 1 && dx <= 2 && dy <= 1) || (dx === 0 && dy >= 1 && dy <= 3)
-          : (dy >= 1 && dy <= 2 && dx <= 1) || (dy === 0 && dx >= 1 && dx <= 3);
+          ? (dx >= 1 && dx <= 2 && dy <= 1) || (dx === 0 && dy === 1)
+          : (dy >= 1 && dy <= 2 && dx <= 1) || (dy === 0 && dx === 1);
         if (inRoadClearway) roadClearway.add(ti);
         // Zone exclusion: keep full 1..5 tile landing/takeoff approach path clear of buildings.
         const inApproachZone = isHoriz

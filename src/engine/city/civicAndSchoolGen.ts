@@ -92,6 +92,12 @@ export function placeAirportConventionCentreOnParkway(
     return art.vXs.some((ax) => tx === ax - 1 || tx === ax + 2);
   };
 
+  const stemTiles = airportComplex.midfieldStemTiles ?? [];
+  for (const pt of stemTiles) {
+    const ti = idxOf(pt.x, pt.y);
+    const ax: 'H' | 'V' = buf.roadAxisArr[ti] === 'V' ? 'V' : 'H';
+    pushAnchor(pt.x, pt.y, ax, -2);
+  }
   for (const pt of parkwayTiles) {
     const ti = idxOf(pt.x, pt.y);
     const ax: 'H' | 'V' = buf.roadAxisArr[ti] === 'V' ? 'V' : 'H';
@@ -121,6 +127,7 @@ export function placeAirportConventionCentreOnParkway(
       airportTileSet.has(ti) ||
       airportClearwaySet?.has(ti) ||
       airportApproachSet?.has(ti) ||
+      buf.midfieldLoopCellSet?.has(ti) ||
       universityTileSet.has(ti) ||
       portTileSet.has(ti)
     ) {
@@ -517,14 +524,23 @@ export function placeCivicPoisAndSchools(
         ? airportComplex.passengerAnchors
         : [airportAnchor];
     anchors.forEach((anc, idx) => {
+      const isSecondary =
+        Boolean(airportComplex.secondaryAnchor) &&
+        anc.x === airportComplex.secondaryAnchor!.x &&
+        anc.y === airportComplex.secondaryAnchor!.y;
       const suffix = String.fromCharCode(65 + idx);
       pois.push({
         x: anc.x,
         y: anc.y,
         type: 'airport',
-        name: idx === 0 ? airportComplex.name : `Concourse ${suffix}`,
+        name:
+          idx === 0
+            ? airportComplex.name
+            : isSecondary && airportComplex.secondaryName
+            ? airportComplex.secondaryName
+            : `Concourse ${suffix}`,
         icon: '✈️',
-        weight: idx === 0 ? 96 : 84,
+        weight: idx === 0 || isSecondary ? 96 : 84,
         shiftPattern: 'airport',
       });
     });

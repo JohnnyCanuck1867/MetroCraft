@@ -378,6 +378,7 @@ function projectMirroredCorridorTile(
 
   if (rTier === 5) {
     const grade = gameState.roadGradeArr[ti];
+    const axis = gameState.roadAxisArr[ti];
     const lane = getHighwayCarriagewayDirs(gameState, pt.x, pt.y);
     const travelingAlongHwy =
       (outDx !== 0 && lane.allowedDx === outDx) ||
@@ -385,6 +386,26 @@ function projectMirroredCorridorTile(
     if ((grade === 1 || grade === 2) && !travelingAlongHwy) {
       // Surface street crossing over/under highway: preserve surface tile
       return { coord: { x: pt.x, y: pt.y, tier: 0 } };
+    }
+    if ((axis === 'NW' || axis === 'NE') && (lane.allowedDx !== 0 || lane.allowedDy !== 0)) {
+      const cands: [number, number][] =
+        axis === 'NW'
+          ? lane.allowedDx === -1
+            ? [[-1, 1], [0, 2], [-2, 0]]
+            : [[1, -1], [0, -2], [2, 0]]
+          : lane.allowedDx === -1
+          ? [[1, 1], [0, 2], [2, 0]]
+          : [[-1, -1], [0, -2], [-2, 0]];
+      for (const [ox, oy] of cands) {
+        const tx = pt.x + ox;
+        const ty = pt.y + oy;
+        if (!inBounds(tx, ty) || gameState.roadTierArr[idxOf(tx, ty)] !== 5) continue;
+        const twinLane = getHighwayCarriagewayDirs(gameState, tx, ty);
+        if (twinLane.allowedDx === -lane.allowedDx && twinLane.allowedDy === -lane.allowedDy) {
+          return { coord: { x: tx, y: ty, tier: 0 } };
+        }
+      }
+      return null;
     }
     if (lane.allowedDx !== 0) {
       const ny = pt.y + (lane.allowedDx === -1 ? 2 : -2);
@@ -419,13 +440,13 @@ function canDirectStepBus(
 ): boolean {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
-  if (Math.abs(dx) + Math.abs(dy) !== 1) return false;
-  if (currHeading && dx === -currHeading.dx && dy === -currHeading.dy) return false;
-
   const fi = idxOf(from.x, from.y);
   const ti = idxOf(to.x, to.y);
   const fr = gameState.roadTierArr[fi];
   const tr = gameState.roadTierArr[ti];
+  const isDiagStep = Math.abs(dx) === 1 && Math.abs(dy) === 1;
+  if (Math.abs(dx) + Math.abs(dy) !== 1 && !(isDiagStep && fr === 5 && tr === 5)) return false;
+  if (currHeading && dx === -currHeading.dx && dy === -currHeading.dy) return false;
   if ((!isSurfaceRoadTier(tr) && tr !== 5) || fr === 6) return false;
 
   const fGrade = gameState.roadGradeArr[fi];
@@ -438,9 +459,40 @@ function canDirectStepBus(
     if (tGrade === 1 && dx === 0) return false;
     if (tGrade === 2 && dy === 0) return false;
     if (tHwy) {
+      const fAxis = gameState.roadAxisArr[fi];
+      const tAxis = gameState.roadAxisArr[ti];
+      const fDiag = fAxis === 'NW' || fAxis === 'NE';
+      const tDiag = tAxis === 'NW' || tAxis === 'NE';
+      const fromLane = getHighwayCarriagewayDirs(gameState, from.x, from.y);
       const lane = getHighwayCarriagewayDirs(gameState, to.x, to.y);
-      if (dx !== 0 && lane.allowedDx !== dx) return false;
-      if (dy !== 0 && lane.allowedDy !== dy) return false;
+      if (lane.allowedDx === 0 && lane.allowedDy === 0) return false;
+      if (fDiag && tDiag) {
+        if (dx !== lane.allowedDx || dy !== lane.allowedDy) return false;
+      } else if (fDiag !== tDiag) {
+        const shareDx = fromLane.allowedDx !== 0 && lane.allowedDx === fromLane.allowedDx;
+        const shareDy = fromLane.allowedDy !== 0 && lane.allowedDy === fromLane.allowedDy;
+        if (!shareDx && !shareDy) return false;
+        if (
+          dx !== 0 &&
+          ((fromLane.allowedDx !== 0 && fromLane.allowedDx !== dx) ||
+            (lane.allowedDx !== 0 && lane.allowedDx !== dx) ||
+            (fromLane.allowedDx !== dx && lane.allowedDx !== dx))
+        ) {
+          return false;
+        }
+        if (
+          dy !== 0 &&
+          ((fromLane.allowedDy !== 0 && fromLane.allowedDy !== dy) ||
+            (lane.allowedDy !== 0 && lane.allowedDy !== dy) ||
+            (fromLane.allowedDy !== dy && lane.allowedDy !== dy))
+        ) {
+          return false;
+        }
+      } else {
+        if (isDiagStep) return false;
+        if (dx !== 0 && lane.allowedDx !== dx) return false;
+        if (dy !== 0 && lane.allowedDy !== dy) return false;
+      }
     }
   } else {
     const currArt = getArterialCarriagewayDirs(gameState, from.x, from.y);

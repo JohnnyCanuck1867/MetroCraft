@@ -346,26 +346,66 @@ export function drawHighwayTileMarkings(
 
   const isCenterH = axis === 'H' && nMatch && sMatch;
   const isCenterV = axis === 'V' && wMatch && eMatch;
+  const isCenterNW = axis === 'NW' && nMatch && sMatch && wMatch && eMatch;
+  const isCenterNE = axis === 'NE' && nMatch && sMatch && wMatch && eMatch;
   const isFourLanesPerSide = (gameState.cityPopulation || 0) > MAJOR_HIGHWAY_FOUR_LANE_POP;
 
-  const drawSolidMedian = (isH: boolean) => {
+  const drawSolidMedian = (mode: 'H' | 'V' | 'NW' | 'NE') => {
     ctx.strokeStyle = '#f59e0b';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    if (isH) {
+    if (mode === 'H') {
       ctx.moveTo(px, py + TILE_SIZE / 2);
       ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE / 2);
-    } else {
+    } else if (mode === 'V') {
       ctx.moveTo(px + TILE_SIZE / 2, py);
       ctx.lineTo(px + TILE_SIZE / 2, py + TILE_SIZE);
+    } else if (mode === 'NW') {
+      ctx.moveTo(px, py);
+      ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE);
+    } else {
+      ctx.moveTo(px, py + TILE_SIZE);
+      ctx.lineTo(px + TILE_SIZE, py);
     }
     ctx.stroke();
   };
 
-  if (isCenterH) drawSolidMedian(true);
-  else if (isCenterV) drawSolidMedian(false);
+  if (isCenterH) drawSolidMedian('H');
+  else if (isCenterV) drawSolidMedian('V');
+  else if (isCenterNW) drawSolidMedian('NW');
+  else if (isCenterNE) drawSolidMedian('NE');
 
   if (zoom < 0.72) return;
+
+  if (axis === 'NW' || axis === 'NE') {
+    const T = TILE_SIZE;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(px, py, T, T);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(255,255,255,0.52)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 5]);
+    const offsets = isCenterNW || isCenterNE
+      ? [-T * 0.5, T * 0.5]
+      : axis === 'NW'
+      ? (sMatch && !nMatch ? [-T * 0.5] : [T * 0.5])
+      : (sMatch && !nMatch ? [T * 0.5] : [-T * 0.5]);
+    for (const off of offsets) {
+      ctx.beginPath();
+      if (axis === 'NW') {
+        ctx.moveTo(px + off, py);
+        ctx.lineTo(px + off + T, py + T);
+      } else {
+        ctx.moveTo(px + off, py + T);
+        ctx.lineTo(px + off + T, py);
+      }
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+    return;
+  }
 
   let laneOffsets: number[] = [];
   if (axis === 'H') {

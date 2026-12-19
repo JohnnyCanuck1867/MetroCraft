@@ -55,16 +55,18 @@ export function subdivideSuperblocksAndConnectStubs(
 
   const hHighwayY = manifest.hHighway.coord;
   const vHighwayX = manifest.vHighway.coord;
+  const hYByX = manifest.hHighway.coordByPos;
+  const hAxisByX = manifest.hHighway.axisByPos;
+  const vXByY = manifest.vHighway.coordByPos;
+  const vAxisByY = manifest.vHighway.axisByPos;
   const southHighwayTerminusY = manifest.southHighwayTerminusY;
 
   const isNearHMajor = (y: number, minClear = 2): boolean => {
-    if (Math.abs(y - hHighwayY) <= minClear + 1) return true;
     return manifest.hArterials.some(
       (a) => y >= a.baseCoord - minClear && y <= a.baseCoord + 1 + minClear
     );
   };
   const isNearVMajor = (x: number, minClear = 2): boolean => {
-    if (Math.abs(x - vHighwayX) <= minClear + 1) return true;
     return manifest.vArterials.some(
       (a) => x >= a.baseCoord - minClear && x <= a.baseCoord + 1 + minClear
     );
@@ -90,6 +92,27 @@ export function subdivideSuperblocksAndConnectStubs(
       return false;
     }
     if (rt === 0 && hasParallelSurfaceRoadNeighbor(roadTierArr, roadAxisArr, tx, ty, axis)) {
+      return false;
+    }
+    if (axis === 'H') {
+      if (
+        (ty > 0 &&
+          roadTierArr[idxOf(tx, ty - 1)] === 5 &&
+          roadAxisArr[idxOf(tx, ty - 1)] === 'H') ||
+        (ty + 1 < GRID_H &&
+          roadTierArr[idxOf(tx, ty + 1)] === 5 &&
+          roadAxisArr[idxOf(tx, ty + 1)] === 'H')
+      ) {
+        return false;
+      }
+    } else if (
+      (tx > 0 &&
+        roadTierArr[idxOf(tx - 1, ty)] === 5 &&
+        roadAxisArr[idxOf(tx - 1, ty)] === 'V') ||
+      (tx + 1 < GRID_W &&
+        roadTierArr[idxOf(tx + 1, ty)] === 5 &&
+        roadAxisArr[idxOf(tx + 1, ty)] === 'V')
+    ) {
       return false;
     }
     return true;
@@ -169,13 +192,19 @@ export function subdivideSuperblocksAndConnectStubs(
         continue;
       }
 
-      // Cross highway strip cleanly when opposite side is valid land (not inside interchange/ramp)
+      // Cross highway strip cleanly on both straight and 45° bend stretches (keep diagonal axis intact)
       if (rt === 5) {
-        const hwCenter = axis === 'H' ? vHighwayX : hHighwayY;
+        const hwCenter =
+          axis === 'H' ? (vXByY ? vXByY[ty] : vHighwayX) : (hYByX ? hYByX[tx] : hHighwayY);
+        const hwAxis = roadAxisArr[ti];
+        const hwSegAx =
+          axis === 'H' ? (vAxisByY ? vAxisByY[ty] : 'V') : (hAxisByX ? hAxisByX[tx] : 'H');
+        const isDiag =
+          hwAxis === 'NE' || hwAxis === 'NW' || hwSegAx === 'NE' || hwSegAx === 'NW';
         const distFromCenter = Math.abs((axis === 'H' ? tx : ty) - hwCenter);
         if (distFromCenter <= 1) {
-          const entryPos = pos - 2;
-          const exitPos = pos + 2;
+          const entryPos = hwCenter - 2;
+          const exitPos = hwCenter + 2;
           const inBoundsOpp = entryPos >= pMin && exitPos <= pMax;
           if (inBoundsOpp) {
             const exX = axis === 'H' ? entryPos : coord;
@@ -194,7 +223,11 @@ export function subdivideSuperblocksAndConnectStubs(
               for (let d = -1; d <= 1; d++) {
                 const hx = axis === 'H' ? hwCenter + d : coord;
                 const hy = axis === 'H' ? coord : hwCenter + d;
-                if (!inBounds(hx, hy) || roadGradeArr[idxOf(hx, hy)] === 3 || roadTierArr[idxOf(hx, hy)] !== 5) {
+                if (
+                  !inBounds(hx, hy) ||
+                  roadGradeArr[idxOf(hx, hy)] === 3 ||
+                  roadTierArr[idxOf(hx, hy)] !== 5
+                ) {
                   stripOk = false;
                   break;
                 }
@@ -205,7 +238,9 @@ export function subdivideSuperblocksAndConnectStubs(
                   const hy = axis === 'H' ? coord : hwCenter + d;
                   const hi = idxOf(hx, hy);
                   roadGradeArr[hi] = axis === 'H' ? 1 : 2;
-                  roadAxisArr[hi] = 'X';
+                  if (!isDiag && roadAxisArr[hi] !== 'NE' && roadAxisArr[hi] !== 'NW') {
+                    roadAxisArr[hi] = 'X';
+                  }
                 }
               }
             }
@@ -515,31 +550,51 @@ export function subdivideSuperblocksAndConnectStubs(
     if (!stamped) break;
   }
 
-  // Ensure highway overpass flags align cleanly where local/collector segments cross highways
+  // Ensure highway overpass flags align cleanly where local/collector segments cross straight or 45° highways
   for (let x = 0; x < GRID_W; x++) {
-    if (x >= vHighwayX - 1 && x <= vHighwayX + 1) continue;
-    const nRoad = hHighwayY >= 2 ? roadTierArr[idxOf(x, hHighwayY - 2)] : 0;
-    const sRoad = hHighwayY + 2 < GRID_H ? roadTierArr[idxOf(x, hHighwayY + 2)] : 0;
-    if (isSurfaceRoadTier(nRoad) && isSurfaceRoadTier(sRoad)) {
+    const hy = hYByX ? hYByX[x] : hHighwayY;
+    const hAx = hAxisByX ? hAxisByX[x] : 'H';
+    const vxAtH = vXByY ? vXByY[hy] : vHighwayX;
+    if (x >= vxAtH - 1 && x <= vxAtH + 1) continue;
+    const nI = hy >= 2 ? idxOf(x, hy - 2) : -1;
+    const sI = hy + 2 < GRID_H ? idxOf(x, hy + 2) : -1;
+    const nRoad = nI >= 0 ? roadTierArr[nI] : 0;
+    const sRoad = sI >= 0 ? roadTierArr[sI] : 0;
+    const nPerp = nI >= 0 && (roadAxisArr[nI] === 'V' || roadAxisArr[nI] === 'X');
+    const sPerp = sI >= 0 && (roadAxisArr[sI] === 'V' || roadAxisArr[sI] === 'X');
+    if (isSurfaceRoadTier(nRoad) && isSurfaceRoadTier(sRoad) && nPerp && sPerp) {
+      const keepDiag = hAx === 'NW' || hAx === 'NE';
       for (let dy = -1; dy <= 1; dy++) {
-        const hi = idxOf(x, hHighwayY + dy);
+        const hi = idxOf(x, hy + dy);
         if (zoneArr[hi] !== 0 && roadTierArr[hi] === 5 && roadGradeArr[hi] === 0) {
           roadGradeArr[hi] = 2;
-          roadAxisArr[hi] = 'X';
+          if (!keepDiag && roadAxisArr[hi] !== 'NW' && roadAxisArr[hi] !== 'NE') {
+            roadAxisArr[hi] = 'X';
+          }
         }
       }
     }
   }
   for (let y = 12; y < southHighwayTerminusY; y++) {
-    if (y >= hHighwayY - 1 && y <= hHighwayY + 1) continue;
-    const wRoad = vHighwayX >= 2 ? roadTierArr[idxOf(vHighwayX - 2, y)] : 0;
-    const eRoad = vHighwayX + 2 < GRID_W ? roadTierArr[idxOf(vHighwayX + 2, y)] : 0;
-    if (isSurfaceRoadTier(wRoad) && isSurfaceRoadTier(eRoad)) {
+    const vx = vXByY ? vXByY[y] : vHighwayX;
+    const vAx = vAxisByY ? vAxisByY[y] : 'V';
+    const hyAtV = hYByX ? hYByX[vx] : hHighwayY;
+    if (y >= hyAtV - 1 && y <= hyAtV + 1) continue;
+    const wI = vx >= 2 ? idxOf(vx - 2, y) : -1;
+    const eI = vx + 2 < GRID_W ? idxOf(vx + 2, y) : -1;
+    const wRoad = wI >= 0 ? roadTierArr[wI] : 0;
+    const eRoad = eI >= 0 ? roadTierArr[eI] : 0;
+    const wPerp = wI >= 0 && (roadAxisArr[wI] === 'H' || roadAxisArr[wI] === 'X');
+    const ePerp = eI >= 0 && (roadAxisArr[eI] === 'H' || roadAxisArr[eI] === 'X');
+    if (isSurfaceRoadTier(wRoad) && isSurfaceRoadTier(eRoad) && wPerp && ePerp) {
+      const keepDiag = vAx === 'NW' || vAx === 'NE';
       for (let dx = -1; dx <= 1; dx++) {
-        const vi = idxOf(vHighwayX + dx, y);
+        const vi = idxOf(vx + dx, y);
         if (zoneArr[vi] !== 0 && roadTierArr[vi] === 5 && roadGradeArr[vi] === 0) {
           roadGradeArr[vi] = 1;
-          roadAxisArr[vi] = 'X';
+          if (!keepDiag && roadAxisArr[vi] !== 'NW' && roadAxisArr[vi] !== 'NE') {
+            roadAxisArr[vi] = 'X';
+          }
         }
       }
     }

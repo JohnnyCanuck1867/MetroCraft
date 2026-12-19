@@ -363,6 +363,27 @@ function runCorridorAStar(
     [0, -1],
   ];
 
+  const oneWayDirs = mode === 'bus' ? gameState.oneWayRoadDirs : undefined;
+  let blockedFencePairs: Set<string> | undefined;
+  if (mode === 'bus' && gameState.airportFenceEdges && gameState.airportFenceEdges.length > 0) {
+    blockedFencePairs = new Set<string>();
+    for (const fe of gameState.airportFenceEdges) {
+      if (fe.axis === 'H') {
+        const x = fe.x1;
+        const yTop = fe.y1 - 1;
+        const yBot = fe.y1;
+        blockedFencePairs.add(`${x},${yTop}|${x},${yBot}`);
+        blockedFencePairs.add(`${x},${yBot}|${x},${yTop}`);
+      } else {
+        const y = fe.y1;
+        const xLeft = fe.x1 - 1;
+        const xRight = fe.x1;
+        blockedFencePairs.add(`${xLeft},${y}|${xRight},${y}`);
+        blockedFencePairs.add(`${xRight},${y}|${xLeft},${y}`);
+      }
+    }
+  }
+
   let iterations = 0;
   while (open.length > 0 && iterations < maxIterations) {
     iterations++;
@@ -408,18 +429,19 @@ function runCorridorAStar(
       Boolean(currTerm) ||
       (mode !== 'bus' && (stationSet.has(`${curr.x},${curr.y}`) || hasCurrCrossover));
 
-    const stepDirs: [number, number][] = currTerm
-      ? [
-          [1, 0],
-          [-1, 0],
-          [0, 1],
-          [0, -1],
-          [1, 1],
-          [1, -1],
-          [-1, 1],
-          [-1, -1],
-        ]
-      : dirs;
+    const stepDirs: [number, number][] =
+      currTerm || (mode === 'bus' && curr.onHighway && currRoadTier === 5)
+        ? [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+            [1, 1],
+            [1, -1],
+            [-1, 1],
+            [-1, -1],
+          ]
+        : dirs;
 
     for (const [dx, dy] of stepDirs) {
       if (
@@ -478,6 +500,23 @@ function runCorridorAStar(
       const ni = idxOf(nx, ny);
 
       if (mode === 'bus') {
+        if (blockedFencePairs && blockedFencePairs.has(`${curr.x},${curr.y}|${nx},${ny}`)) {
+          continue;
+        }
+        if (oneWayDirs) {
+          const currOw = oneWayDirs[`${curr.x},${curr.y}`];
+          if (currOw) {
+            const owDx = currOw === 'E' ? 1 : currOw === 'W' ? -1 : 0;
+            const owDy = currOw === 'S' ? 1 : currOw === 'N' ? -1 : 0;
+            if (dx !== owDx || dy !== owDy) continue;
+          }
+          const nextOw = oneWayDirs[`${nx},${ny}`];
+          if (nextOw) {
+            const owDx = nextOw === 'E' ? 1 : nextOw === 'W' ? -1 : 0;
+            const owDy = nextOw === 'S' ? 1 : nextOw === 'N' ? -1 : 0;
+            if (dx === -owDx && dy === -owDy) continue;
+          }
+        }
         const nextRoadTier = gameState.roadTierArr[ni];
         const nextGrade = gameState.roadGradeArr[ni];
         const nextTerm = terminalByTileKey.get(`${nx},${ny}`);
@@ -605,6 +644,7 @@ function runCorridorAStar(
         const canCrossHereV = nextGrade === 2 && dy !== 0 && dx === 0;
         const nextLane = nextRoadTier === 5 ? getHighwayCarriagewayDirs(gameState, nx, ny) : null;
 
+        let isHwyBendStep = false;
         if (!curr.onHighway) {
           if (nextRoadTier === 5) {
             if (currRoadTier === 6) {
@@ -656,22 +696,76 @@ function runCorridorAStar(
           }
         } else {
           if (nextRoadTier === 5) {
-            if (!nextLane) continue;
-            if (dx !== 0 && nextLane.allowedDx !== dx) continue;
-            if (dy !== 0 && nextLane.allowedDy !== dy) continue;
+            if (!nextLane || (nextLane.allowedDx === 0 && nextLane.allowedDy === 0)) continue;
+            const currAxis = gameState.roadAxisArr[currTi];
+            const nextAxis = gameState.roadAxisArr[ni];
+            const currDiag = currAxis === 'NW' || currAxis === 'NE';
+            const nextDiag = nextAxis === 'NW' || nextAxis === 'NE';
+            isHwyBendStep = currDiag || nextDiag;
             if (currRoadTier === 5 && (curr.prevDx !== 0 || curr.prevDy !== 0)) {
               const currLane = getHighwayCarriagewayDirs(gameState, curr.x, curr.y);
+              if (currLane.allowedDx === 0 && currLane.allowedDy === 0) continue;
               const enteringFromRamp =
                 curr.parent && gameState.roadTierArr[idxOf(curr.parent.x, curr.parent.y)] === 6;
               if (!enteringFromRamp) {
-                if (dx !== curr.prevDx || dy !== curr.prevDy) continue;
+                if (currDiag && nextDiag) {
+                  if (
+                    dx !== currLane.allowedDx ||
+                    dy !== currLane.allowedDy ||
+                    dx !== nextLane.allowedDx ||
+                    dy !== nextLane.allowedDy
+                  ) {
+                    continue;
+                  }
+                } else if (currDiag !== nextDiag) {
+                  const shareDx =
+                    currLane.allowedDx !== 0 && nextLane.allowedDx === currLane.allowedDx;
+                  const shareDy =
+                    currLane.allowedDy !== 0 && nextLane.allowedDy === currLane.allowedDy;
+                  if (!shareDx && !shareDy) continue;
+                  if (
+                    dx !== 0 &&
+                    ((currLane.allowedDx !== 0 && currLane.allowedDx !== dx) ||
+                      (nextLane.allowedDx !== 0 && nextLane.allowedDx !== dx) ||
+                      (currLane.allowedDx !== dx && nextLane.allowedDx !== dx))
+                  ) {
+                    continue;
+                  }
+                  if (
+                    dy !== 0 &&
+                    ((currLane.allowedDy !== 0 && currLane.allowedDy !== dy) ||
+                      (nextLane.allowedDy !== 0 && nextLane.allowedDy !== dy) ||
+                      (currLane.allowedDy !== dy && nextLane.allowedDy !== dy))
+                  ) {
+                    continue;
+                  }
+                } else {
+                  const prevAxis = curr.parent
+                    ? gameState.roadAxisArr[idxOf(curr.parent.x, curr.parent.y)]
+                    : '';
+                  const arrivedFromDiag = prevAxis === 'NW' || prevAxis === 'NE';
+                  if (dx !== 0 && nextLane.allowedDx !== dx) continue;
+                  if (dy !== 0 && nextLane.allowedDy !== dy) continue;
+                  if (arrivedFromDiag) {
+                    if (currLane.allowedDx !== 0 && dx !== currLane.allowedDx) continue;
+                    if (currLane.allowedDy !== 0 && dy !== currLane.allowedDy) continue;
+                  } else if (dx !== curr.prevDx || dy !== curr.prevDy) {
+                    continue;
+                  }
+                }
               } else {
+                if (dx !== 0 && nextLane.allowedDx !== dx) continue;
+                if (dy !== 0 && nextLane.allowedDy !== dy) continue;
                 if (dx !== 0 && currLane.allowedDx !== dx) continue;
                 if (dy !== 0 && currLane.allowedDy !== dy) continue;
               }
+            } else {
+              if (dx !== 0 && nextLane.allowedDx !== dx) continue;
+              if (dy !== 0 && nextLane.allowedDy !== dy) continue;
             }
             nextOnHighway = true;
           } else if (nextRoadTier === 6) {
+            if (Math.abs(dx) + Math.abs(dy) !== 1) continue;
             const currLane = getHighwayCarriagewayDirs(gameState, curr.x, curr.y);
             if (currLane.allowedDx !== 0 && dy === 0) continue;
             if (currLane.allowedDy !== 0 && dx === 0) continue;
@@ -682,7 +776,8 @@ function runCorridorAStar(
         }
 
         const overlapPenalty = avoidCoords?.has(`${nx},${ny}`) ? 4.5 : 0;
-        const stepCost = 1.0 + (isTurn ? 1.85 : 0) + overlapPenalty;
+        const stepCost =
+          Math.hypot(dx, dy) + (isTurn ? (isHwyBendStep ? 0.15 : 1.85) : 0) + overlapPenalty;
         const stateKey = `${nx},${ny},${dx},${dy},${nextOnHighway ? 1 : 0},${turnSig}`;
         const ng = curr.g + stepCost;
         if ((visited.get(stateKey) ?? Infinity) <= ng) continue;

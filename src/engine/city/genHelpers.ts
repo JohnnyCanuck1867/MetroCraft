@@ -1,4 +1,5 @@
 import {
+  AirportFenceEdge,
   GRID_H,
   GRID_W,
   GameState,
@@ -225,6 +226,10 @@ export interface CityGridBuffers {
   portTileSet: Set<number>;
   airportFrontageSet: Set<number>;
   portFrontageSet: Set<number>;
+  highwayBufferSet?: Set<number>;
+  midfieldLoopCellSet?: Set<number>;
+  oneWayRoadDirs?: Record<string, 'N' | 'S' | 'E' | 'W'>;
+  airportFenceEdges?: AirportFenceEdge[];
   bridges: { x: number; y: number; axis: string; tier: number }[];
   hStreetNames: string[];
   vStreetNames: string[];
@@ -239,6 +244,8 @@ export interface CityGridBuffers {
     vMaxY: number;
     rampXs?: number[];
     rampYs?: number[];
+    hYByX?: Int16Array;
+    vXByY?: Int16Array;
   };
   plannedArterials?: {
     hYs: number[];
@@ -425,6 +432,8 @@ export function findNonRoadParcel(
     airportApproachSet,
     universityTileSet,
     portTileSet,
+    highwayBufferSet,
+    midfieldLoopCellSet,
     reservationMask,
   } = buf;
   const hasAnyRoad = buf.isPreRoadPhase
@@ -445,7 +454,9 @@ export function findNonRoadParcel(
           airportClearwaySet?.has(ci) ||
           airportApproachSet?.has(ci) ||
           universityTileSet.has(ci) ||
-          portTileSet.has(ci)
+          portTileSet.has(ci) ||
+          highwayBufferSet?.has(ci) ||
+          midfieldLoopCellSet?.has(ci)
         ) {
           continue;
         }

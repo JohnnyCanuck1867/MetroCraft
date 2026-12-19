@@ -660,8 +660,12 @@ export function isPlannedHighwayTile(
 ): boolean {
   const hw = buf.plannedHighways;
   if (!hw) return false;
-  if (Math.abs(ty - hw.hY) <= 1) return true;
-  if (Math.abs(tx - hw.vX) <= 1 && ty <= hw.vMaxY) return true;
+  const hCenter = hw.hYByX && tx >= 0 && tx < hw.hYByX.length ? hw.hYByX[tx] : hw.hY;
+  if (Math.abs(ty - hCenter) <= 1) return true;
+  if (ty <= hw.vMaxY) {
+    const vCenter = hw.vXByY && ty >= 0 && ty < hw.vXByY.length ? hw.vXByY[ty] : hw.vX;
+    if (Math.abs(tx - vCenter) <= 1) return true;
+  }
   return false;
 }
 export { registerAirportParkwayAndStubs } from './airportParkwayStubs';

@@ -275,35 +275,59 @@ export function finalizeRoadAndRailNetwork(
   }
 
   const revalidateHighwayOverpasses = () => {
+    const hYByX = manifest.hHighway.coordByPos;
+    const hAxisByX = manifest.hHighway.axisByPos;
+    const vXByY = manifest.vHighway.coordByPos;
+    const vAxisByY = manifest.vHighway.axisByPos;
     for (let x = 0; x < GRID_W; x++) {
-      if (x >= vHighwayX - 1 && x <= vHighwayX + 1) continue;
-      const centerIdx = idxOf(x, hHighwayY);
+      const hy = hYByX ? hYByX[x] : hHighwayY;
+      const hAx = hAxisByX ? hAxisByX[x] : 'H';
+      const vxAtH = vXByY ? vXByY[hy] : vHighwayX;
+      if (x >= vxAtH - 1 && x <= vxAtH + 1) continue;
+      const centerIdx = idxOf(x, hy);
       if (roadTierArr[centerIdx] === 5 && roadGradeArr[centerIdx] === 2) {
-        const nRoad = hHighwayY >= 2 ? roadTierArr[idxOf(x, hHighwayY - 2)] : 0;
-        const sRoad = hHighwayY + 2 < GRID_H ? roadTierArr[idxOf(x, hHighwayY + 2)] : 0;
-        if (!(isSurfaceRoadTier(nRoad) && isSurfaceRoadTier(sRoad))) {
+        const nI = hy >= 2 ? idxOf(x, hy - 2) : -1;
+        const sI = hy + 2 < GRID_H ? idxOf(x, hy + 2) : -1;
+        const nRoad = nI >= 0 ? roadTierArr[nI] : 0;
+        const sRoad = sI >= 0 ? roadTierArr[sI] : 0;
+        const nPerp = nI >= 0 && (roadAxisArr[nI] === 'V' || roadAxisArr[nI] === 'X');
+        const sPerp = sI >= 0 && (roadAxisArr[sI] === 'V' || roadAxisArr[sI] === 'X');
+        if (!(isSurfaceRoadTier(nRoad) && isSurfaceRoadTier(sRoad) && nPerp && sPerp)) {
+          const keepDiag = hAx === 'NW' || hAx === 'NE';
           for (let dy = -1; dy <= 1; dy++) {
-            const hi = idxOf(x, hHighwayY + dy);
+            const hi = idxOf(x, hy + dy);
             if (roadTierArr[hi] === 5) {
               roadGradeArr[hi] = 0;
-              roadAxisArr[hi] = 'H';
+              if (!keepDiag && roadAxisArr[hi] !== 'NW' && roadAxisArr[hi] !== 'NE') {
+                roadAxisArr[hi] = 'H';
+              }
             }
           }
         }
       }
     }
     for (let y = 0; y < southHighwayTerminusY; y++) {
-      if (y >= hHighwayY - 1 && y <= hHighwayY + 1) continue;
-      const centerIdx = idxOf(vHighwayX, y);
+      const vx = vXByY ? vXByY[y] : vHighwayX;
+      const vAx = vAxisByY ? vAxisByY[y] : 'V';
+      const hyAtV = hYByX ? hYByX[vx] : hHighwayY;
+      if (y >= hyAtV - 1 && y <= hyAtV + 1) continue;
+      const centerIdx = idxOf(vx, y);
       if (roadTierArr[centerIdx] === 5 && roadGradeArr[centerIdx] === 1) {
-        const wRoad = vHighwayX >= 2 ? roadTierArr[idxOf(vHighwayX - 2, y)] : 0;
-        const eRoad = vHighwayX + 2 < GRID_W ? roadTierArr[idxOf(vHighwayX + 2, y)] : 0;
-        if (!(isSurfaceRoadTier(wRoad) && isSurfaceRoadTier(eRoad))) {
+        const wI = vx >= 2 ? idxOf(vx - 2, y) : -1;
+        const eI = vx + 2 < GRID_W ? idxOf(vx + 2, y) : -1;
+        const wRoad = wI >= 0 ? roadTierArr[wI] : 0;
+        const eRoad = eI >= 0 ? roadTierArr[eI] : 0;
+        const wPerp = wI >= 0 && (roadAxisArr[wI] === 'H' || roadAxisArr[wI] === 'X');
+        const ePerp = eI >= 0 && (roadAxisArr[eI] === 'H' || roadAxisArr[eI] === 'X');
+        if (!(isSurfaceRoadTier(wRoad) && isSurfaceRoadTier(eRoad) && wPerp && ePerp)) {
+          const keepDiag = vAx === 'NW' || vAx === 'NE';
           for (let dx = -1; dx <= 1; dx++) {
-            const vi = idxOf(vHighwayX + dx, y);
+            const vi = idxOf(vx + dx, y);
             if (roadTierArr[vi] === 5) {
               roadGradeArr[vi] = 0;
-              roadAxisArr[vi] = 'V';
+              if (!keepDiag && roadAxisArr[vi] !== 'NW' && roadAxisArr[vi] !== 'NE') {
+                roadAxisArr[vi] = 'V';
+              }
             }
           }
         }

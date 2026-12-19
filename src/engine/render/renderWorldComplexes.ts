@@ -144,6 +144,62 @@ export function renderWorldComplexes(
     }
   }
 
+  // 1b-ii. Render hard gray barrier fences between parallel airport service roads and main roads
+  if (!isUndergroundView && gameState.airportFenceEdges && gameState.airportFenceEdges.length > 0) {
+    ctx.save();
+    if (isElevatedView) ctx.globalAlpha = 0.35;
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = Math.max(1.8, 2.2 / Math.max(0.7, cam.zoom * 0.85));
+    ctx.lineCap = 'butt';
+    ctx.beginPath();
+    for (const fe of gameState.airportFenceEdges) {
+      if (fe.x2 < minX - 1 || fe.x1 > maxX + 1 || fe.y2 < minY - 1 || fe.y1 > maxY + 1) continue;
+      ctx.moveTo(fe.x1 * TILE_SIZE, fe.y1 * TILE_SIZE);
+      ctx.lineTo(fe.x2 * TILE_SIZE, fe.y2 * TILE_SIZE);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 1b-iii. Render subtle directional chevrons on one-way loop roads when zoomed in
+  if (!isUndergroundView && gameState.oneWayRoadDirs && cam.zoom >= 0.7) {
+    ctx.save();
+    if (isElevatedView) ctx.globalAlpha = 0.35;
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.78)';
+    ctx.lineWidth = 1.4;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const sz = Math.max(3.2, TILE_SIZE * 0.22);
+    ctx.beginPath();
+    for (const [key, dir] of Object.entries(gameState.oneWayRoadDirs)) {
+      const [xs, ys] = key.split(',');
+      const x = Number(xs);
+      const y = Number(ys);
+      if (x < minX || x > maxX || y < minY || y > maxY) continue;
+      const cx = (x + 0.5) * TILE_SIZE;
+      const cy = (y + 0.5) * TILE_SIZE;
+      if (dir === 'E') {
+        ctx.moveTo(cx - sz * 0.5, cy - sz * 0.75);
+        ctx.lineTo(cx + sz * 0.6, cy);
+        ctx.lineTo(cx - sz * 0.5, cy + sz * 0.75);
+      } else if (dir === 'W') {
+        ctx.moveTo(cx + sz * 0.5, cy - sz * 0.75);
+        ctx.lineTo(cx - sz * 0.6, cy);
+        ctx.lineTo(cx + sz * 0.5, cy + sz * 0.75);
+      } else if (dir === 'S') {
+        ctx.moveTo(cx - sz * 0.75, cy - sz * 0.5);
+        ctx.lineTo(cx, cy + sz * 0.6);
+        ctx.lineTo(cx + sz * 0.75, cy - sz * 0.5);
+      } else if (dir === 'N') {
+        ctx.moveTo(cx - sz * 0.75, cy + sz * 0.5);
+        ctx.lineTo(cx, cy - sz * 0.6);
+        ctx.lineTo(cx + sz * 0.75, cy + sz * 0.5);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // 1c. Render Contiguous Multi-Tile University Campus
   if (!isUndergroundView && gameState.universityComplex) {
     const { bounds, quadRect, rects } = gameState.universityComplex;

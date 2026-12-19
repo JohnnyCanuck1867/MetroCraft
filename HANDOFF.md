@@ -173,5 +173,80 @@ From: AISTUDIO_MOBILE
 - **Batch 2B Held for Dedicated Pass:** Confirmed via grep that `renderWorldBase.ts`, `roadGridGen.ts`, `superblockSubdiv.ts`, and `roadLanesAndStreetcar.ts` all assume fixed straight H/V `Tier 5` highway coordinates; piecewise straight + `45°` bend highways require their own focused cross-layer design pass (`coordByPos` highway centerline, diagonal asphalt/median/label rendering, and diagonal traversal/overpass rules).
 - **Immediate Next Step:** Plan **Batch 2B (Piecewise Straight + 45° Bend Provincial Highways)** when requested, or tackle another queued item.
 
+---
+
+## Batch 2B — Piecewise Straight + 45° Bend Provincial Highways (`Beta 1.13.8`)
+
+### 1. Modified Files (`Keep` / Cross-Layer Implementation)
+- **Worldgen (7 files):**
+  - `src/engine/city/genHelpers.ts` (**Keep**, `994` lines): Added `hYByX?: Int16Array; vXByY?: Int16Array;` on `CityGridBuffers.plannedHighways`.
+  - `src/engine/city/macroReservation.ts` (**Keep**, `673` lines): `isPlannedHighwayTile` reads `hw.hYByX[tx]` / `hw.vXByY[ty]`.
+  - `src/engine/cityGenerator.ts` (**Keep**, `669` lines): Forwarded `hYByX` / `vXByY` from `corridorManifest` onto `buf.plannedHighways`.
+  - `src/engine/city/regionalRailHazards.ts` (**Keep**, `636` lines): Planned ramp hazards read `hw.hYByX[ax]` / `hw.vXByY[ay]` and `vTermX = hw.vXByY[hw.vMaxY]`.
+  - `src/engine/city/corridorManifest.ts` (**Keep**, `671` → `679` lines): Added `buildPiecewiseHighway` (`<= 2` short `5–9`-tile `45°` `'NW'`/`'NE'` sweeps per highway outside the main interchange, ramp zones `±8`, south terminus, and arterial crossings `[baseCoord-2, baseCoord+3]`); kept `highwayNames` restricted strictly to straight `'H'`/`'V'` stretches; added perpendicular `roadAxisArr` checks on overpass stamping.
+  - `src/engine/city/superblockSubdiv.ts` (**Keep**, `567` → `588` lines): Skipped diagonal `'NW'`/`'NE'` segments for crossings/overpasses, blocked subdivision streets from running parallel 1 tile beside `Tier 5` highway plateaus in `canStampSubdivLand`, and required perpendicular `roadAxisArr` on final overpass alignment.
+  - `src/engine/city/roadGridGen.ts` (**Keep**, `590` → `598` lines): Updated `revalidateHighwayOverpasses` to track `coordByPos`/`axisByPos`, skip `'NW'`/`'NE'`, and require perpendicular `roadAxisArr`.
+- **Rendering (2 files):**
+  - `src/engine/render/renderWorldBase.ts` (**Keep**, `1,042` lines): Rendered grass-backed `45°` half-asphalt corner triangles + `#15803d` green shoulder stripes on pure `'NW'`/`'NE'` outer edge tiles (and matching chamfer on straight entry tiles).
+  - `src/engine/render/renderUtils.ts` (**Keep**, `462` lines): Added diagonal solid amber medians and clipped angled dashed white lane dividers on `'NW'`/`'NE'` tiles in `drawHighwayTileMarkings`.
+- **Routing (3 files):**
+  - `src/engine/routing/roadLanesAndStreetcar.ts` (**Keep**, `654` lines): Added universal one-way right-hand carriageway rules for `'NW'` (`\`) and `'NE'` (`/`) edges in `getHighwayCarriagewayDirs` (median stays blocked `{0,0}`).
+  - `src/engine/routing/corridorAStar.ts` (**Keep**, `1,110` lines): Enabled 8-connected `stepDirs` on `Tier 5` highways for buses, allowed straight↔diagonal carriageway transitions without crossing medians, fixed WB/NB straight exit continuation (`arrivedFromDiag`), and switched `stepCost` to `Math.hypot(dx, dy)` with reduced bend turn cost (`0.15`).
+  - `src/engine/routing/loopClosure.ts` (**Keep**, `1,070` lines): Added opposite-carriageway diagonal twin lookup in `mirrorReturnRouteLoop` and diagonal `Tier 5` direct-step support in `canDirectStepBus`.
+
+### 2. Verification & Split Watch
+- **30-Seed Audit:** `riverAtY0=30/30`, `singleComp=30/30`, `univOk=30/30`, `portOk=30/30`, `ferry2=30/30`, `convRoad=30/30`, `marinasOk=30/30`, `airAccess=30/30`, `diagSeeds=30/30` (`693 NW` + `720 NE` tiles), `diagOverpassBad=0`, `diagRampAdjBad=0`, `diagMedianPassable=0`, `diagEdgeBlocked=0`, `maxHwyOvRun=2` (caught and fixed fake 18-tile overpass strip caused by parallel collector rows flanking bent plateaus).
+- **Routing Audit:** `astarHOk=10/10` (EB + WB across bends), `astarVOk=6/6` (SB + NB across bends), `seed=3` diagonal twins `46/46` (`0` missing). *(Note: synthetic `mirrorReturnRouteLoop` tests ending mid-highway without a nearby ramp legitimately reject median U-turns.)*
+- **ASCII spot-checks:** Verified clean `H` and `V` piecewise straight + `45°` bend geometry, clean arterial buffers, and crisp perpendicular overpasses.
+- **Build & Lint:** Co-executed `compile_applet` + `lint_applet` (pending confirmation in this turn).
+- **Split Watch (`AGENTS.md`, `> 1,000` flag, none `> 1,250`):** `corridorAStar.ts` (`1,110`), `islandAndBeachGen.ts` (`1,076`), `loopClosure.ts` (`1,070`), `renderWorldBase.ts` (`1,042`), `genHelpers.ts` (`994`).
+- **Immediate Next Step:** User visually tests piecewise bent highways in-app (especially diagonal shoulder triangles, dashed lane lines, and express-bus pathing across bends) before choosing the next batch.
+
+---
+
+## Batch 2B Follow-Up — Constant-Width Mitered 45° Highways, Diagonal Overpasses & Close Airport Concessions (`Beta 1.13.8`)
+
+### 1. Modified Files (`Keep` / Cross-Layer Follow-Up)
+- `src/types/game.ts` (**Keep**, `843` lines): Added optional `highwayPolylines?: { axis: 'H' | 'V'; points: { x: number; y: number }[] }[]` on `GameState`.
+- `src/engine/city/airportClearway.ts` (**Keep**, `277` lines): Relaxed lateral road-only runway clearway in `collectClearwayIndicesForRunways` from `dy/dx <= 3` to `dy/dx === 1` (`inRoadClearway`). End-of-runway road (`1–2`), approach-zone (`1–5`), and player-facing `checkAirportClearway` remain untouched.
+- `src/engine/city/genHelpers.ts` (**Keep**, `997` lines): Added optional `highwayBufferSet?: Set<number>` on `CityGridBuffers` and guarded `findNonRoadParcel` against `highwayBufferSet`.
+- `src/engine/city/corridorManifest.ts` (**Keep**, `845` lines): Added `highwayPolylines` via `buildPolyline`; allowed arterials to cross `45°` bends freely (main interchange, `rampXs`/`rampYs ± 8`, south terminus stay strictly orthogonal); added tight orthogonal `90°` bypass jog (`mag = 1..12`) in `stampCorridor` when gaps hit airport runways/clearways (symmetric for V and H airports); reserved `d = -2, +2` shoulder wedges along diagonal sweeps **plus** bend entry/exit transition tiles in `buf.highwayBufferSet`; enabled arterial overpasses (`roadGradeArr = 1 | 2`) over `'NW'`/`'NE'` segments while preserving diagonal `roadAxisArr`.
+- `src/engine/cityGenerator.ts` (**Keep**, `680` lines): Initialized `buf.highwayBufferSet`, cleared buildings on non-road `highwayBufferSet` tiles (`zoneArr = 1, densityArr = 0`) before `computeCityPopulation`, and forwarded `highwayPolylines` onto `GameState`.
+- `src/engine/city/superblockSubdiv.ts` (**Keep**, `602` lines): Refined `canStampSubdivLand` parallel-highway guard to only reject matching straight axes (`'H'`/`'V'`); enabled collector/local crossings and final overpass alignment over `'NW'`/`'NE'` highway segments while preserving diagonal `roadAxisArr`.
+- `src/engine/city/roadGridGen.ts` (**Keep**, `602` lines): Updated `revalidateHighwayOverpasses` to support `'NW'`/`'NE'` diagonal overpasses and preserve diagonal `roadAxisArr`.
+- `src/engine/routing/roadLanesAndStreetcar.ts` (**Keep**, `655` lines): Changed `getHighwayCarriagewayDirs` guard from `roadGradeArr === 0` to `grade !== 3` on `'NW'`/`'NE'` so express buses route diagonally *under* orthogonal street bridge decks.
+- `src/engine/render/renderWorldBase.ts` (**Keep**, `1,347` lines): Added section `1d` rendering continuous mitered `3.0 T` highway ribbons (`V` then `H`, `lineJoin = 'miter', miterLimit = 4, lineCap = 'butt'`) with `#15803d` green shoulders, `#0f172a` asphalt, miter-offset dashed white lane dividers (`4` or `6` lanes), and solid `#f59e0b` amber median; draws orthogonal `grade = 1 | 2` bridge decks extending `0.72 * T` on diagonal outer edges plus `grade = 3` interchange on top; keeps legacy per-tile fallback when `highwayPolylines` is absent.
+
+### 2. Verification & Split Watch
+- **30-Seed Audit:** `riverAtY0=30/30`, `singleCompAll=30/30`, `univOk=30/30`, `portOk=30/30`, `ferry2=30/30`, `convRoad=30/30`, `marinasOk=30/30`, `airAccess=30/30`, `diagSeeds=30/30`, `diagOverpassCount=252`, `diagRampAdjBad=0`, `diagMedianPassable=0`, `maxHwyOvRun=3` (orthogonal crossing across full 3-tile diagonal band), `maxPolylineDrift=0.707`, `rwEndRoad12=0`, `poiInApp=0`, `avgDead34=0.0`. *(Note: `rwEndZone15=1` on `seed=19 (66,38) d=5 z=2 dn=1`, pre-existing unrelated edge.)*
+- **Buffer Audit:** Fixed bend entry/exit `d = ±2` corner gap in `paintHighwayStrip`, cutting `bufHits145` from `16` → `4` (tiny `<0.03 T` outer corner grazes) and `bufHits135` → **`0`**.
+- **Airport Concession Audit:** `vertAirports=20` (`airCloseGapV=12`), `horizAirports=10` (`airCloseGapH=3`). ASCII crops confirm tight continuous parallel concessions `1` tile off both V (`44`/`33`) and H (`33`) runways.
+- **Routing Audit:** `astarCityDiagOk=12/12` (city buses crossing orthogonally over diagonal overpasses in both directions), `astarExprDiagOk=20/20` (express buses staying strictly on `Tier 5` underneath diagonal overpasses in both directions).
+- **Split Watch (`AGENTS.md` — flagged, NOT auto-split in this feature batch):** **`src/engine/render/renderWorldBase.ts` (`1,347` lines — exceeds `1,250` split trigger!)**; `corridorAStar.ts` (`1,110`), `islandAndBeachGen.ts` (`1,076`), `loopClosure.ts` (`1,070`), `genHelpers.ts` (`997`).
+- **Build & Lint:** Co-executed `compile_applet` + `lint_applet` in this turn.
+- **Immediate Next Step:** User visually checks fresh seeds in-app (constant-width mitered `45°` bends, city streets crossing over/under `45°` highways, and close parallel airport concessions). Consider a dedicated pure-move split of `renderWorldBase.ts` (`1,347` lines) next if desired.
+
+---
+
+## Batch 3 — Airport Dice-Roll Overhaul (`Beta 1.13.8`)
+
+### 1. Modified Files (`Keep` / Cross-Layer Airport Overhaul)
+- `src/types/game.ts` (**Keep**, `858` lines): Added `AirportFenceEdge`, optional `oneWayRoadDirs?: Record<string, 'N' | 'S' | 'E' | 'W'>` and `airportFenceEdges?: AirportFenceEdge[]` on `GameState`, plus optional `secondaryName`, `secondaryAnchor`, `layoutKind`, `midfieldLoopCells`, `midfieldStemTiles` on `AirportComplex`.
+- `src/engine/city/genHelpers.ts` (**Keep**, `1,003` lines): Added optional `midfieldLoopCellSet`, `oneWayRoadDirs`, `airportFenceEdges` on `CityGridBuffers`; guarded `findNonRoadParcel` against `midfieldLoopCellSet`.
+- `src/engine/city/airportGen.ts` (**Overhauled**, `1,182` lines): Replaced implicit `runwayGap >= 6` heuristic with explicit dice tree (`55%` `1`-RW / `45%` `2`-RW → `45%` unified midfield / `55%` two terminals → `65%` adjacent full-length fixed-width `1`-tile `Tier 2` [`45%`] or `2`-tile `Tier 3` [`55%`] road / `35%` separate 2nd `1`-RW airport `>= 42` tiles away). Unified midfield airports build dual **CCW one-way** loops around `3×3..3×5` plain undeveloped cells (sized to longest flat terminal face) + two-way straight exit stems parallel between the runways.
+- `src/engine/city/airportParkwayStubs.ts` (**Keep**, `569` lines): Locked bisect road width strictly to tier (`1`-tile = `Tier 2`, `2`-tile = `Tier 3`, extending lanes together); added `skipLoopAndStems` for `midfield_unified`; exported `finalizeSingleRunwayServiceFences` emitting gray barrier edges between parallel 2-way service roads and adjacent non-airport main roads (leaving first/last tiles open as intersections).
+- `src/engine/city/airportClearway.ts` (**Keep**, `280` lines): Exempted `midfieldLoopCells` from `getAirportClearwayZoneAt` so player subway stations and attached bus/streetcar terminals are permitted inside the loop cells (end-of-runway `1–2` road and `1–5` approach clearways untouched).
+- `src/engine/city/corridorManifest.ts` (**Keep**, `853` lines): Guarded `canStampArterialPairAt` and `isJogClear` against `buf.oneWayRoadDirs` so Phase 2 arterials cannot overwrite CCW airport loop tiles into divided roads.
+- `src/engine/city/civicAndSchoolGen.ts` (**Keep**, `897` lines): Prioritized `midfieldStemTiles` for Airport Convention Centre placement, excluded `midfieldLoopCellSet`, and labeled `secondaryAnchor` POI with `secondaryName`.
+- `src/engine/cityGenerator.ts` (**Keep**, `749` lines): Initialized `midfieldLoopCellSet`/`oneWayRoadDirs`/`airportFenceEdges`; called `finalizeSingleRunwayServiceFences` after Phase 2; named `secondaryAnchor` airports after the **highest-tier named city arterial within 15 tiles** (excluding highways `Tier 5`, ramps `Tier 6`, and `Airport`/`Airfield` names) paired with `Airfield`/`Field`; cleared `midfieldLoopCells` to plain undeveloped `zone=1, density=0` before population calc; forwarded `oneWayRoadDirs` and `airportFenceEdges` onto `GameState`.
+- `src/engine/routing/corridorAStar.ts` (**Keep**, `1,148` lines): Enforced `oneWayRoadDirs` for buses on CCW midfield loops (unrestricted at stem T-junction) and blocked mid-block lateral turns across `airportFenceEdges`.
+- `src/engine/render/renderWorldComplexes.ts` (**Keep**, `1,202` lines): Rendered `#94a3b8` barrier fence strokes along `airportFenceEdges` and subtle directional chevrons on `oneWayRoadDirs` tiles (`cam.zoom >= 0.7`) without bloating `renderWorldBase.ts`.
+
+### 2. Verification & Split Watch
+- **40-Seed Audit:** `counts={ single: 25, midfield_unified: 9, midfield_pair: 4, separate_pair: 2 }`, `riverAtY0=40/40`, `singleCompAll=40/40`, `airAccess=40/40`, `portOk=40/40`, `ferry2=40/40`, `univOk=40/40`, `convOk=40/40`, `rwEndZone15=0`, `poiInApp=0`, `loopCellBuildOk=234/234`, `loopCellZonedBad=0`, `oneWayLoopOk=9/9`, `oneWayViolations=0`, `fenceSeeds=2`, `fenceTotal=4`, `fenceCrossViol=0`, `secondaryNames=['s=2: Banting Airfield', 's=11: Banting Field']`. *(Minor edge observation logged: `rwEndRoad12=3` on `seed=18` where `connectStubToMainNetwork` crossed `d=1` of the west runway end via `allowClearway` fallback; down from `6` after protecting loop tiles.)*
+- **ASCII spot-checks:** Verified `UNIFIED-V` (`seed=4`), `UNIFIED-H` (`seed=6`), and `PAIR` (`seed=15`, exact full-length 2-tile-wide `33` road).
+- **Split Watch (`AGENTS.md` — flagged, NOT auto-split in this feature batch):** **`renderWorldBase.ts` (`1,347` — exceeds `1,250`)**; `renderWorldComplexes.ts` (`1,202`), `airportGen.ts` (`1,182`), `corridorAStar.ts` (`1,148`), `islandAndBeachGen.ts` (`1,076`), `loopClosure.ts` (`1,070`), `genHelpers.ts` (`1,003`).
+- **Build & Lint:** Co-executed `compile_applet` + `lint_applet` in this turn.
+- **Queued / Parked Follow-Ups:** (1) Add a **landmark tier** to the station naming hierarchy (airports/airfields, universities, convention centres, malls, zoo, major parks, ferry terminals, port). (2) `Collingwood` diagonal overpass deck lip at straight→45° bend seam + `Frontenac` port pier/crane visual polish + `s=18` `rwEndRoad12` stem clearway fallback check. (3) Optional pure-move split of `renderWorldBase.ts`.
 
 
