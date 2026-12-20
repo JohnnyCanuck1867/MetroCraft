@@ -429,8 +429,10 @@ export function realizeCorridorManifest(
   };
 
   // 1. Realize Primary 2-Lane Arterials strictly straight along centerline,
-  // adding a tight orthogonal bypass jog whenever an arterial/concession hits an airport runway/clearway
-  // (works identically for N/S concessions beside vertical runways and E/W concessions beside horizontal runways).
+  // adding a clean orthogonal bypass jog whenever an arterial/concession hits an airport runway/clearway
+  // (enforcing >=5 offset, >=6 parallel corridor separation, and cross-arterial snapping to prevent 4x4 blobs).
+  const realizedSoFar: RealizedCorridor[] = [];
+
   const stampCorridor = (c: CorridorDef): RealizedCorridor => {
     const len = c.axis === 'H' ? GRID_W : GRID_H;
     const coordByPos = new Int16Array(len).fill(-1);
@@ -442,6 +444,65 @@ export function realizeCorridorManifest(
         coordByPos[pos] = -1;
       }
     }
+
+    const sameAxisOthers = (
+      c.axis === 'H' ? manifest.hArterials : manifest.vArterials
+    ).filter((other) => other.id !== c.id);
+    const sameAxisRealized = realizedSoFar.filter((r) => r.axis === c.axis);
+    const sameAxisHwy = c.axis === 'H' ? manifest.hHighway : manifest.vHighway;
+    const perpArterials = c.axis === 'H' ? manifest.vArterials : manifest.hArterials;
+    const perpHwy = c.axis === 'H' ? manifest.vHighway : manifest.hHighway;
+
+    const isClearOfSameAxisCorridors = (
+      candCoord: number,
+      sPos: number,
+      ePos: number
+    ): boolean => {
+      if (Math.abs(candCoord - c.baseCoord) < 5) return false;
+      for (const other of sameAxisOthers) {
+        if (Math.abs(candCoord - other.baseCoord) < 6) return false;
+      }
+      for (const rc of sameAxisRealized) {
+        const lo = Math.max(0, sPos - 3);
+        const hi = Math.min(rc.coordByPos.length - 1, ePos + 3);
+        for (let p = lo; p <= hi; p += 2) {
+          const oc = rc.coordByPos[p];
+          if (oc >= 0 && Math.abs(candCoord - oc) < 6) return false;
+        }
+      }
+      const hwyC = sameAxisHwy.coordByPos
+        ? sameAxisHwy.coordByPos[Math.max(0, Math.min(sameAxisHwy.coordByPos.length - 1, Math.floor((sPos + ePos) / 2)))]
+        : sameAxisHwy.coord;
+      if (Math.abs(candCoord - hwyC) < 5) return false;
+      return true;
+    };
+
+    // Either snap a bypass jog directly onto an existing perpendicular cross arterial (so it cleanly shares
+    // that arterial instead of forming a 4x4 asphalt slab) or keep >= 5 tiles clear of perpendicular corridors.
+    const resolveCleanJogPos = (
+      nominalPos: number,
+      searchDir: -1 | 1,
+      fromC: number,
+      toC: number
+    ): number | null => {
+      for (const pa of perpArterials) {
+        const dist = (pa.baseCoord - nominalPos) * searchDir;
+        if (dist >= -2 && dist <= 6 && isJogClear(pa.baseCoord, fromC, toC)) {
+          return pa.baseCoord;
+        }
+      }
+      if (isJogClear(nominalPos, fromC, toC)) {
+        const tooCloseToPerpArt = perpArterials.some(
+          (pa) => Math.abs(nominalPos - pa.baseCoord) >= 1 && Math.abs(nominalPos - pa.baseCoord) <= 4
+        );
+        const pHwyCenter = perpHwy.coord;
+        const tooCloseToPerpHwy = Math.abs(nominalPos - pHwyCenter) <= 4;
+        if (!tooCloseToPerpArt && !tooCloseToPerpHwy) {
+          return nominalPos;
+        }
+      }
+      return null;
+    };
 
     const jogPairs: { jogPos: number; fromCoord: number; toCoord: number }[] = [];
     const hitsAirport = (pos: number, coord: number) => {
@@ -493,42 +554,85 @@ export function realizeCorridorManifest(
       const hasLeftAnchor = gs - 2 >= c.minSpan && coordByPos[gs - 2] >= 0;
       const hasRightAnchor = ge + 2 <= c.maxSpan && coordByPos[ge + 2] >= 0;
       if (!hasLeftAnchor && !hasRightAnchor) continue;
-      const jogStartPos = hasLeftAnchor ? gs - 2 : gs;
-      const jogEndPos = hasRightAnchor ? ge + 1 : ge;
-      const spanStart = hasLeftAnchor ? gs - 2 : gs;
-      const spanEnd = hasRightAnchor ? ge + 2 : ge;
+      const nomJogStart = hasLeftAnchor ? gs - 2 : gs;
+      const nomJogEnd = hasRightAnchor ? ge + 1 : ge;
 
       const maxDim = c.axis === 'H' ? GRID_H - 6 : GRID_W - 6;
-      let bestOffset = 0;
-      for (let mag = 1; mag <= 12 && bestOffset === 0; mag++) {
+      let bestBypass: {
+        coord: number;
+        spanStart: number;
+        spanEnd: number;
+        leftJog: number | null;
+        rightJog: number | null;
+      } | null = null;
+
+      for (let mag = 5; mag <= 14 && !bestBypass; mag++) {
         for (const sign of [-1, 1]) {
           const cand = c.baseCoord + sign * mag;
           if (cand < 4 || cand + 1 >= maxDim) continue;
+          const leftJog = hasLeftAnchor ? resolveCleanJogPos(nomJogStart, -1, c.baseCoord, cand) : null;
+          if (hasLeftAnchor && leftJog === null) continue;
+          const rightJog = hasRightAnchor ? resolveCleanJogPos(nomJogEnd, 1, c.baseCoord, cand) : null;
+          if (hasRightAnchor && rightJog === null) continue;
+          const sStart = leftJog !== null ? Math.min(leftJog, gs) : gs;
+          const sEnd = rightJog !== null ? Math.max(rightJog + 1, ge) : ge;
+          if (!isClearOfSameAxisCorridors(cand, sStart, sEnd)) continue;
           let ok = true;
-          for (let k = spanStart; k <= spanEnd; k++) {
+          for (let k = sStart; k <= sEnd; k++) {
             if (!canStampArterialPairAt(c.axis, k, cand, true)) {
               ok = false;
               break;
             }
           }
           if (!ok) continue;
-          if (hasLeftAnchor && !isJogClear(jogStartPos, c.baseCoord, cand)) continue;
-          if (hasRightAnchor && !isJogClear(jogEndPos, c.baseCoord, cand)) continue;
-          bestOffset = sign * mag;
+          bestBypass = { coord: cand, spanStart: sStart, spanEnd: sEnd, leftJog, rightJog };
           break;
         }
       }
 
-      if (bestOffset !== 0) {
-        const bypassCoord = c.baseCoord + bestOffset;
-        for (let k = spanStart; k <= spanEnd; k++) {
-          coordByPos[k] = bypassCoord;
+      if (bestBypass) {
+        // Clear any nominal baseCoord positions that would overlap beside a snapped cross-arterial jog
+        if (bestBypass.leftJog !== null && bestBypass.leftJog < gs) {
+          for (let k = bestBypass.leftJog + 2; k < gs; k++) coordByPos[k] = -1;
         }
-        if (hasLeftAnchor) {
-          jogPairs.push({ jogPos: jogStartPos, fromCoord: c.baseCoord, toCoord: bypassCoord });
+        if (bestBypass.rightJog !== null && bestBypass.rightJog > ge) {
+          for (let k = ge + 1; k < bestBypass.rightJog; k++) coordByPos[k] = -1;
         }
-        if (hasRightAnchor) {
-          jogPairs.push({ jogPos: jogEndPos, fromCoord: bypassCoord, toCoord: c.baseCoord });
+        for (let k = bestBypass.spanStart; k <= bestBypass.spanEnd; k++) {
+          coordByPos[k] = bestBypass.coord;
+        }
+        if (bestBypass.leftJog !== null) {
+          jogPairs.push({ jogPos: bestBypass.leftJog, fromCoord: c.baseCoord, toCoord: bestBypass.coord });
+        }
+        if (bestBypass.rightJog !== null) {
+          jogPairs.push({ jogPos: bestBypass.rightJog, fromCoord: bestBypass.coord, toCoord: c.baseCoord });
+        }
+      } else {
+        // No clean bypass around the airport gap: trim any dangling dead-end arterial stub back to the
+        // nearest perpendicular cross arterial so broken 2-tile ends don't stare at the runway clearway.
+        if (gs > c.minSpan) {
+          let snapBack = -1;
+          for (let k = gs - 1; k >= Math.max(c.minSpan, gs - 22); k--) {
+            if (perpArterials.some((pa) => k === pa.baseCoord || k === pa.baseCoord + 1)) {
+              snapBack = k + 1;
+              break;
+            }
+          }
+          if (snapBack >= 0 && snapBack < gs) {
+            for (let k = snapBack; k < gs; k++) coordByPos[k] = -1;
+          }
+        }
+        if (ge < c.maxSpan) {
+          let snapFwd = -1;
+          for (let k = ge + 1; k <= Math.min(c.maxSpan, ge + 22); k++) {
+            if (perpArterials.some((pa) => k === pa.baseCoord || k === pa.baseCoord + 1)) {
+              snapFwd = k - 1;
+              break;
+            }
+          }
+          if (snapFwd >= 0 && snapFwd > ge) {
+            for (let k = ge + 1; k <= snapFwd; k++) coordByPos[k] = -1;
+          }
         }
       }
     }
@@ -570,13 +674,15 @@ export function realizeCorridorManifest(
       }
     }
 
-    return {
+    const realized: RealizedCorridor = {
       id: c.id,
       axis: c.axis,
       baseCoord: c.baseCoord,
       tier: c.tier,
       coordByPos,
     };
+    realizedSoFar.push(realized);
+    return realized;
   };
 
   manifest.realizedCorridors = [

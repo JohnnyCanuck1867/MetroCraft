@@ -741,16 +741,41 @@ export function placeAirportComplex(buf: CityGridBuffers): {
         }
       }
 
-      // Gently favor single-runway sites near a planned arterial so frontage can merge or fence cleanly
-      let arterialBonus = 0;
-      if ((kind === 'single' || kind === 'separate_pair') && buf.plannedArterials) {
+      // Avoid straddling planned primary arterials so runways & terminals don't sever divided corridors,
+      // while gently rewarding clean landside proximity outside the opposite terminal edge.
+      let arterialScore = 0;
+      if (buf.plannedArterials) {
         const { hYs, vXs } = buf.plannedArterials;
-        if (scanOri === 'H') {
-          const minDy = hYs.reduce((m, ay) => Math.min(m, Math.abs(ay - minY), Math.abs(ay - maxY)), 99);
-          if (minDy <= 4) arterialBonus = 10 - minDy * 1.5;
-        } else {
-          const minDx = vXs.reduce((m, ax) => Math.min(m, Math.abs(ax - minX), Math.abs(ax - maxX)), 99);
-          if (minDx <= 4) arterialBonus = 10 - minDx * 1.5;
+        for (const ay of hYs) {
+          const hitsBody =
+            scanOri === 'V'
+              ? ay + 1 >= minY - 2 && ay <= maxY + 2
+              : ay + 1 >= minY && ay <= maxY - 1;
+          if (hitsBody) arterialScore -= 220;
+        }
+        for (const ax of vXs) {
+          const hitsBody =
+            scanOri === 'H'
+              ? ax + 1 >= minX - 2 && ax <= maxX + 2
+              : ax + 1 >= minX && ax <= maxX - 1;
+          if (hitsBody) arterialScore -= 220;
+        }
+        if (kind === 'single' || kind === 'separate_pair') {
+          if (scanOri === 'H') {
+            const landEdgeY = sideSign >= 0 ? maxY - 1 : minY;
+            const minDy = hYs.reduce(
+              (m, ay) => Math.min(m, Math.abs(ay - landEdgeY)),
+              99
+            );
+            if (minDy >= 1 && minDy <= 4) arterialScore += 10 - minDy * 1.5;
+          } else {
+            const landEdgeX = sideSign >= 0 ? maxX - 1 : minX;
+            const minDx = vXs.reduce(
+              (m, ax) => Math.min(m, Math.abs(ax - landEdgeX)),
+              99
+            );
+            if (minDx >= 1 && minDx <= 4) arterialScore += 10 - minDx * 1.5;
+          }
         }
       }
 
@@ -761,7 +786,7 @@ export function placeAirportComplex(buf: CityGridBuffers): {
         baseScore:
           undevInFootprint * 3.5 +
           bufferScore +
-          arterialBonus -
+          arterialScore -
           localRoadCuts * 2.5 -
           collectorRoadCuts * 8.0,
       };
@@ -1025,6 +1050,41 @@ export function placeAirportComplex(buf: CityGridBuffers): {
       cand.runwayRects,
       exemptBeforeParkway
     );
+    // Guard the 1-tile airside apron flank alongside single/separate_pair terminals so public
+    // streets (e.g. local E-W rows) cannot cut flush along the concrete apron into terminal walls.
+    if (cand.layoutKind === 'single' || cand.layoutKind === 'separate_pair') {
+      const rw = cand.runwayRects[0];
+      const tr0 = cand.terminalRects[0];
+      if (rw && tr0) {
+        if (cand.orientation === 'H') {
+          const sideSignH = tr0.y >= rw.y + rw.h ? 1 : -1;
+          const airY = sideSignH > 0 ? rw.y + rw.h : rw.y - 1;
+          if (airY >= 0 && airY < GRID_H) {
+            for (let x = rw.x; x < rw.x + rw.w; x++) {
+              if (!inBounds(x, airY)) continue;
+              const ai = idxOf(x, airY);
+              if (!exemptBeforeParkway.has(ai) && !facilitySet.has(ai)) {
+                roadClearway.add(ai);
+                mask[ai] |= MASK_CLEARWAY;
+              }
+            }
+          }
+        } else {
+          const sideSignV = tr0.x >= rw.x + rw.w ? 1 : -1;
+          const airX = sideSignV > 0 ? rw.x + rw.w : rw.x - 1;
+          if (airX >= 0 && airX < GRID_W) {
+            for (let y = rw.y; y < rw.y + rw.h; y++) {
+              if (!inBounds(airX, y)) continue;
+              const ai = idxOf(airX, y);
+              if (!exemptBeforeParkway.has(ai) && !facilitySet.has(ai)) {
+                roadClearway.add(ai);
+                mask[ai] |= MASK_CLEARWAY;
+              }
+            }
+          }
+        }
+      }
+    }
     for (const ci of roadClearway) {
       airportClearwaySet?.add(ci);
       if (

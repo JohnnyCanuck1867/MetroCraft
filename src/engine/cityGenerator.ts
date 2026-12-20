@@ -468,7 +468,6 @@ export function generateNewCity(
   const { airportComplex, airportAnchor } = placeAirportComplex(buf);
   placeAirportConventionCentreOnParkway(buf, pois, airportComplex);
   const { universityComplex, universityAnchor } = placeUniversityComplex(buf);
-  const portComplex = placePortComplex(buf);
   const { ferryTerminals, ferryCalc } = placeFerryTerminalsAndRoute(buf, pois);
   placeLakeshoreMarina(buf, pois);
   buf.isPreRoadPhase = false;
@@ -482,6 +481,7 @@ export function generateNewCity(
 
   // Phase 3: Subdivide bounded superblocks into Collectors/Locals & connect remaining ConnectorStubs
   subdivideSuperblocksAndConnectStubs(buf, corridorManifest);
+  const portComplex = placePortComplex(buf);
   alignPortInternalSpurs(buf, portComplex);
 
   // Phase 4: Fit <= 4x4 Civic POIs/Schools/Pocket Parks, run Single Finalize Pass, classify crossings & beaches
@@ -500,6 +500,7 @@ export function generateNewCity(
     manifest: corridorManifest,
     airportComplex,
     universityComplex,
+    portComplex,
     unionSpot: unionInfo.unionSpot,
     regionalLines,
   });

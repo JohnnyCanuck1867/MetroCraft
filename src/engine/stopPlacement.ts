@@ -26,6 +26,7 @@ import {
 } from './routing/roadLanesAndStreetcar';
 import { getStationsCoveringTile } from './stations';
 import { resolveStreetTierFacilityName } from './naming/facilityNaming';
+import { isTileServingAirportTerminal } from './city/airportClearway';
 
 export function findSafetyIslandForTile(
   gameState: GameState,
@@ -1073,7 +1074,12 @@ export function computeRecommendedRowStops(
       }
     }
     const poiBonus =
-      gameState.pois.some((p) => Math.abs(p.x - pt.x) + Math.abs(p.y - pt.y) <= 3) ||
+      gameState.pois.some((p) => {
+        if (p.type === 'airport' && gameState.airportComplex) {
+          return isTileServingAirportTerminal(gameState.airportComplex, pt.x, pt.y, p, tier);
+        }
+        return Math.abs(p.x - pt.x) + Math.abs(p.y - pt.y) <= 3;
+      }) ||
       gameState.portComplex?.tiles?.some((p) => Math.abs(p.x - pt.x) + Math.abs(p.y - pt.y) <= 2)
         ? 24
         : 0;

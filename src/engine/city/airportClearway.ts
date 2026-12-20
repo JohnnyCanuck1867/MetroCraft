@@ -40,11 +40,45 @@ export function isTileInRect(tx: number, ty: number, r: TileRect): boolean {
   return tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h;
 }
 
+export function manhattanDistToRect(tx: number, ty: number, r: TileRect): number {
+  const dx = tx < r.x ? r.x - tx : tx >= r.x + r.w ? tx - (r.x + r.w - 1) : 0;
+  const dy = ty < r.y ? r.y - ty : ty >= r.y + r.h ? ty - (r.y + r.h - 1) : 0;
+  return dx + dy;
+}
+
+/**
+ * Returns true when a stop, station, or curb tile qualifies as serving the airport's
+ * terminal complex rather than only hugging a runway perimeter edge.
+ */
+export function isTileServingAirportTerminal(
+  airport: AirportComplex | undefined,
+  tx: number,
+  ty: number,
+  anchor?: { x: number; y: number },
+  tier = 0
+): boolean {
+  if (!airport) return false;
+  const termRects = getTerminalRects(airport);
+  const runwayRects = getRunwayRects(airport);
+  const targetTerms = anchor
+    ? termRects.filter((tr) => manhattanDistToRect(anchor.x, anchor.y, tr) <= 6)
+    : termRects;
+  const activeTerms = targetTerms.length > 0 ? targetTerms : termRects;
+
+  const minTermDist = Math.min(...activeTerms.map((tr) => manhattanDistToRect(tx, ty, tr)));
+  if (minTermDist > 2) return false;
+  if (tier < 0) return true;
+
+  const minRunwayDist = Math.min(...runwayRects.map((rr) => manhattanDistToRect(tx, ty, rr)));
+  if (minRunwayDist <= 1 && minTermDist > 1) return false;
+  return true;
+}
+
 /**
  * Computes graded runway clearway zone at tile `(tx, ty)`:
  * - `'footprint'`: inside runway/terminal complex tiles
- * - `'clearway_1_3'`: 1..3 tiles laterally off runway sides OR 1..3 tiles off runway ends
- * - `'clearway_4_5'`: 4..5 tiles beyond runway ends (approach/departure path)
+ * - `'clearway_1_3'`: 1..3 tiles off runway short ends (takeoff/landing zone)
+ * - `'clearway_4_5'`: 4..5 tiles beyond runway short ends (approach/departure path)
  */
 export function getAirportClearwayZoneAt(
   airport: AirportComplex | undefined,
@@ -80,30 +114,18 @@ export function getAirportClearwayZoneAt(
     const dy = ty < r.y ? r.y - ty : ty >= r.y + r.h ? ty - (r.y + r.h - 1) : 0;
 
     if (isHoriz) {
-      // Approach / departure ends (1..5 tiles off east/west ends across runway width)
+      // Approach / departure short ends only (1..5 tiles off east/west ends across runway width)
       if (dx >= 1 && dx <= 5 && dy === 0) {
         if (dx <= 3) return 'clearway_1_3';
         bestZone = 'clearway_4_5';
         continue;
       }
-      // Lateral clearway (1..3 tiles north/south of runway) & 1..3 end shoulders
-      if (dx <= 3 && dy <= 3 && Math.max(dx, dy) >= 1) {
-        if (dy <= 1 || dx === 0) {
-          return 'clearway_1_3';
-        }
-      }
     } else {
-      // Vertical runway: approach / departure ends (1..5 tiles off north/south ends)
+      // Vertical runway: approach / departure short ends only (1..5 tiles off north/south ends)
       if (dy >= 1 && dy <= 5 && dx === 0) {
         if (dy <= 3) return 'clearway_1_3';
         bestZone = 'clearway_4_5';
         continue;
-      }
-      // Lateral clearway (1..3 tiles east/west of runway) & 1..3 end shoulders
-      if (dy <= 3 && dx <= 3 && Math.max(dx, dy) >= 1) {
-        if (dx <= 1 || dy === 0) {
-          return 'clearway_1_3';
-        }
       }
     }
   }
@@ -167,8 +189,8 @@ export function collectClearwayIndicesForRunways(
   const approachZoneClearway = new Set<number>();
   for (const r of runwayRects) {
     const isHoriz = r.w >= r.h;
-    const padX = isHoriz ? 5 : 3;
-    const padY = isHoriz ? 3 : 5;
+    const padX = isHoriz ? 5 : 0;
+    const padY = isHoriz ? 0 : 5;
     for (let y = r.y - padY; y <= r.y + r.h + padY - 1; y++) {
       for (let x = r.x - padX; x <= r.x + r.w + padX - 1; x++) {
         if (!inBounds(x, y)) continue;
@@ -176,16 +198,11 @@ export function collectClearwayIndicesForRunways(
         if (exemptSet.has(ti)) continue;
         const dx = x < r.x ? r.x - x : x >= r.x + r.w ? x - (r.x + r.w - 1) : 0;
         const dy = y < r.y ? r.y - y : y >= r.y + r.h ? y - (r.y + r.h - 1) : 0;
-        // Road exclusion: 2 blank tiles off runway ends (roads allowed on tile 3+, so 2-tile roads land on 3-4),
-        // plus 1-tile lateral clearway beside runways so parallel concessions stay close and continuous.
-        const inRoadClearway = isHoriz
-          ? (dx >= 1 && dx <= 2 && dy <= 1) || (dx === 0 && dy === 1)
-          : (dy >= 1 && dy <= 2 && dx <= 1) || (dy === 0 && dx === 1);
+        // Road exclusion strictly off the two short runway ends (tiles 1..2), leaving long edges open for parallel roads
+        const inRoadClearway = isHoriz ? dx >= 1 && dx <= 2 && dy === 0 : dy >= 1 && dy <= 2 && dx === 0;
         if (inRoadClearway) roadClearway.add(ti);
-        // Zone exclusion: keep full 1..5 tile landing/takeoff approach path clear of buildings.
-        const inApproachZone = isHoriz
-          ? dx >= 1 && dx <= 5 && dy === 0
-          : dy >= 1 && dy <= 5 && dx === 0;
+        // Zone exclusion: keep full 1..5 tile landing/takeoff approach path off short ends clear of buildings.
+        const inApproachZone = isHoriz ? dx >= 1 && dx <= 5 && dy === 0 : dy >= 1 && dy <= 5 && dx === 0;
         if (inApproachZone) approachZoneClearway.add(ti);
       }
     }

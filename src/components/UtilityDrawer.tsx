@@ -5,7 +5,7 @@ import { AnalyticsIcon } from './Icons';
 import { MapKeyGrid } from './LegendBox';
 import { Search, Play, Pause, Layers, Plus, Minus, Maximize2 } from 'lucide-react';
 import { ConsolePlate, HardSwitchKey, LcdWell, RockerSwitch } from './console/ConsolePrimitives';
-import { SpeedDrum } from './console/SpeedDrum';
+import { formatSpeedFactor, SpeedDrum } from './console/SpeedDrum';
 import { ENGRAVED_ON_GUNMETAL_STYLE, FROST_LIT_BG } from './console/consoleTokens';
 
 interface UtilityDrawerProps {
@@ -366,6 +366,7 @@ export const UtilityDrawer: React.FC<UtilityDrawerProps> = ({
     activeElevationView === 'all' ? '0' : activeElevationView,
   );
   const [dialSpeed, setDialSpeed] = useState<number>(simSpeed > 0 ? simSpeed : 1);
+  const [previewSpeed, setPreviewSpeed] = useState<number | null>(null);
 
   useEffect(() => {
     if (activeElevationView !== 'all') {
@@ -380,6 +381,7 @@ export const UtilityDrawer: React.FC<UtilityDrawerProps> = ({
   }, [simSpeed]);
 
   const handleDrumSpeedSelect = (nextSpeed: number) => {
+    setPreviewSpeed(null);
     setDialSpeed(nextSpeed);
     onSetSimSpeed(nextSpeed);
   };
@@ -387,9 +389,13 @@ export const UtilityDrawer: React.FC<UtilityDrawerProps> = ({
   const handleResumeFromSpeedDeck = () => {
     if (simSpeed > 0) return;
     const targetSpeed = dialSpeed > 0 ? dialSpeed : 1;
+    setPreviewSpeed(null);
     setDialSpeed(targetSpeed);
     onSetSimSpeed(targetSpeed);
   };
+
+  const shownLcdSpeed = previewSpeed ?? simSpeed;
+  const shownLcdLabel = formatSpeedFactor(shownLcdSpeed);
 
   const toggleSection = (sec: ActiveUtilitySection) => {
     setOpenSection((prev) => (prev === sec ? null : sec));
@@ -528,11 +534,12 @@ export const UtilityDrawer: React.FC<UtilityDrawerProps> = ({
       )}
 
       {openSection === 'speed' && (
-        <ConsolePlate className="pointer-events-auto self-start p-2.5 w-[166px] max-w-[calc(100vw-1rem)]">
+        <ConsolePlate className="pointer-events-auto self-start p-2.5 w-[178px] max-w-[calc(100vw-1rem)]">
           <SpeedDrum
             dialSpeed={dialSpeed}
             isRunning={simSpeed > 0}
             onSelectSpeed={handleDrumSpeedSelect}
+            onPreviewSpeed={setPreviewSpeed}
           />
 
           <div
@@ -540,49 +547,75 @@ export const UtilityDrawer: React.FC<UtilityDrawerProps> = ({
             className="my-1.5 border-t border-zinc-950/90 shadow-[0_1px_0_rgba(255,255,255,0.09)]"
           />
 
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-3 gap-1.5 h-[48px] items-stretch">
             <HardSwitchKey
               compact
               tone="cherry"
               active={simSpeed === 0}
-              onClick={() => onSetSimSpeed(0)}
-              className="w-full h-[32px] min-h-[32px] px-0 py-0"
+              onClick={() => {
+                setPreviewSpeed(null);
+                onSetSimSpeed(0);
+              }}
+              className="w-full h-full min-h-0 px-0 py-0"
               title="Pause Simulation"
               aria-label="Pause Simulation"
             >
-              <Pause className="w-3.5 h-3.5" fill="currentColor" strokeWidth={2.2} />
+              <Pause className="w-4 h-4" fill="currentColor" strokeWidth={2.2} />
             </HardSwitchKey>
 
-            <HardSwitchKey
-              compact
-              tone="frost"
-              active={simSpeed === 1}
-              onClick={() => handleDrumSpeedSelect(1)}
-              className="w-full h-[32px] min-h-[32px] px-0 py-0 font-lcd text-[12.5px] font-extrabold"
-              title="1x Normal Speed"
-              aria-label="Set 1x Normal Speed"
-            >
-              1×
-            </HardSwitchKey>
+            <div className="flex flex-col gap-[3px] h-full min-w-0">
+              <LcdWell
+                tone={shownLcdSpeed === 0 ? 'amber' : 'green'}
+                className="flex-1 min-h-[22px] px-1 flex items-center justify-center rounded-[5px] leading-none"
+                aria-label={
+                  shownLcdSpeed === 0 ? 'Speed readout: Paused' : `Speed readout: ${shownLcdLabel}x`
+                }
+              >
+                {shownLcdSpeed === 0 ? (
+                  <Pause className="w-3 h-3" fill="currentColor" strokeWidth={2.4} />
+                ) : (
+                  <span
+                    className={`inline-flex items-baseline gap-[1px] font-bold tracking-tight ${
+                      shownLcdLabel.length >= 4 ? 'text-[10px]' : 'text-[11.5px]'
+                    }`}
+                  >
+                    <span>{shownLcdLabel}</span>
+                    <span className="text-[8.5px] opacity-85">×</span>
+                  </span>
+                )}
+              </LcdWell>
+
+              <HardSwitchKey
+                compact
+                tone="frost"
+                active={simSpeed === 1}
+                onClick={() => handleDrumSpeedSelect(1)}
+                className="w-full h-[22px] min-h-[22px] px-0 py-0 rounded-[5px] font-lcd text-[11px] font-extrabold leading-none"
+                title="1x Normal Speed"
+                aria-label="Set 1x Normal Speed"
+              >
+                1×
+              </HardSwitchKey>
+            </div>
 
             <HardSwitchKey
               compact
               tone="emerald"
               active={simSpeed > 0}
               onClick={handleResumeFromSpeedDeck}
-              className="w-full h-[32px] min-h-[32px] px-0 py-0"
+              className="w-full h-full min-h-0 px-0 py-0"
               title={
                 simSpeed > 0
                   ? 'Simulation Running'
-                  : `Resume at ${dialSpeed > 0 ? `${dialSpeed}x` : '1x'}`
+                  : `Resume at ${dialSpeed > 0 ? `${formatSpeedFactor(dialSpeed)}x` : '1x'}`
               }
               aria-label={
                 simSpeed > 0
                   ? 'Simulation Running'
-                  : `Resume Simulation at ${dialSpeed > 0 ? `${dialSpeed}x` : '1x'}`
+                  : `Resume Simulation at ${dialSpeed > 0 ? `${formatSpeedFactor(dialSpeed)}x` : '1x'}`
               }
             >
-              <Play className="w-3.5 h-3.5 translate-x-[0.5px]" fill="currentColor" strokeWidth={2} />
+              <Play className="w-4 h-4 translate-x-[0.5px]" fill="currentColor" strokeWidth={2} />
             </HardSwitchKey>
           </div>
         </ConsolePlate>

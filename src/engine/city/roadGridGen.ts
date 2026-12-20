@@ -2,6 +2,7 @@ import {
   AirportComplex,
   GRID_H,
   GRID_W,
+  PortComplex,
   RegionalLine,
   TOTAL_TILES,
   TileCoord,
@@ -9,6 +10,7 @@ import {
   isConcessionRoadTier,
   isSurfaceRoadTier,
 } from '../../types/game';
+import { enforcePortRoadAccess } from './portGen';
 import { ensureUniversityRoadAccess } from './campusAndPoiGen';
 import type { CorridorManifest } from './corridorManifest';
 import {
@@ -35,6 +37,7 @@ export interface FinalizeNetworkParams {
   manifest: CorridorManifest;
   airportComplex: AirportComplex | undefined;
   universityComplex: UniversityComplex | undefined;
+  portComplex?: PortComplex | undefined;
   unionSpot: TileCoord;
   regionalLines: RegionalLine[];
 }
@@ -69,7 +72,7 @@ export function finalizeRoadAndRailNetwork(
     bridges,
     reservationMask,
   } = buf;
-  const { manifest, airportComplex, universityComplex, unionSpot, regionalLines } = params;
+  const { manifest, airportComplex, universityComplex, portComplex, unionSpot, regionalLines } = params;
   const hHighwayY = manifest.hHighway.coord;
   const vHighwayX = manifest.vHighway.coord;
   const southHighwayTerminusY = manifest.southHighwayTerminusY;
@@ -536,6 +539,7 @@ export function finalizeRoadAndRailNetwork(
   }
 
   pruneDeadEndStreets(buf);
+  enforcePortRoadAccess(buf, portComplex);
   revalidateHighwayOverpasses();
   recomputeSurfaceRoadAxes(buf);
   for (let bi = bridges.length - 1; bi >= 0; bi--) {

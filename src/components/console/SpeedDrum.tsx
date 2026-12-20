@@ -1,22 +1,50 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Minus, Pause, Plus } from 'lucide-react';
 
-export const SPEED_WHEEL_OPTIONS: readonly {
-  value: number;
-  wheelLabel: string;
-  ariaLabel: string;
-}[] = [
-  { value: 0, wheelLabel: 'Pause', ariaLabel: 'Paused' },
-  { value: 0.125, wheelLabel: '.125×', ariaLabel: '0.125x speed' },
-  { value: 0.25, wheelLabel: '.25×', ariaLabel: '0.25x speed' },
-  { value: 0.5, wheelLabel: '.5×', ariaLabel: '0.5x speed' },
-  { value: 1, wheelLabel: '1×', ariaLabel: '1x speed' },
-  { value: 2, wheelLabel: '2×', ariaLabel: '2x speed' },
-  { value: 4, wheelLabel: '4×', ariaLabel: '4x speed' },
-  { value: 6, wheelLabel: '6×', ariaLabel: '6x speed' },
-];
+export const MIN_SIM_SPEED = 0;
+export const MAX_SIM_SPEED = 6;
 
-const SPEED_STEP_PX = 40;
+const UNIT_PX = 88; // 1.0 speed unit = 88px => 1/8 tick = 11px, 1/4 = 22px, 1/2 = 44px
+const EIGHTHS_COUNT = MAX_SIM_SPEED * 8; // 0..48 (0..6 in 1/8 increments)
+const HOLD_THRESHOLD_MS = 230;
+const HOLD_GLIDE_UNITS_PER_SEC = 1.25;
+
+export function clampSimSpeed(speed: number): number {
+  if (!Number.isFinite(speed)) return 1;
+  return Math.max(MIN_SIM_SPEED, Math.min(MAX_SIM_SPEED, speed));
+}
+
+/**
+ * Soft-snaps a continuous speed value onto either the 1/8 ruler ticks OR unmarked tenths (0.1).
+ */
+export function roundToRulerSnapTarget(speed: number): number {
+  const c = clampSimSpeed(speed);
+  const nearestEighth = Math.round(c * 8) / 8;
+  const nearestTenth = Math.round(c * 10) / 10;
+  const diffEighth = Math.abs(c - nearestEighth);
+  const diffTenth = Math.abs(c - nearestTenth);
+  const chosen = diffTenth + 1e-6 < diffEighth ? nearestTenth : nearestEighth;
+  return Number(clampSimSpeed(chosen).toFixed(3));
+}
+
+/**
+ * Steps cleanly to the next or previous 1/8 ruler tick mark from any current speed.
+ */
+export function stepSpeedTick(currentSpeed: number, dir: -1 | 1): number {
+  const c = clampSimSpeed(currentSpeed);
+  const eps = 1e-5;
+  if (dir > 0) {
+    const nextIdx = Math.min(EIGHTHS_COUNT, Math.floor(c * 8 + eps) + 1);
+    return Number((nextIdx / 8).toFixed(3));
+  }
+  const prevIdx = Math.max(0, Math.ceil(c * 8 - eps) - 1);
+  return Number((prevIdx / 8).toFixed(3));
+}
+
+export function formatSpeedFactor(speed: number): string {
+  const c = clampSimSpeed(speed);
+  return Number(c.toFixed(3)).toString();
+}
 
 function triggerDrumHaptic() {
   if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
@@ -25,38 +53,63 @@ function triggerDrumHaptic() {
 }
 
 interface SpeedDrumProps {
-  /** Speed the dial is currently positioned on (0 when manually dialed to Pause, or a running speed > 0). */
+  /** Speed the dial is positioned on (0 when manually dialed to Pause, or a running speed > 0). */
   dialSpeed: number;
   /** True while the simulation is running (lights up the top amber indicator triangle). */
   isRunning: boolean;
   onSelectSpeed: (speed: number) => void;
+  /** Live preview speed (or null when released) while dragging the wheel or holding +/- buttons. */
+  onPreviewSpeed?: (speed: number | null) => void;
 }
 
 export const SpeedDrum: React.FC<SpeedDrumProps> = ({
   dialSpeed,
   isRunning,
   onSelectSpeed,
+  onPreviewSpeed,
 }) => {
   const wheelRef = useRef<HTMLDivElement | null>(null);
-  const foundIdx = SPEED_WHEEL_OPTIONS.findIndex((opt) => opt.value === dialSpeed);
-  const selectedIdx = foundIdx >= 0 ? foundIdx : 4; // Fallback to 1x
+  const baseSpeed = clampSimSpeed(dialSpeed);
 
-  const [dragDeltaIdx, setDragDeltaIdx] = useState(0);
+  const [dragFloatSpeed, setDragFloatSpeed] = useState<number | null>(null);
+  const [holdFloatSpeed, setHoldFloatSpeed] = useState<number | null>(null);
   const [stepGlow, setStepGlow] = useState<'dec' | 'inc' | null>(null);
+
   const glowTimerRef = useRef<number | null>(null);
+  const holdTimerRef = useRef<number | null>(null);
+  const holdRafRef = useRef<number | null>(null);
+  const holdValRef = useRef<number>(baseSpeed);
+
   const dragStateRef = useRef<{
     pointerId: number;
     startX: number;
-    startIdx: number;
+    startSpeed: number;
     moved: boolean;
-    lastSteppedIdx: number;
+    lastEighthIdx: number;
   } | null>(null);
+
+  const btnHoldRef = useRef<{
+    dir: -1 | 1;
+    pointerId: number;
+    startSpeed: number;
+    longPress: boolean;
+    lastEighthIdx: number;
+  } | null>(null);
+
+  const baseSpeedRef = useRef(baseSpeed);
+  baseSpeedRef.current = baseSpeed;
+  const isRunningRef = useRef(isRunning);
+  isRunningRef.current = isRunning;
+  const onSelectRef = useRef(onSelectSpeed);
+  onSelectRef.current = onSelectSpeed;
+  const onPreviewRef = useRef(onPreviewSpeed);
+  onPreviewRef.current = onPreviewSpeed;
 
   useEffect(() => {
     return () => {
-      if (glowTimerRef.current !== null) {
-        window.clearTimeout(glowTimerRef.current);
-      }
+      if (glowTimerRef.current !== null) window.clearTimeout(glowTimerRef.current);
+      if (holdTimerRef.current !== null) window.clearTimeout(holdTimerRef.current);
+      if (holdRafRef.current !== null) window.cancelAnimationFrame(holdRafRef.current);
     };
   }, []);
 
@@ -68,30 +121,19 @@ export const SpeedDrum: React.FC<SpeedDrumProps> = ({
     glowTimerRef.current = window.setTimeout(() => {
       setStepGlow(null);
       glowTimerRef.current = null;
-    }, 180);
+    }, 170);
   };
 
-  const handleStep = (delta: -1 | 1) => {
-    const nextIdx = Math.max(0, Math.min(SPEED_WHEEL_OPTIONS.length - 1, selectedIdx + delta));
-    if (nextIdx === selectedIdx) return;
-    flashStepGlow(delta < 0 ? 'dec' : 'inc');
+  const commitTickStep = (dir: -1 | 1, fromSpeed = baseSpeedRef.current) => {
+    const next = stepSpeedTick(fromSpeed, dir);
+    if (next === fromSpeed && !(dir > 0 && !isRunningRef.current && next > 0)) return;
+    flashStepGlow(dir < 0 ? 'dec' : 'inc');
     triggerDrumHaptic();
-    onSelectSpeed(SPEED_WHEEL_OPTIONS[nextIdx].value);
+    onPreviewRef.current?.(null);
+    onSelectRef.current(next);
   };
-
-  const clampedFloatIdx = Math.max(
-    0,
-    Math.min(SPEED_WHEEL_OPTIONS.length - 1, selectedIdx + dragDeltaIdx),
-  );
 
   // Non-passive wheel listener so rolling the drum does not zoom/pan the map underneath
-  const selectedIdxRef = useRef(selectedIdx);
-  selectedIdxRef.current = selectedIdx;
-  const isRunningRef = useRef(isRunning);
-  isRunningRef.current = isRunning;
-  const onSelectRef = useRef(onSelectSpeed);
-  onSelectRef.current = onSelectSpeed;
-
   useEffect(() => {
     const el = wheelRef.current;
     if (!el) return;
@@ -101,57 +143,51 @@ export const SpeedDrum: React.FC<SpeedDrumProps> = ({
       const dominantDelta =
         Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       if (Math.abs(dominantDelta) < 4) return;
-      const dir = dominantDelta > 0 ? 1 : -1;
-      const nextIdx = Math.max(
-        0,
-        Math.min(SPEED_WHEEL_OPTIONS.length - 1, selectedIdxRef.current + dir),
-      );
+      const dir: -1 | 1 = dominantDelta > 0 ? 1 : -1;
+      const next = stepSpeedTick(baseSpeedRef.current, dir);
       if (
-        nextIdx !== selectedIdxRef.current ||
-        (!isRunningRef.current && SPEED_WHEEL_OPTIONS[nextIdx].value > 0)
+        next !== baseSpeedRef.current ||
+        (!isRunningRef.current && next > 0)
       ) {
         triggerDrumHaptic();
-        onSelectRef.current(SPEED_WHEEL_OPTIONS[nextIdx].value);
+        onSelectRef.current(next);
       }
     };
     el.addEventListener('wheel', handleWheel, { passive: false });
     return () => el.removeEventListener('wheel', handleWheel);
   }, []);
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+  const handleDrumPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     dragStateRef.current = {
       pointerId: e.pointerId,
       startX: e.clientX,
-      startIdx: selectedIdx,
+      startSpeed: baseSpeed,
       moved: false,
-      lastSteppedIdx: selectedIdx,
+      lastEighthIdx: Math.round(baseSpeed * 8),
     };
-    setDragDeltaIdx(0);
+    setDragFloatSpeed(baseSpeed);
   };
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+  const handleDrumPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const drag = dragStateRef.current;
     if (!drag || drag.pointerId !== e.pointerId) return;
     const dx = e.clientX - drag.startX;
-    if (Math.abs(dx) >= 5) drag.moved = true;
-    const rawDelta = -dx / SPEED_STEP_PX;
-    const minDelta = -drag.startIdx;
-    const maxDelta = SPEED_WHEEL_OPTIONS.length - 1 - drag.startIdx;
-    const boundedDelta = Math.max(minDelta, Math.min(maxDelta, rawDelta));
-    setDragDeltaIdx(boundedDelta);
+    if (Math.abs(dx) >= 4) drag.moved = true;
+    const nextFloat = clampSimSpeed(drag.startSpeed - dx / UNIT_PX);
+    setDragFloatSpeed(nextFloat);
+    if (drag.moved) {
+      onPreviewRef.current?.(roundToRulerSnapTarget(nextFloat));
+    }
 
-    const nearest = Math.max(
-      0,
-      Math.min(SPEED_WHEEL_OPTIONS.length - 1, Math.round(drag.startIdx + boundedDelta)),
-    );
-    if (nearest !== drag.lastSteppedIdx) {
-      drag.lastSteppedIdx = nearest;
+    const nearestEighth = Math.round(nextFloat * 8);
+    if (nearestEighth !== drag.lastEighthIdx) {
+      drag.lastEighthIdx = nearestEighth;
       triggerDrumHaptic();
     }
   };
 
-  const finishPointerDrag = (e: React.PointerEvent<HTMLDivElement>, cancelled = false) => {
+  const finishDrumPointerDrag = (e: React.PointerEvent<HTMLDivElement>, cancelled = false) => {
     const drag = dragStateRef.current;
     if (!drag || drag.pointerId !== e.pointerId) return;
     dragStateRef.current = null;
@@ -159,41 +195,220 @@ export const SpeedDrum: React.FC<SpeedDrumProps> = ({
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
 
-    // Drag-only dial: bare taps do not step the wheel so -/+ buttons never conflict
     if (cancelled || !drag.moved) {
-      setDragDeltaIdx(0);
+      setDragFloatSpeed(null);
+      onPreviewRef.current?.(null);
       return;
     }
 
     const dx = e.clientX - drag.startX;
-    const finalDeltaIdx = Math.max(
-      -drag.startIdx,
-      Math.min(SPEED_WHEEL_OPTIONS.length - 1 - drag.startIdx, -dx / SPEED_STEP_PX),
-    );
-    const finalIdx = Math.max(
-      0,
-      Math.min(SPEED_WHEEL_OPTIONS.length - 1, Math.round(drag.startIdx + finalDeltaIdx)),
-    );
-    setDragDeltaIdx(0);
-    onSelectSpeed(SPEED_WHEEL_OPTIONS[finalIdx].value);
+    const rawFinal = clampSimSpeed(drag.startSpeed - dx / UNIT_PX);
+    const snapped = roundToRulerSnapTarget(rawFinal);
+    setDragFloatSpeed(null);
+    onPreviewRef.current?.(null);
+    onSelectSpeed(snapped);
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
-      e.preventDefault();
-      handleStep(-1);
-    } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      handleStep(1);
+  const cancelButtonHoldTimers = () => {
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    if (holdRafRef.current !== null) {
+      window.cancelAnimationFrame(holdRafRef.current);
+      holdRafRef.current = null;
     }
   };
 
+  const handleStepBtnPointerDown = (
+    dir: -1 | 1,
+    e: React.PointerEvent<HTMLButtonElement>
+  ) => {
+    if (e.button !== 0) return;
+    if ((dir < 0 && baseSpeed <= MIN_SIM_SPEED) || (dir > 0 && baseSpeed >= MAX_SIM_SPEED)) {
+      return;
+    }
+    e.currentTarget.setPointerCapture(e.pointerId);
+    cancelButtonHoldTimers();
+    const startVal = baseSpeed;
+    holdValRef.current = startVal;
+    btnHoldRef.current = {
+      dir,
+      pointerId: e.pointerId,
+      startSpeed: startVal,
+      longPress: false,
+      lastEighthIdx: Math.round(startVal * 8),
+    };
+
+    holdTimerRef.current = window.setTimeout(() => {
+      holdTimerRef.current = null;
+      const hold = btnHoldRef.current;
+      if (!hold) return;
+      hold.longPress = true;
+      setStepGlow(dir < 0 ? 'dec' : 'inc');
+      setHoldFloatSpeed(holdValRef.current);
+      onPreviewRef.current?.(roundToRulerSnapTarget(holdValRef.current));
+
+      let lastTime = performance.now();
+      const stepFrame = (now: number) => {
+        const activeHold = btnHoldRef.current;
+        if (!activeHold || !activeHold.longPress) return;
+        const dtSec = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+        lastTime = now;
+
+        const nextVal = clampSimSpeed(
+          holdValRef.current + activeHold.dir * HOLD_GLIDE_UNITS_PER_SEC * dtSec
+        );
+        holdValRef.current = nextVal;
+        setHoldFloatSpeed(nextVal);
+        onPreviewRef.current?.(roundToRulerSnapTarget(nextVal));
+
+        const eighth = Math.round(nextVal * 8);
+        if (eighth !== activeHold.lastEighthIdx) {
+          activeHold.lastEighthIdx = eighth;
+          triggerDrumHaptic();
+        }
+
+        if (
+          (activeHold.dir < 0 && nextVal <= MIN_SIM_SPEED) ||
+          (activeHold.dir > 0 && nextVal >= MAX_SIM_SPEED)
+        ) {
+          holdRafRef.current = null;
+          return;
+        }
+        holdRafRef.current = window.requestAnimationFrame(stepFrame);
+      };
+      holdRafRef.current = window.requestAnimationFrame(stepFrame);
+    }, HOLD_THRESHOLD_MS);
+  };
+
+  const finishStepBtnPointer = (
+    e: React.PointerEvent<HTMLButtonElement>,
+    cancelled = false
+  ) => {
+    const hold = btnHoldRef.current;
+    if (!hold || hold.pointerId !== e.pointerId) return;
+    btnHoldRef.current = null;
+    cancelButtonHoldTimers();
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+
+    if (cancelled) {
+      setHoldFloatSpeed(null);
+      setStepGlow(null);
+      onPreviewRef.current?.(null);
+      return;
+    }
+
+    if (!hold.longPress) {
+      commitTickStep(hold.dir, hold.startSpeed);
+      return;
+    }
+
+    const snapped = roundToRulerSnapTarget(holdValRef.current);
+    setHoldFloatSpeed(null);
+    setStepGlow(null);
+    onPreviewRef.current?.(null);
+    triggerDrumHaptic();
+    onSelectSpeed(snapped);
+  };
+
+  const handleDrumKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      commitTickStep(-1);
+    } else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      commitTickStep(1);
+    }
+  };
+
+  const handleBtnKeyDown = (dir: -1 | 1, e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      commitTickStep(dir);
+    }
+  };
+
+  const activeFloatSpeed = dragFloatSpeed ?? holdFloatSpeed ?? baseSpeed;
+  const isContinuousMotion = dragFloatSpeed !== null || holdFloatSpeed !== null;
+
   const stepBtnClass = (glow: boolean) =>
-    `w-[40px] h-[19px] rounded-[5px] flex items-center justify-center border transition-all duration-100 motion-reduce:transition-none cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
+    `w-[40px] h-[19px] rounded-[5px] flex items-center justify-center border transition-all duration-100 motion-reduce:transition-none cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed touch-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
       glow
         ? 'border-amber-300/80 bg-amber-500/30 text-[#fff1d0] shadow-[0_0_9px_rgba(245,158,11,0.65),inset_0_0_6px_rgba(255,214,102,0.3)]'
         : 'border-zinc-950/90 bg-[#141920] text-slate-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_1px_2px_rgba(0,0,0,0.45)] hover:text-amber-200 active:translate-y-[0.5px]'
     }`;
+
+  const ticks: React.ReactNode[] = [];
+  for (let k = 0; k <= EIGHTHS_COUNT; k++) {
+    const val = k / 8;
+    const xPx = (val - activeFloatSpeed) * UNIT_PX;
+    if (Math.abs(xPx) > 96) continue;
+
+    const mod = k % 8;
+    const isInteger = mod === 0;
+    const isHalf = mod === 4;
+    const isQuarter = mod === 2 || mod === 6;
+
+    const tickColor = isInteger
+      ? '#15803d'
+      : isHalf
+        ? '#dc2626'
+        : isQuarter
+          ? '#2563eb'
+          : '#18181b';
+    const tickHeightPx = isInteger ? 12 : isHalf ? 10.5 : isQuarter ? 7.5 : 4.5;
+    const tickWidthPx = isInteger ? 2.25 : isHalf ? 2 : isQuarter ? 1.5 : 1.25;
+    const opacity = Math.max(0.2, 1 - (Math.abs(xPx) / 82) * 0.62);
+
+    const hasLabel = k === 0 || k === 4 || (k >= 8 && isInteger);
+
+    ticks.push(
+      <div
+        key={k}
+        className="pointer-events-none absolute top-0 bottom-0 left-1/2"
+        style={{
+          transform: `translateX(${xPx.toFixed(2)}px)`,
+          opacity,
+          transition: isContinuousMotion
+            ? 'none'
+            : 'transform 130ms cubic-bezier(0.22, 1, 0.36, 1), opacity 130ms ease',
+        }}
+      >
+        <span
+          className="absolute top-0 left-0 -translate-x-1/2 rounded-b-[0.5px]"
+          style={{
+            width: `${tickWidthPx}px`,
+            height: `${tickHeightPx}px`,
+            backgroundColor: tickColor,
+          }}
+        />
+        {hasLabel && (
+          <div className="absolute bottom-[3px] left-0 -translate-x-1/2 flex items-center justify-center">
+            {k === 0 ? (
+              <Pause
+                className="w-3 h-3 text-zinc-950"
+                fill="currentColor"
+                strokeWidth={2.4}
+              />
+            ) : (
+              <span
+                className={`font-lcd font-extrabold text-zinc-950 leading-none tracking-tight whitespace-nowrap ${
+                  k === 4 ? 'text-[11px]' : 'text-[12px]'
+                }`}
+              >
+                {k === 4 ? '0.5' : String(k / 8)}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const ariaDisplay = formatSpeedFactor(activeFloatSpeed);
 
   return (
     <div className="w-full flex flex-col items-center select-none">
@@ -201,9 +416,12 @@ export const SpeedDrum: React.FC<SpeedDrumProps> = ({
       <div className="w-full flex items-center justify-between mb-[2px] px-0.5">
         <button
           type="button"
-          onClick={() => handleStep(-1)}
-          disabled={selectedIdx <= 0}
-          title="Slower speed step"
+          onPointerDown={(e) => handleStepBtnPointerDown(-1, e)}
+          onPointerUp={(e) => finishStepBtnPointer(e, false)}
+          onPointerCancel={(e) => finishStepBtnPointer(e, true)}
+          onKeyDown={(e) => handleBtnKeyDown(-1, e)}
+          disabled={activeFloatSpeed <= MIN_SIM_SPEED}
+          title="Tap: -1/8 tick • Hold: smooth slow down"
           aria-label="Step speed down"
           className={stepBtnClass(stepGlow === 'dec')}
         >
@@ -244,9 +462,12 @@ export const SpeedDrum: React.FC<SpeedDrumProps> = ({
 
         <button
           type="button"
-          onClick={() => handleStep(1)}
-          disabled={selectedIdx >= SPEED_WHEEL_OPTIONS.length - 1}
-          title="Faster speed step"
+          onPointerDown={(e) => handleStepBtnPointerDown(1, e)}
+          onPointerUp={(e) => finishStepBtnPointer(e, false)}
+          onPointerCancel={(e) => finishStepBtnPointer(e, true)}
+          onKeyDown={(e) => handleBtnKeyDown(1, e)}
+          disabled={activeFloatSpeed >= MAX_SIM_SPEED}
+          title="Tap: +1/8 tick • Hold: smooth speed up"
           aria-label="Step speed up"
           className={stepBtnClass(stepGlow === 'inc')}
         >
@@ -254,22 +475,22 @@ export const SpeedDrum: React.FC<SpeedDrumProps> = ({
         </button>
       </div>
 
-      {/* Slim 32px Recessed Bezel Housing + Horizontal 3D Cylindrical Ivory Wheel */}
+      {/* 40px Recessed Bezel Housing + Horizontal 3D Cylindrical Tape-Measure Ruler Wheel */}
       <div
         ref={wheelRef}
         role="slider"
         tabIndex={0}
         aria-label="Simulation speed scroll wheel"
-        aria-valuemin={0}
-        aria-valuemax={SPEED_WHEEL_OPTIONS.length - 1}
-        aria-valuenow={selectedIdx}
-        aria-valuetext={SPEED_WHEEL_OPTIONS[selectedIdx].ariaLabel}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={(e) => finishPointerDrag(e, false)}
-        onPointerCancel={(e) => finishPointerDrag(e, true)}
-        onKeyDown={handleKeyDown}
-        className="relative w-full h-[32px] rounded-[10px] p-[2px] bg-[#090d12] border border-zinc-950 shadow-[inset_0_3px_8px_rgba(0,0,0,0.95),0_1px_0_rgba(255,255,255,0.12)] touch-none cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
+        aria-valuemin={MIN_SIM_SPEED}
+        aria-valuemax={MAX_SIM_SPEED}
+        aria-valuenow={Number(activeFloatSpeed.toFixed(3))}
+        aria-valuetext={activeFloatSpeed === 0 ? 'Paused' : `${ariaDisplay}x speed`}
+        onPointerDown={handleDrumPointerDown}
+        onPointerMove={handleDrumPointerMove}
+        onPointerUp={(e) => finishDrumPointerDrag(e, false)}
+        onPointerCancel={(e) => finishDrumPointerDrag(e, true)}
+        onKeyDown={handleDrumKeyDown}
+        className="relative w-full h-[40px] rounded-[10px] p-[2px] bg-[#090d12] border border-zinc-950 shadow-[inset_0_3px_8px_rgba(0,0,0,0.95),0_1px_0_rgba(255,255,255,0.12)] touch-none cursor-grab active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
       >
         <div
           className="relative w-full h-full rounded-[8px] overflow-hidden border border-zinc-950/90"
@@ -284,52 +505,19 @@ export const SpeedDrum: React.FC<SpeedDrumProps> = ({
             className="pointer-events-none absolute inset-0 z-10"
             style={{
               background:
-                'linear-gradient(180deg, rgba(0,0,0,0.34) 0%, rgba(255,255,255,0.18) 24%, rgba(255,255,255,0.28) 50%, rgba(0,0,0,0.12) 82%, rgba(0,0,0,0.38) 100%)',
+                'linear-gradient(180deg, rgba(0,0,0,0.3) 0%, rgba(255,255,255,0.16) 24%, rgba(255,255,255,0.26) 50%, rgba(0,0,0,0.1) 82%, rgba(0,0,0,0.34) 100%)',
             }}
           />
 
-          {/* Rolling Drum Detents & Vertical Ribs */}
-          {SPEED_WHEEL_OPTIONS.map((opt, idx) => {
-            const offsetSteps = idx - clampedFloatIdx;
-            const absDist = Math.abs(offsetSteps);
-            const xPx = offsetSteps * SPEED_STEP_PX;
-            const scaleX = Math.max(0.62, 1 - absDist * 0.18);
-            const scaleY = Math.max(0.88, 1 - absDist * 0.05);
-            const opacity = absDist > 2.25 ? 0 : Math.max(0.22, 1 - absDist * 0.32);
+          {/* Ruler Scale Ticks & Sparse Black Labels */}
+          {ticks}
 
-            return (
-              <div
-                key={opt.value}
-                className="pointer-events-none absolute top-0 bottom-0 left-1/2 flex items-center justify-center border-x border-zinc-500/20"
-                style={{
-                  width: `${SPEED_STEP_PX}px`,
-                  transform: `translateX(calc(-50% + ${xPx}px)) scale(${scaleX}, ${scaleY})`,
-                  opacity,
-                  transition:
-                    dragStateRef.current === null
-                      ? 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease'
-                      : 'none',
-                }}
-              >
-                {opt.value === 0 ? (
-                  <Pause
-                    className="w-3 h-3 text-zinc-950"
-                    fill="currentColor"
-                    strokeWidth={2.2}
-                  />
-                ) : (
-                  <span className="font-lcd text-[12px] font-extrabold text-zinc-950 tracking-tight whitespace-nowrap">
-                    {opt.wheelLabel}
-                  </span>
-                )}
-              </div>
-            );
-          })}
-
-          {/* Subtle Center Alignment Band Framing */}
+          {/* Center Hairline Sight Index */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-[40px] z-20 border-x border-zinc-900/20 shadow-[inset_1px_0_0_rgba(255,255,255,0.5)]"
+            className={`pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-[1.5px] z-20 ${
+              isRunning ? 'bg-amber-600/70' : 'bg-zinc-900/45'
+            }`}
           />
 
           {/* Deep Cylindrical Left & Right Lip Curvature Shadows */}

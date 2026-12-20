@@ -25,6 +25,7 @@ import {
   computeBusTerminalStats,
   computeStationCrowding,
 } from '../terminals';
+import { isTileServingAirportTerminal } from '../city/airportClearway';
 
 export function recordLedgerEntry(
   gameState: GameState,
@@ -399,11 +400,30 @@ export function updateDailyReputation(gameState: GameState): void {
   );
   let unservedMajors = 0;
   for (const lm of majorLandmarks) {
-    const served = gameState.routes.some(
-      (r) =>
-        isInfraOperational(r) &&
-        r.path.some((pt) => Math.abs(pt.x - lm.x) + Math.abs(pt.y - lm.y) <= 4)
-    );
+    const served =
+      lm.type === 'airport' && gameState.airportComplex
+        ? gameState.routes.some((r) => {
+            if (!isInfraOperational(r) || r.path.length === 0) return false;
+            const checkPts =
+              r.stops && r.stops.length > 0
+                ? r.stops.map((s) => ({ x: s.x, y: s.y, tier: s.tier ?? 0 }))
+                : [
+                    { x: r.path[0].x, y: r.path[0].y, tier: r.path[0].tier ?? 0 },
+                    {
+                      x: r.path[r.path.length - 1].x,
+                      y: r.path[r.path.length - 1].y,
+                      tier: r.path[r.path.length - 1].tier ?? 0,
+                    },
+                  ];
+            return checkPts.some((pt) =>
+              isTileServingAirportTerminal(gameState.airportComplex, pt.x, pt.y, lm, pt.tier)
+            );
+          })
+        : gameState.routes.some(
+            (r) =>
+              isInfraOperational(r) &&
+              r.path.some((pt) => Math.abs(pt.x - lm.x) + Math.abs(pt.y - lm.y) <= 4)
+          );
     if (!served) unservedMajors++;
   }
   target -= Math.min(6, unservedMajors * 1.5);

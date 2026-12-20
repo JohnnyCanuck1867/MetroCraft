@@ -61,14 +61,35 @@ export function subdivideSuperblocksAndConnectStubs(
   const vAxisByY = manifest.vHighway.axisByPos;
   const southHighwayTerminusY = manifest.southHighwayTerminusY;
 
+  const isNearRealizedCorridor = (
+    axis: 'H' | 'V',
+    coord: number,
+    minClear: number,
+    pos?: number
+  ): boolean => {
+    for (const rc of manifest.realizedCorridors) {
+      if (rc.axis !== axis) continue;
+      if (pos !== undefined && pos >= 0 && pos < rc.coordByPos.length) {
+        const cAt = rc.coordByPos[pos];
+        if (cAt >= 0 && coord >= cAt - minClear && coord <= cAt + 1 + minClear) {
+          return true;
+        }
+      } else if (coord >= rc.baseCoord - minClear && coord <= rc.baseCoord + 1 + minClear) {
+        return true;
+      }
+    }
+    return false;
+  };
   const isNearHMajor = (y: number, minClear = 2): boolean => {
-    return manifest.hArterials.some(
-      (a) => y >= a.baseCoord - minClear && y <= a.baseCoord + 1 + minClear
+    return (
+      manifest.hArterials.some((a) => y >= a.baseCoord - minClear && y <= a.baseCoord + 1 + minClear) ||
+      isNearRealizedCorridor('H', y, minClear)
     );
   };
   const isNearVMajor = (x: number, minClear = 2): boolean => {
-    return manifest.vArterials.some(
-      (a) => x >= a.baseCoord - minClear && x <= a.baseCoord + 1 + minClear
+    return (
+      manifest.vArterials.some((a) => x >= a.baseCoord - minClear && x <= a.baseCoord + 1 + minClear) ||
+      isNearRealizedCorridor('V', x, minClear)
     );
   };
 
@@ -92,6 +113,12 @@ export function subdivideSuperblocksAndConnectStubs(
       return false;
     }
     if (rt === 0 && hasParallelSurfaceRoadNeighbor(roadTierArr, roadAxisArr, tx, ty, axis)) {
+      return false;
+    }
+    if (
+      rt === 0 &&
+      isNearRealizedCorridor(axis, axis === 'H' ? ty : tx, 1, axis === 'H' ? tx : ty)
+    ) {
       return false;
     }
     if (axis === 'H') {
@@ -141,7 +168,7 @@ export function subdivideSuperblocksAndConnectStubs(
       for (const delta of [-1, 1]) {
         const cand = baseCoord + delta;
         if (cand < 12 || cand >= (axis === 'H' ? GRID_H - 4 : GRID_W - 12)) continue;
-        if (axis === 'H' ? isNearHMajor(cand, 1) : isNearVMajor(cand, 1)) continue;
+        if (axis === 'H' ? isNearHMajor(cand, 2) : isNearVMajor(cand, 2)) continue;
         let candOverlap = 0;
         let parallelHit = 0;
         for (let p = 12; p < spanMax; p += 2) {
@@ -155,7 +182,7 @@ export function subdivideSuperblocksAndConnectStubs(
             parallelHit++;
           }
         }
-        if (candOverlap === 0 && parallelHit <= 2) return cand;
+        if (candOverlap === 0 && parallelHit === 0) return cand;
       }
       return baseCoord;
     };

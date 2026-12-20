@@ -14,6 +14,7 @@ import { getRoutePeriodFleetCount, hasRouteAnyFleetAllocation } from '../fleetMi
 import { getRedevelopmentDemandMultiplier } from '../redevelopment';
 import { computeRouteServiceHeadwayMin } from '../routeMetrics';
 import { computeBusTerminalStats } from '../terminals';
+import { getRunwayRects, getTerminalRects } from '../city/airportClearway';
 
 function addRadialAccessibility(
   accArr: number[],
@@ -250,6 +251,31 @@ export function recomputeAccessibilityAndDemand(gameState: GameState): void {
     }
   }
 
+  const airportRunwayOnlySet = new Set<number>();
+  if (gameState.airportComplex) {
+    const ap = gameState.airportComplex;
+    const termTileSet = new Set<number>();
+    for (const tr of getTerminalRects(ap)) {
+      for (let ty = tr.y; ty < tr.y + tr.h; ty++) {
+        for (let tx = tr.x; tx < tr.x + tr.w; tx++) {
+          if (inBounds(tx, ty)) termTileSet.add(idxOf(tx, ty));
+        }
+      }
+    }
+    for (const pa of ap.passengerAnchors || []) {
+      if (inBounds(pa.x, pa.y)) termTileSet.add(idxOf(pa.x, pa.y));
+    }
+    for (const rr of getRunwayRects(ap)) {
+      for (let ry = rr.y; ry < rr.y + rr.h; ry++) {
+        for (let rx = rr.x; rx < rr.x + rr.w; rx++) {
+          if (!inBounds(rx, ry)) continue;
+          const ri = idxOf(rx, ry);
+          if (!termTileSet.has(ri)) airportRunwayOnlySet.add(ri);
+        }
+      }
+    }
+  }
+
   for (let y = 0; y < GRID_H; y++) {
     for (let x = 0; x < GRID_W; x++) {
       const i = idxOf(x, y);
@@ -261,7 +287,13 @@ export function recomputeAccessibilityAndDemand(gameState: GameState): void {
       let baseDemand = dens * 20;
       if (z === 1) baseDemand = 4;
       if (z === 3) baseDemand += 18;
-      if (z === 6) baseDemand += 38;
+      if (z === 6) {
+        if (airportRunwayOnlySet.has(i)) {
+          baseDemand = 0;
+        } else {
+          baseDemand += 38;
+        }
+      }
       baseDemand *= getRedevelopmentDemandMultiplier(gameState, x, y);
       gameState.demandArr[i] = Math.min(100, Math.round(baseDemand));
 

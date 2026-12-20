@@ -4,6 +4,76 @@ import { getRegionalCrossingTypeAt } from '../city/genHelpers';
 import { getRegionalWorldCenterline, traceQuadraticSmoothPolyline } from '../regionalCurve';
 import { CameraState, RenderBounds, RenderOptions } from './renderUtils';
 
+export function renderRegionalRailUnderRoads(
+  ctx: CanvasRenderingContext2D,
+  gameState: GameState,
+  opts: RenderOptions,
+  bounds: RenderBounds
+): void {
+  const { isUndergroundView, isElevatedView } = bounds;
+
+  // 1B. Render Smooth Angled Regional Railbed & Stone Ballast Embankment in Global Width Passes (under roads)
+  if (!isUndergroundView && (opts.activeElevationView === 'all' || opts.activeElevationView === '0')) {
+    const regLines = gameState.regionalLines?.length
+      ? gameState.regionalLines
+      : [
+          {
+            id: 'main',
+            name: 'Regional',
+            topology: 'edge-to-edge' as const,
+            path: gameState.regionalPath,
+            stations: gameState.regionalStations,
+          },
+        ];
+    const regWorldPaths = regLines
+      .filter((line) => line.path && line.path.length >= 2)
+      .map((line) => getRegionalWorldCenterline(line.path, line.stations));
+
+    if (regWorldPaths.length > 0) {
+      const regRailColor =
+        gameState.settings?.defaultRouteColors?.regionalRail || '#a855f7';
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, GRID_W * TILE_SIZE, GRID_H * TILE_SIZE);
+      ctx.clip();
+      if (isElevatedView) ctx.globalAlpha = 0.35;
+      ctx.lineCap = 'butt';
+      ctx.lineJoin = 'round';
+
+      const ballastPasses: ReadonlyArray<{ color: string; width: number }> = [
+        { color: '#1c1917', width: TILE_SIZE * 1.46 },
+        { color: '#292524', width: TILE_SIZE * 1.2 },
+        { color: '#44403c', width: TILE_SIZE * 0.88 },
+      ];
+      for (const pass of ballastPasses) {
+        ctx.strokeStyle = pass.color;
+        ctx.lineWidth = pass.width;
+        for (const worldPts of regWorldPaths) {
+          traceQuadraticSmoothPolyline(ctx, worldPts, TILE_SIZE * 5.5);
+          ctx.stroke();
+        }
+      }
+
+      ctx.strokeStyle = '#57534e';
+      ctx.lineWidth = 6.5;
+      for (const worldPts of regWorldPaths) {
+        traceQuadraticSmoothPolyline(ctx, worldPts, TILE_SIZE * 5.5);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = regRailColor;
+      ctx.lineWidth = 3.2;
+      ctx.setLineDash([7, 4]);
+      for (const worldPts of regWorldPaths) {
+        traceQuadraticSmoothPolyline(ctx, worldPts, TILE_SIZE * 5.5);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+  }
+}
+
 export function renderRegionalRail(
   ctx: CanvasRenderingContext2D,
   gameState: GameState,

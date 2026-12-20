@@ -19,8 +19,8 @@ import {
   markKeyboardDetected,
   useKeybindings,
 } from '../utils/keybindings';
+import { formatSpeedFactor, stepSpeedTick } from '../components/console/SpeedDrum';
 
-const SPEED_LEVELS = [0, 0.125, 0.25, 0.5, 1, 2, 4, 6] as const;
 const ELEVATION_LEVELS: ElevationKey[] = ['1', '0', '-1', '-2', '-3'];
 const ELEVATION_LABELS: Record<ElevationKey, string> = {
   all: 'All Levels',
@@ -520,23 +520,19 @@ export function useKeyboardShortcuts(deps: UseKeyboardShortcutsDeps) {
 
       if (eventMatchesBinding(e, b.speedUp)) {
         e.preventDefault();
-        const idx = SPEED_LEVELS.findIndex((s) => s >= simSpeedRef.current);
-        const nextIdx = Math.min(SPEED_LEVELS.length - 1, (idx < 0 ? 4 : idx) + 1);
-        const next = SPEED_LEVELS[nextIdx];
+        const next = stepSpeedTick(simSpeedRef.current, 1);
         if (next > 0) lastNonZeroSpeedRef.current = next;
         setSimSpeed(next);
-        showToast(next === 0 ? 'Simulation paused.' : `Speed: ${next}×`);
+        showToast(next === 0 ? 'Simulation paused.' : `Speed: ${formatSpeedFactor(next)}×`);
         return;
       }
 
       if (eventMatchesBinding(e, b.speedDown)) {
         e.preventDefault();
-        const idx = SPEED_LEVELS.findIndex((s) => s >= simSpeedRef.current);
-        const nextIdx = Math.max(0, (idx < 0 ? 4 : idx) - 1);
-        const next = SPEED_LEVELS[nextIdx];
+        const next = stepSpeedTick(simSpeedRef.current, -1);
         if (next > 0) lastNonZeroSpeedRef.current = next;
         setSimSpeed(next);
-        showToast(next === 0 ? 'Simulation paused.' : `Speed: ${next}×`);
+        showToast(next === 0 ? 'Simulation paused.' : `Speed: ${formatSpeedFactor(next)}×`);
         return;
       }
 
