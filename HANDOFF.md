@@ -3,9 +3,9 @@ From: AISTUDIO_LAPTOP
 # HANDOFF.md — Session Handoff
 
 - **App Version:** `Beta 1.13.8` (`1.13.8`, single source in `src/version.ts`, synced across `metadata.json`, `index.html`, `AGENTS.md`, `PROJECT_STATE.md`)
-- **Last Session Focus:** **Portlands U-Loop Depth & 4-Tile Road Access, Airport Airside Apron Guard & Arterial Bypass Cleanup** (`Beta 1.13.8`).
+- **Last Session Focus:** **Portlands U-Loop Depth/Access, Airport Airside Apron Guard & Arterial Bypass Cleanup** + **Waterfront / Historic Market Plan** (`Beta 1.13.8`).
 - **Current Build Status:** **Verified cleanly** (`compile_applet` + `lint_applet` green; 30/30 seeds pass with `0` port `> 4`-tile access violations, `0` shallow lakefront U-loops, `0` airside apron streets, `0` close parallel divided corridors near airports, and `0` disconnected road networks).
-- **Immediate Next Step:** Visual verification in-app across newly generated seeds, then review next priorities (Waterfront Tight-Grid / Airport District Apron / File Split Batch 2).
+- **Immediate Next Step:** Waiting on user **`"Go"`** to implement the **Waterfront Tight-Grid Growth + Twin-Block Historic Market District** batch (exact target files & design decisions recorded below), or optional File Split Batch 2 (`airportGen.ts` `1,242` lines & `portGen.ts` `1,143` lines).
 
 ---
 
@@ -88,3 +88,21 @@ From: AISTUDIO_LAPTOP
 - **30-Seed Worldgen Check (`seeds = 1001 + i * 7919`):** `27` lakefront + `3` riverfront ports, `33` airports (`3` secondary airfields) — `0` disconnected road networks, `0` port tiles `> 4` Manhattan tiles from surface roads, `0` shallow (`< 4` row) deep-port U-loops, `0` streets cutting airside runway aprons, and `0` close (`3–5` tile) parallel divided arterials around airports.
 - **Build & Type Check:** Co-executed `compile_applet` + `lint_applet` both succeeded cleanly with zero errors.
 - **Immediate Next Step:** Visual check in-app on new seeds (airports, arterial bypasses, and Portlands U-loop corners).
+
+---
+
+## Planned Next Batch — Waterfront Tight-Grid Growth & Twin-Block Historic Market District (`Awaiting "Go"`)
+
+### 1. Confirmed Design Decisions (No Code Written Yet)
+- **Seamless Downtown-to-Lakefront Growth (`src/engine/cityGenerator.ts`):**
+  - Current `downtownCoreLobe` (`dtY = 119`) and inner metro lobes (`innerMetroLobeA/B`, `midtownNorthLobe`) lean north of downtown, leaving south-of-downtown (`y ≈ 140..shoreY`) as `zone = 1` rural fields.
+  - Add **Harbourfront** and **River-Mouth Old Town** lobes bridging continuously south from `dtY` down to `getBayShoreY(x)` and east toward the river mouth so downtown commercial/mid-rise density (`density 2–3`) flows seamlessly to the shoreline without any undeveloped seam.
+- **Tight `3–4` Tile Historic Waterfront Street Grid (`src/engine/city/superblockSubdiv.ts`):**
+  - Fix `Math.abs(coord - dtY) > 44` (`y > 163`) treating the lakeshore as outer suburbs (`5–8` tiles + 35% skipped locals). Clamp the **Historic Waterfront Band** (within `~20–24` tiles north of `getBayShoreY(x)` across the urban bayfront/river-mouth span) to a tight **`3–4` tile block cadence** with zero skipped locals, blending smoothly into downtown's `4–5` cadence while outer north/east/west suburbs stay `5–8`.
+- **Twin-Block Historic Market / Distillery District (`src/engine/city/civicAndSchoolGen.ts`, `src/engine/render/renderCivicAndPortComplexes.ts`):**
+  - Situate closer to the lakeshore (`~6–18` tiles north of `getBayShoreY`, between downtown, harbourfront, and the river mouth / Portlands).
+  - Span **two adjacent blocks separated by an intact bisecting `Tier 1` street** (`2–3 × 3–4` paired hall blocks flanking an existing `H` or `V` local street) so buses and mixed streetcars can run directly down Market Street between the halls.
+  - Seeded historic names anchored to the bisecting/adjacent street or city (`St. [Street] Market`, `Old Foundry Distillery`, `Harbour Brickworks Market`, `[City] Exchange Market`), rendered as warm red-brick Victorian halls & cobblestone plaza aprons without painting over the bisecting roadway.
+- **Demand Profile & Seasonal Hook (`src/engine/sim/simDemandAndTod.ts`, `src/engine/sim/simEconomyAndReputation.ts`, optional `src/engine/stopPlacement.ts` check):**
+  - Elevated Market `demandArr` floor + `shiftPattern: 'market'` ridership surge during **Midday**, **Evening**, and **Weekend (Sat/Sun)** service windows, plus a clean `getSeasonalMarketMultiplier(day)` stub/hook ready for future **Weather/Seasons & Events** (e.g. **Christmas Market**, **Oktoberfest**).
+- **Watchlist Reminder:** Keep `airportGen.ts` (`1,242`) & `portGen.ts` (`1,143`) untouched during this batch; consider File Split Batch 2 (`airportGen.ts` + `portGen.ts`) immediately before or after.
