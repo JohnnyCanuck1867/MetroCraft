@@ -247,6 +247,43 @@ function resolveNeighbourhoodFallback(
 ): string {
   const pool: string[] = [];
 
+  if (gameState.neighbourhoods?.length && gameState.neighbourhoodArr?.length) {
+    const seenIds = new Set<number>();
+    if (inBounds(tx, ty)) {
+      const centerIdx = gameState.neighbourhoodArr[idxOf(tx, ty)];
+      const centerWard =
+        centerIdx !== undefined && centerIdx >= 0
+          ? gameState.neighbourhoods[centerIdx]
+          : undefined;
+      if (centerWard?.name) {
+        seenIds.add(centerIdx);
+        pool.push(centerWard.name);
+      }
+    }
+    for (const [dx, dy] of [
+      [4, 0],
+      [-4, 0],
+      [0, 4],
+      [0, -4],
+      [8, 0],
+      [-8, 0],
+      [0, 8],
+      [0, -8],
+    ]) {
+      const nx = tx + dx;
+      const ny = ty + dy;
+      if (!inBounds(nx, ny)) continue;
+      const wIdx = gameState.neighbourhoodArr[idxOf(nx, ny)];
+      if (wIdx !== undefined && wIdx >= 0 && !seenIds.has(wIdx)) {
+        const w = gameState.neighbourhoods[wIdx];
+        if (w?.name) {
+          seenIds.add(wIdx);
+          pool.push(w.name);
+        }
+      }
+    }
+  }
+
   const redev = gameState.activeRedevelopment;
   if (
     redev?.neighborhoodName &&

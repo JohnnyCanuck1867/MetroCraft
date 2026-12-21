@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Hammer, Keyboard, RotateCcw } from 'lucide-react';
 import {
   AgencySettings,
+  DEFAULT_NEIGHBOURHOOD_PALETTE,
+  DEFAULT_NEIGHBOURHOOD_SINGLE_COLOR,
   DEFAULT_ROUTE_COLORS,
   DefaultRouteColors,
   GameState,
@@ -79,6 +81,13 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const sandboxInstant = settings?.sandboxInstantBuild ?? true;
   const regColor =
     settings?.defaultRouteColors?.regionalRail || DEFAULT_ROUTE_COLORS.regionalRail;
+  const wardColorMode = settings?.neighbourhoodColorMode ?? 'four_color';
+  const wardSingleColor =
+    settings?.neighbourhoodSingleColor || DEFAULT_NEIGHBOURHOOD_SINGLE_COLOR;
+  const wardPalette: [string, string, string, string] =
+    settings?.neighbourhoodPalette && settings.neighbourhoodPalette.length === 4
+      ? settings.neighbourhoodPalette
+      : [...DEFAULT_NEIGHBOURHOOD_PALETTE];
 
   return (
     <>
@@ -252,6 +261,96 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             onToggle={onToggleShowAllStops}
             ariaLabel="Show All Curb Stops"
           />
+        </div>
+
+        <div className={`${CONSOLE_SUBWELL_CLASS} space-y-2`}>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-slate-200">
+              Neighbourhood Overlay Colours
+            </span>
+            <HardSwitchKey
+              tone="dark"
+              compact
+              onClick={() => {
+                onUpdateSettings({
+                  neighbourhoodColorMode: 'four_color',
+                  neighbourhoodSingleColor: DEFAULT_NEIGHBOURHOOD_SINGLE_COLOR,
+                  neighbourhoodPalette: [...DEFAULT_NEIGHBOURHOOD_PALETTE],
+                });
+                onToast('Reset neighbourhood overlay colours.');
+              }}
+              className="text-[10px]"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Reset Defaults</span>
+            </HardSwitchKey>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            {(
+              [
+                { key: 'four_color', label: '4-Colour' },
+                { key: 'single_color', label: 'Single-Colour' },
+              ] as const
+            ).map((opt) => (
+              <HardSwitchKey
+                key={opt.key}
+                compact
+                tone="frost"
+                active={wardColorMode === opt.key}
+                onClick={() => onUpdateSettings({ neighbourhoodColorMode: opt.key })}
+                className="text-[11px]"
+              >
+                {opt.label}
+              </HardSwitchKey>
+            ))}
+          </div>
+
+          {wardColorMode === 'four_color' ? (
+            <div className="grid grid-cols-2 gap-1.5">
+              {wardPalette.map((hex, idx) => (
+                <label
+                  key={idx}
+                  className="flex items-center gap-2 px-2 py-1 rounded bg-slate-950/65 border border-slate-800/90 cursor-pointer hover:border-slate-600 transition min-w-0"
+                >
+                  <input
+                    type="color"
+                    value={hex}
+                    onChange={(e) => {
+                      const next: [string, string, string, string] = [...wardPalette] as [
+                        string,
+                        string,
+                        string,
+                        string,
+                      ];
+                      next[idx] = e.target.value;
+                      onUpdateSettings({ neighbourhoodPalette: next });
+                    }}
+                    aria-label={`Neighbourhood Palette ${idx + 1}`}
+                    className="w-5 h-5 rounded bg-transparent border border-slate-600 cursor-pointer shrink-0"
+                  />
+                  <span className="text-[11px] font-semibold text-slate-200 truncate">
+                    Ward Tone {idx + 1}
+                  </span>
+                </label>
+              ))}
+            </div>
+          ) : (
+            <label className="flex items-center gap-2.5 px-2.5 py-1.5 rounded bg-slate-950/65 border border-slate-800/90 cursor-pointer hover:border-slate-600 transition">
+              <input
+                type="color"
+                value={wardSingleColor}
+                onChange={(e) =>
+                  onUpdateSettings({ neighbourhoodSingleColor: e.target.value })
+                }
+                aria-label="Single-colour neighbourhood glow"
+                className="w-6 h-6 rounded bg-transparent border border-slate-600 cursor-pointer shrink-0"
+              />
+              <span className="text-[11px] font-semibold text-slate-200">
+                Single Border &amp; Label Glow
+              </span>
+            </label>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-2 pt-1">

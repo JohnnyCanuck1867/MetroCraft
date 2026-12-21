@@ -269,17 +269,66 @@ export function placePortComplex(buf: CityGridBuffers): PortComplex | undefined 
       }
     }
 
-    // 2. Carve 2 internal Collector (tier 2) dockside service spurs joined into a clean U-loop abutting roadY
+    // 2. Carve L/R internal Collector (tier 2) spurs + median rung (or 1/3 & 2/3 rungs if median violates 4-tile rule)
     const maxRoadY = Math.max(...roadYs);
     const maxEntryY = maxRoadY + 1;
-    const minSyInPort = Math.min(...shoreYs);
-    const idealLoopY = Math.max(maxEntryY + 3, minSyInPort - 2);
-    const loopY = Math.max(maxEntryY + 1, Math.min(minSyInPort - 1, idealLoopY));
     const spurXs = [xStart + 2, xStart + len - 3];
+    const minSyInArms = Math.min(...shoreYs.slice(2, Math.max(3, len - 2)));
+
+    const maxDistWithRungs = (rungs: number[], armBottomY: number): number => {
+      const roadPts: TileCoord[] = [];
+      for (let dx = 0; dx < len; dx++) {
+        roadPts.push({ x: xStart + dx, y: roadYs[dx] });
+      }
+      for (const sx of spurXs) {
+        for (let y = roadYs[sx - xStart] + 1; y <= armBottomY; y++) {
+          if (zoneArr[idxOf(sx, y)] !== 0) roadPts.push({ x: sx, y });
+        }
+      }
+      for (const ry of rungs) {
+        for (let x = spurXs[0]; x <= spurXs[1]; x++) {
+          if (zoneArr[idxOf(x, ry)] !== 0) roadPts.push({ x, y: ry });
+        }
+      }
+      let worst = 0;
+      for (const t of tiles) {
+        let best = Infinity;
+        for (const rp of roadPts) {
+          const d = Math.abs(t.x - rp.x) + Math.abs(t.y - rp.y);
+          if (d < best) best = d;
+        }
+        if (best > worst) worst = best;
+      }
+      return worst;
+    };
+
+    const medianY = Math.max(
+      maxEntryY + 1,
+      Math.min(minSyInArms - 1, Math.round((maxEntryY + minSyInArms) / 2))
+    );
+    let rungYs: number[] = [medianY];
+    if (maxDistWithRungs(rungYs, medianY) > 4 && minSyInArms - maxEntryY >= 5) {
+      const span = minSyInArms - maxRoadY;
+      const rung1 = Math.max(maxEntryY + 1, Math.round(maxRoadY + span / 3));
+      let rung2 = Math.max(
+        rung1 + 2,
+        Math.min(minSyInArms - 1, Math.round(maxRoadY + (span * 2) / 3))
+      );
+      while (
+        rung2 + 1 <= minSyInArms - 1 &&
+        maxDistWithRungs([rung1, rung2], rung2) > 4
+      ) {
+        rung2++;
+      }
+      if (rung2 > rung1) {
+        rungYs = [rung1, rung2];
+      }
+    }
+    const bottomRungY = Math.max(...rungYs);
 
     for (const sx of spurXs) {
       const startY = roadYs[sx - xStart] + 1;
-      for (let y = startY; y <= loopY; y++) {
+      for (let y = startY; y <= bottomRungY; y++) {
         const si = idxOf(sx, y);
         if (zoneArr[si] !== 0 && roadTierArr[si] < 3) {
           roadTierArr[si] = 2;
@@ -288,9 +337,10 @@ export function placePortComplex(buf: CityGridBuffers): PortComplex | undefined 
         }
       }
     }
-    if (loopY >= maxEntryY + 1) {
+    for (const ry of rungYs) {
+      if (ry < maxEntryY + 1) continue;
       for (let x = spurXs[0]; x <= spurXs[spurXs.length - 1]; x++) {
-        const si = idxOf(x, loopY);
+        const si = idxOf(x, ry);
         if (zoneArr[si] !== 0 && roadTierArr[si] < 3) {
           roadTierArr[si] = 2;
           markAxis(roadAxisArr, si, 'H');

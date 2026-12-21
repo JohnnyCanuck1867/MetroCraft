@@ -8,6 +8,34 @@ export type DrawerKey = 'routes' | 'infra' | 'depots' | 'sysmap' | null;
 export type SysMapFilter = 'all' | 'day' | 'express' | 'night' | 'streetcar' | 'rapid';
 export type LedgerRange = '1m' | '3m' | '6m' | '1y' | '3y' | 'all';
 export type RouteServiceType = 'Local' | 'Express' | 'Night';
+export type NeighbourhoodColorMode = 'four_color' | 'single_color';
+export type NeighbourhoodKind = 'urban' | 'suburban' | 'rural' | 'port' | 'island';
+
+export interface NeighbourhoodBoundarySegment {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  inX: -1 | 0 | 1;
+  inY: -1 | 0 | 1;
+}
+
+export interface Neighbourhood {
+  id: string;
+  name: string;
+  kind: NeighbourhoodKind;
+  colorIndex: 0 | 1 | 2 | 3;
+  fareZone: number;
+  population: number;
+  tileCount: number;
+  labelX: number;
+  labelY: number;
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+  boundarySegments: NeighbourhoodBoundarySegment[];
+}
 
 export interface DefaultRouteColors {
   busLocal: string;
@@ -31,6 +59,9 @@ export interface AgencySettings {
   showStreetLabels?: boolean;
   enableRedevelopments?: boolean;
   sandboxInstantBuild?: boolean;
+  neighbourhoodColorMode?: NeighbourhoodColorMode;
+  neighbourhoodSingleColor?: string;
+  neighbourhoodPalette?: [string, string, string, string];
 }
 
 export interface TileCoord {
@@ -744,6 +775,11 @@ export interface GameState {
   redevelopmentCount?: number;
   redevelopmentDemandRamps?: { x: number; y: number; w: number; h: number; startDay: number; endDay: number }[];
   recentTrackDiscount?: { x: number; y: number; w: number; h: number; pct: number; expiresDay: number } | null;
+  neighbourhoods?: Neighbourhood[];
+  neighbourhoodArr?: number[];
+  lastWardRedrawYear?: number;
+  lastWardRedrawRedevCount?: number;
+  pendingWardRedraw?: boolean;
 }
 
 export type ActiveTool =

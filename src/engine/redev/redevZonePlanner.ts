@@ -476,13 +476,37 @@ export function planRedevelopmentZone(st: GameState): RedevelopmentZone | null {
   const phase2EndDay = phase1EndDay + phase2Days;
   const moveInRampEndDay = phase2EndDay + 90;
 
+  let enclosingWardName = '';
+  if (st.neighbourhoods?.length && st.neighbourhoodArr?.length) {
+    const counts = new Map<number, number>();
+    for (let cy = y; cy < y + h; cy++) {
+      for (let cx = x; cx < x + w; cx++) {
+        if (!inBounds(cx, cy)) continue;
+        const wIdx = st.neighbourhoodArr[idxOf(cx, cy)];
+        if (wIdx !== undefined && wIdx >= 0 && st.neighbourhoods[wIdx]) {
+          counts.set(wIdx, (counts.get(wIdx) || 0) + 1);
+        }
+      }
+    }
+    let bestW = -1;
+    let bestC = 0;
+    for (const [wIdx, cnt] of counts.entries()) {
+      if (cnt > bestC) {
+        bestC = cnt;
+        bestW = wIdx;
+      }
+    }
+    if (bestW >= 0) enclosingWardName = st.neighbourhoods[bestW].name;
+  }
+
   const centerStreet =
     st.vStreetNames?.[Math.floor(x + w / 2)] ||
     st.hStreetNames?.[Math.floor(y + h / 2)] ||
     '';
   const baseHood =
     NEIGHBORHOOD_NAMES[((st.redevelopmentCount || 0) + Math.floor(rng() * NEIGHBORHOOD_NAMES.length)) % NEIGHBORHOOD_NAMES.length];
-  const neighborhoodName = centerStreet && rng() < 0.4 ? `${centerStreet} Quarter` : baseHood;
+  const neighborhoodName =
+    enclosingWardName || (centerStreet && rng() < 0.4 ? `${centerStreet} Quarter` : baseHood);
 
   const protectedInfo = buildProtectedSetsForZone(st, chosenRect);
   const workingRoad = st.roadTierArr.slice();

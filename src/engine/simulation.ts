@@ -8,6 +8,7 @@ import {
   isInfraOperational,
 } from '../types/game';
 import { computeCityPopulation, idxOf, inBounds } from './cityGenerator';
+import { rebalanceNeighbourhoodsJan1 } from './city/neighbourhoodGen';
 import { checkAirportClearway } from './city/airportGen';
 import { isTileInPhase1Rsz, tickDailyRedevelopments } from './redevelopment';
 import {
@@ -480,7 +481,7 @@ export function stepSimulationTick(gameState: GameState, dtHours: number): strin
     gameState.hour -= 24.0;
     gameState.day += 1;
 
-    // Annual City Population update
+    // Annual City Population update & Jan 1 Municipal Census Redistricting
     const currentYear = Math.floor((gameState.day - 1) / 365) + 1;
     if (currentYear > (gameState.lastPopUpdateYear || 1)) {
       gameState.lastPopUpdateYear = currentYear;
@@ -488,6 +489,28 @@ export function stepSimulationTick(gameState: GameState, dtHours: number): strin
       const transitGrowthBonus = Math.round(gameState.dailyRidership * 0.35);
       gameState.cityPopulation = basePop + transitGrowthBonus;
       gameState.totalPotentialTrips = Math.round(gameState.cityPopulation * 0.45);
+
+      if (
+        gameState.settings?.enableRedevelopments !== false &&
+        gameState.neighbourhoods &&
+        gameState.neighbourhoods.length > 0
+      ) {
+        const dueByRedev = Boolean(gameState.pendingWardRedraw);
+        const dueByYears = currentYear - (gameState.lastWardRedrawYear ?? 1) >= 5;
+        if (dueByRedev || dueByYears) {
+          const census = rebalanceNeighbourhoodsJan1(gameState, currentYear);
+          gameState.lastWardRedrawYear = currentYear;
+          gameState.lastWardRedrawRedevCount = gameState.redevelopmentCount ?? 0;
+          gameState.pendingWardRedraw = false;
+          if (census.adjustedCount > 0 || census.splitCount > 0) {
+            completedNotifications.push(
+              `Jan 1 Municipal Census: Adjusted boundaries in ${census.adjustedCount} ward(s)${
+                census.splitCount > 0 ? ` (${census.splitCount} new ward carved)` : ''
+              }.`
+            );
+          }
+        }
+      }
     }
   }
 

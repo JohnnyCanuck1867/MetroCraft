@@ -16,6 +16,8 @@ interface UtilityDrawerProps {
   onSetElevationView: (elev: ElevationKey) => void;
   overlayMode: OverlayMode;
   onSetOverlayMode: (mode: OverlayMode) => void;
+  showNeighbourhoods: boolean;
+  onToggleNeighbourhoods: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onResetZoom: () => void;
@@ -352,6 +354,8 @@ export const UtilityDrawer: React.FC<UtilityDrawerProps> = ({
   onSetElevationView,
   overlayMode,
   onSetOverlayMode,
+  showNeighbourhoods,
+  onToggleNeighbourhoods,
   onZoomIn,
   onZoomOut,
   onResetZoom,
@@ -431,7 +435,8 @@ export const UtilityDrawer: React.FC<UtilityDrawerProps> = ({
     activeElevationView !== 'all' ||
     showAllStops ||
     !showStreetLabels;
-  const analyticsActive = openSection === 'analytics' || overlayMode !== 'none';
+  const analyticsActive =
+    openSection === 'analytics' || overlayMode !== 'none' || showNeighbourhoods;
 
   return (
     <div
@@ -744,6 +749,32 @@ export const UtilityDrawer: React.FC<UtilityDrawerProps> = ({
                 </HardSwitchKey>
               ))}
             </div>
+          </div>
+
+          <div className="pt-2 border-t border-zinc-950/75">
+            <div
+              className="text-[10px] font-bold uppercase tracking-wider mb-1"
+              style={ENGRAVED_ON_GUNMETAL_STYLE}
+            >
+              Boundaries
+            </div>
+            <HardSwitchKey
+              compact
+              active={showNeighbourhoods}
+              tone="frost"
+              onClick={onToggleNeighbourhoods}
+              className="w-full justify-between px-2.5 py-1.5 text-left"
+            >
+              <div>
+                <div className="text-[11px] font-bold leading-tight">Neighbourhoods</div>
+                <div className="text-[9px] opacity-80 leading-tight font-normal">
+                  Ward borders &amp; names
+                </div>
+              </div>
+              <span className="text-[9.5px] font-lcd font-bold uppercase tracking-wider">
+                {showNeighbourhoods ? 'ON' : 'OFF'}
+              </span>
+            </HardSwitchKey>
           </div>
         </ConsolePlate>
       )}

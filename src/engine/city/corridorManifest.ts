@@ -773,7 +773,7 @@ export function realizeCorridorManifest(
         const ti = idxOf(x, y);
         if ((mask[ti] & (MASK_ISLAND | MASK_MACRO_HARD | MASK_CLEARWAY)) !== 0) continue;
         if (zoneArr[ti] === 0) {
-          if (canBridgeWaterSpanForBuf(buf, x, y, axis)) {
+          if (canBridgeWaterSpanForBuf(buf, x, y, axis, true)) {
             roadTierArr[ti] = 5;
             roadAxisArr[ti] = segAxis;
             if (d === 0) bridges.push({ x, y, axis, tier: 5 });

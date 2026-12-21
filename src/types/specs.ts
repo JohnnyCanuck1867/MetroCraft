@@ -18,6 +18,14 @@ export const DEFAULT_ROUTE_COLORS: DefaultRouteColors = {
   regionalRail: '#a855f7',
 };
 
+export const DEFAULT_NEIGHBOURHOOD_SINGLE_COLOR = '#FEF08A';
+export const DEFAULT_NEIGHBOURHOOD_PALETTE: [string, string, string, string] = [
+  '#FEF08A',
+  '#6EE7B7',
+  '#93C5FD',
+  '#FDBA74',
+];
+
 export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
   defaultRouteColors: { ...DEFAULT_ROUTE_COLORS },
   showRouteShields: true,
@@ -28,6 +36,9 @@ export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
   showStreetLabels: true,
   enableRedevelopments: true,
   sandboxInstantBuild: true,
+  neighbourhoodColorMode: 'four_color',
+  neighbourhoodSingleColor: DEFAULT_NEIGHBOURHOOD_SINGLE_COLOR,
+  neighbourhoodPalette: [...DEFAULT_NEIGHBOURHOOD_PALETTE],
 };
 
 // Zone Codes:

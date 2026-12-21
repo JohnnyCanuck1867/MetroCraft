@@ -31,6 +31,7 @@ export interface RenderOptions {
   showAllStops?: boolean;
   showRouteShields?: boolean;
   showStreetLabels?: boolean;
+  showNeighbourhoods?: boolean;
   selectedStopRef?: { routeId: string; stopId: string } | null;
   hoveredStopClusterId?: string | null;
 }

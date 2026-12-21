@@ -72,8 +72,8 @@ export function alignPortInternalSpurs(
     if (oldSpurs.length < 2) return;
 
     const maxEntryY = Math.max(...oldSpurs.map((x) => getEntryY(x)));
-    let loopY = -1;
-    for (let y = maxEntryY + 1; y <= Math.min(GRID_H - 1, maxEntryY + 8); y++) {
+    const loopYs: number[] = [];
+    for (let y = maxEntryY + 1; y <= Math.min(GRID_H - 1, maxEntryY + 9); y++) {
       let rowCount = 0;
       for (let x = oldSpurs[0]; x <= oldSpurs[oldSpurs.length - 1]; x++) {
         const si = idxOf(x, y);
@@ -82,11 +82,11 @@ export function alignPortInternalSpurs(
         }
       }
       if (rowCount >= Math.max(3, oldSpurs[oldSpurs.length - 1] - oldSpurs[0] - 1)) {
-        loopY = y;
-        break;
+        loopYs.push(y);
       }
     }
-    if (loopY < 0) return;
+    if (loopYs.length === 0) return;
+    const maxLoopY = Math.max(...loopYs);
 
     const hasNorthCross = (x: number): boolean => {
       const ny = getNorthTopY(x) - 1;
@@ -96,7 +96,7 @@ export function alignPortInternalSpurs(
     };
     const isColumnOpenInPort = (x: number): boolean => {
       if (x <= xStart || x >= xEnd) return false;
-      for (let y = getEntryY(x); y <= loopY; y++) {
+      for (let y = getEntryY(x); y <= maxLoopY; y++) {
         const ti = idxOf(x, y);
         if (!portTileSet.has(ti) || zoneArr[ti] === 0) return false;
         if (roadTierArr[ti] >= 3) return false;
@@ -249,10 +249,11 @@ export function alignPortInternalSpurs(
       }
     }
 
-    const stampLakeLoop = (arms: number[], targetLoopY: number) => {
+    const stampLakeLoop = (arms: number[], targetLoopYs: number[]) => {
       arms.sort((a, b) => a - b);
+      const bottomY = Math.max(...targetLoopYs);
       for (const sx of arms) {
-        for (let y = getEntryY(sx); y <= targetLoopY; y++) {
+        for (let y = getEntryY(sx); y <= bottomY; y++) {
           const si = idxOf(sx, y);
           if (zoneArr[si] !== 0 && roadTierArr[si] < 3) {
             roadTierArr[si] = 2;
@@ -262,20 +263,23 @@ export function alignPortInternalSpurs(
           }
         }
       }
-      for (let x = arms[0]; x <= arms[arms.length - 1]; x++) {
-        const si = idxOf(x, targetLoopY);
-        if (zoneArr[si] !== 0 && roadTierArr[si] < 3) {
-          roadTierArr[si] = 2;
-          roadGradeArr[si] = 0;
-          markAxis(roadAxisArr, si, 'H');
-          portFrontageSet.add(si);
+      for (const ry of targetLoopYs) {
+        for (let x = arms[0]; x <= arms[arms.length - 1]; x++) {
+          const si = idxOf(x, ry);
+          if (zoneArr[si] !== 0 && roadTierArr[si] < 3) {
+            roadTierArr[si] = 2;
+            roadGradeArr[si] = 0;
+            markAxis(roadAxisArr, si, 'H');
+            portFrontageSet.add(si);
+          }
         }
       }
     };
 
-    const clearLakeLoop = (arms: number[], targetLoopY: number) => {
+    const clearLakeLoop = (arms: number[], targetLoopYs: number[]) => {
+      const bottomY = Math.max(...targetLoopYs);
       for (const sx of arms) {
-        for (let y = getEntryY(sx); y <= targetLoopY; y++) {
+        for (let y = getEntryY(sx); y <= bottomY; y++) {
           const si = idxOf(sx, y);
           if (portFrontageSet.has(si) && (roadTierArr[si] === 1 || roadTierArr[si] === 2)) {
             roadTierArr[si] = 0;
@@ -287,22 +291,24 @@ export function alignPortInternalSpurs(
           }
         }
       }
-      for (let x = arms[0]; x <= arms[arms.length - 1]; x++) {
-        const si = idxOf(x, targetLoopY);
-        if (portFrontageSet.has(si) && (roadTierArr[si] === 1 || roadTierArr[si] === 2)) {
-          roadTierArr[si] = 0;
-          roadAxisArr[si] = '';
-          roadGradeArr[si] = 0;
-          zoneArr[si] = 4;
-          densityArr[si] = 2;
-          portFrontageSet.delete(si);
+      for (const ry of targetLoopYs) {
+        for (let x = arms[0]; x <= arms[arms.length - 1]; x++) {
+          const si = idxOf(x, ry);
+          if (portFrontageSet.has(si) && (roadTierArr[si] === 1 || roadTierArr[si] === 2)) {
+            roadTierArr[si] = 0;
+            roadAxisArr[si] = '';
+            roadGradeArr[si] = 0;
+            zoneArr[si] = 4;
+            densityArr[si] = 2;
+            portFrontageSet.delete(si);
+          }
         }
       }
     };
 
     if (changed) {
-      clearLakeLoop(oldSpurs, loopY);
-      stampLakeLoop(newSpurs, loopY);
+      clearLakeLoop(oldSpurs, loopYs);
+      stampLakeLoop(newSpurs, loopYs);
     }
 
     enforcePortRoadAccess(buf, portComplex);
@@ -453,8 +459,8 @@ export function enforcePortRoadAccess(
   if (curSpurs.length < 2) return;
 
   const maxEntryY = Math.max(...curSpurs.map((x) => getEntryY(x)));
-  let curLoopY = -1;
-  for (let y = maxEntryY + 1; y <= Math.min(GRID_H - 1, maxEntryY + 8); y++) {
+  const curLoopYs: number[] = [];
+  for (let y = maxEntryY + 1; y <= Math.min(GRID_H - 1, maxEntryY + 9); y++) {
     let rowCount = 0;
     for (let x = curSpurs[0]; x <= curSpurs[curSpurs.length - 1]; x++) {
       const si = idxOf(x, y);
@@ -463,13 +469,14 @@ export function enforcePortRoadAccess(
       }
     }
     if (rowCount >= Math.max(3, curSpurs[curSpurs.length - 1] - curSpurs[0] - 1)) {
-      curLoopY = y;
-      break;
+      curLoopYs.push(y);
     }
   }
-  if (curLoopY < 0) return;
+  if (curLoopYs.length === 0) return;
 
-  const computeOver = (arms: number[]): { leftOver: boolean; rightOver: boolean; southOver: boolean } => {
+  const computeOver = (
+    arms: number[]
+  ): { leftOver: boolean; rightOver: boolean; southOver: boolean; overTiles: { x: number; y: number }[] } => {
     const minX = Math.max(0, xStart - 5);
     const maxX = Math.min(GRID_W - 1, xEnd + 5);
     const minY = Math.max(0, Math.min(...portComplex.tiles.map((t) => t.y)) - 5);
@@ -512,18 +519,20 @@ export function enforcePortRoadAccess(
     let leftOver = false;
     let rightOver = false;
     let southOver = false;
+    const overTiles: { x: number; y: number }[] = [];
     const curL = arms[0];
     const curR = arms[arms.length - 1];
     for (const pt of portComplex.tiles) {
       const pi = idxOf(pt.x, pt.y);
       if (isSurfaceRoadTier(roadTierArr[pi])) continue;
       if ((distMap.get(pi) ?? 99) > 4) {
+        overTiles.push(pt);
         if (pt.x < curL) leftOver = true;
         else if (pt.x > curR) rightOver = true;
         else southOver = true;
       }
     }
-    return { leftOver, rightOver, southOver };
+    return { leftOver, rightOver, southOver, overTiles };
   };
 
   const isArmOpen = (x: number, yBottom: number): boolean => {
@@ -535,7 +544,8 @@ export function enforcePortRoadAccess(
     return true;
   };
 
-  const clearLoop = (arms: number[], yBottom: number) => {
+  const clearLoops = (arms: number[], targetLoopYs: number[]) => {
+    const yBottom = Math.max(...targetLoopYs);
     for (const sx of arms) {
       for (let y = getEntryY(sx); y <= yBottom; y++) {
         const si = idxOf(sx, y);
@@ -549,21 +559,24 @@ export function enforcePortRoadAccess(
         }
       }
     }
-    for (let x = arms[0]; x <= arms[arms.length - 1]; x++) {
-      const si = idxOf(x, yBottom);
-      if (portFrontageSet.has(si) && (roadTierArr[si] === 1 || roadTierArr[si] === 2)) {
-        roadTierArr[si] = 0;
-        roadAxisArr[si] = '';
-        roadGradeArr[si] = 0;
-        zoneArr[si] = 4;
-        densityArr[si] = 2;
-        portFrontageSet.delete(si);
+    for (const ry of targetLoopYs) {
+      for (let x = arms[0]; x <= arms[arms.length - 1]; x++) {
+        const si = idxOf(x, ry);
+        if (portFrontageSet.has(si) && (roadTierArr[si] === 1 || roadTierArr[si] === 2)) {
+          roadTierArr[si] = 0;
+          roadAxisArr[si] = '';
+          roadGradeArr[si] = 0;
+          zoneArr[si] = 4;
+          densityArr[si] = 2;
+          portFrontageSet.delete(si);
+        }
       }
     }
   };
 
-  const stampLoop = (arms: number[], yBottom: number) => {
+  const stampLoops = (arms: number[], targetLoopYs: number[]) => {
     arms.sort((a, b) => a - b);
+    const yBottom = Math.max(...targetLoopYs);
     for (const sx of arms) {
       for (let y = getEntryY(sx); y <= yBottom; y++) {
         const si = idxOf(sx, y);
@@ -575,13 +588,15 @@ export function enforcePortRoadAccess(
         }
       }
     }
-    for (let x = arms[0]; x <= arms[arms.length - 1]; x++) {
-      const si = idxOf(x, yBottom);
-      if (zoneArr[si] !== 0 && roadTierArr[si] < 3) {
-        roadTierArr[si] = 2;
-        roadGradeArr[si] = 0;
-        markAxis(roadAxisArr, si, 'H');
-        portFrontageSet.add(si);
+    for (const ry of targetLoopYs) {
+      for (let x = arms[0]; x <= arms[arms.length - 1]; x++) {
+        const si = idxOf(x, ry);
+        if (zoneArr[si] !== 0 && roadTierArr[si] < 3) {
+          roadTierArr[si] = 2;
+          roadGradeArr[si] = 0;
+          markAxis(roadAxisArr, si, 'H');
+          portFrontageSet.add(si);
+        }
       }
     }
   };
@@ -590,12 +605,13 @@ export function enforcePortRoadAccess(
   if (!over.leftOver && !over.rightOver && !over.southOver) return;
 
   const prevArms = [...curSpurs];
-  const prevLoopY = curLoopY;
-  let nextLoopY = curLoopY;
+  const prevLoopYs = [...curLoopYs];
+  const prevBottomY = curLoopYs[curLoopYs.length - 1];
+  let nextBottomY = prevBottomY;
 
-  for (const dy of [1, 2]) {
-    const testY = curLoopY + dy;
-    let rowOk = testY - maxEntryY <= 8;
+  for (const dy of [1, 2, 3]) {
+    const testY = prevBottomY + dy;
+    let rowOk = testY - maxEntryY <= 10;
     for (let x = curSpurs[0]; rowOk && x <= curSpurs[curSpurs.length - 1]; x++) {
       const ti = idxOf(x, testY);
       const belowTi = idxOf(x, testY + 1);
@@ -610,19 +626,29 @@ export function enforcePortRoadAccess(
         rowOk = false;
       }
     }
-    if (rowOk) nextLoopY = testY;
+    if (rowOk) nextBottomY = testY;
     else break;
   }
 
-  // Re-evaluate after potential loop deepening before widening arms outward
-  if (nextLoopY !== prevLoopY) {
-    clearLoop(prevArms, prevLoopY);
-    stampLoop(curSpurs, nextLoopY);
+  let nextLoopYs = [...curLoopYs];
+  if (nextBottomY !== prevBottomY) {
+    if (curLoopYs.length >= 2) {
+      nextLoopYs = [...curLoopYs.slice(0, -1), nextBottomY];
+    } else if (nextBottomY - maxEntryY > 5) {
+      const span = nextBottomY + 1 - (maxEntryY - 1);
+      const rung1 = Math.max(maxEntryY + 1, Math.round(maxEntryY - 1 + span / 3));
+      nextLoopYs = rung1 + 1 < nextBottomY ? [rung1, nextBottomY] : [nextBottomY];
+    } else {
+      nextLoopYs = [nextBottomY];
+    }
+
+    clearLoops(prevArms, prevLoopYs);
+    stampLoops(curSpurs, nextLoopYs);
     const overAfterDrop = computeOver(curSpurs);
-    if (!overAfterDrop.leftOver && !overAfterDrop.rightOver) return;
+    if (!overAfterDrop.leftOver && !overAfterDrop.rightOver && !overAfterDrop.southOver) return;
     if (overAfterDrop.leftOver) {
       for (let cand = curSpurs[0] - 1; cand >= xStart + 1; cand--) {
-        if (isArmOpen(cand, nextLoopY)) {
+        if (isArmOpen(cand, nextBottomY)) {
           curSpurs[0] = cand;
           break;
         }
@@ -631,38 +657,85 @@ export function enforcePortRoadAccess(
     if (overAfterDrop.rightOver) {
       const last = curSpurs.length - 1;
       for (let cand = curSpurs[last] + 1; cand <= xEnd - 1; cand++) {
-        if (isArmOpen(cand, nextLoopY)) {
+        if (isArmOpen(cand, nextBottomY)) {
           curSpurs[last] = cand;
           break;
         }
       }
     }
     if (curSpurs[0] !== prevArms[0] || curSpurs[curSpurs.length - 1] !== prevArms[prevArms.length - 1]) {
-      clearLoop(prevArms, nextLoopY);
-      stampLoop(curSpurs, nextLoopY);
+      clearLoops(prevArms, nextLoopYs);
+      stampLoops(curSpurs, nextLoopYs);
     }
-    return;
+  } else {
+    if (over.leftOver) {
+      for (let cand = curSpurs[0] - 1; cand >= xStart + 1; cand--) {
+        if (isArmOpen(cand, nextBottomY)) {
+          curSpurs[0] = cand;
+          break;
+        }
+      }
+    }
+    if (over.rightOver) {
+      const last = curSpurs.length - 1;
+      for (let cand = curSpurs[last] + 1; cand <= xEnd - 1; cand++) {
+        if (isArmOpen(cand, nextBottomY)) {
+          curSpurs[last] = cand;
+          break;
+        }
+      }
+    }
+    if (curSpurs[0] !== prevArms[0] || curSpurs[curSpurs.length - 1] !== prevArms[prevArms.length - 1]) {
+      clearLoops(prevArms, prevLoopYs);
+      stampLoops(curSpurs, nextLoopYs);
+    }
   }
 
-  if (over.leftOver) {
-    for (let cand = curSpurs[0] - 1; cand >= xStart + 1; cand--) {
-      if (isArmOpen(cand, nextLoopY)) {
-        curSpurs[0] = cand;
-        break;
+  // Fallback for sloped lakefront shorelines where one side runs deeper or wider than the flat bottom rung
+  let guard = 0;
+  while (guard++ < 4) {
+    const rem = computeOver(curSpurs);
+    if (rem.overTiles.length === 0) break;
+    let fixedAny = false;
+    // Extend L or R vertical arm slightly south along deeper shoreline flanks if an uncovered tile sits on that flank
+    for (const armX of [curSpurs[0], curSpurs[curSpurs.length - 1]]) {
+      const flankHasOver = rem.overTiles.some((t) => Math.abs(t.x - armX) <= 3 && t.y > nextBottomY + 2);
+      if (!flankHasOver) continue;
+      for (let y = nextBottomY + 1; y <= nextBottomY + 3; y++) {
+        if (!inBounds(armX, y) || !inBounds(armX, y + 1)) break;
+        const ti = idxOf(armX, y);
+        const bi = idxOf(armX, y + 1);
+        if (!portTileSet.has(ti) || zoneArr[ti] === 0 || zoneArr[bi] === 0 || roadTierArr[ti] >= 3) break;
+        if (roadTierArr[ti] === 0) {
+          roadTierArr[ti] = 2;
+          roadGradeArr[ti] = 0;
+          markAxis(roadAxisArr, ti, 'V');
+          portFrontageSet.add(ti);
+          fixedAny = true;
+        }
       }
     }
-  }
-  if (over.rightOver) {
-    const last = curSpurs.length - 1;
-    for (let cand = curSpurs[last] + 1; cand <= xEnd - 1; cand++) {
-      if (isArmOpen(cand, nextLoopY)) {
-        curSpurs[last] = cand;
-        break;
+    // Extend a partial horizontal rung segment at nextBottomY+1/+2 across deep contiguous land if needed
+    if (!fixedAny) {
+      const deepTile = rem.overTiles[0];
+      const stepY = Math.min(deepTile.y - 1, nextBottomY + 2);
+      if (stepY > nextBottomY && deepTile.y > nextBottomY + 3) {
+        const dropX = Math.max(curSpurs[0], Math.min(curSpurs[curSpurs.length - 1], deepTile.x));
+        for (let y = nextBottomY + 1; y <= stepY; y++) {
+          if (!inBounds(dropX, y) || !inBounds(dropX, y + 1)) break;
+          const ti = idxOf(dropX, y);
+          const bi = idxOf(dropX, y + 1);
+          if (!portTileSet.has(ti) || zoneArr[ti] === 0 || zoneArr[bi] === 0 || roadTierArr[ti] >= 3) break;
+          if (roadTierArr[ti] === 0) {
+            roadTierArr[ti] = 2;
+            roadGradeArr[ti] = 0;
+            markAxis(roadAxisArr, ti, 'V');
+            portFrontageSet.add(ti);
+            fixedAny = true;
+          }
+        }
       }
     }
-  }
-  if (curSpurs[0] !== prevArms[0] || curSpurs[curSpurs.length - 1] !== prevArms[prevArms.length - 1]) {
-    clearLoop(prevArms, prevLoopY);
-    stampLoop(curSpurs, nextLoopY);
+    if (!fixedAny) break;
   }
 }

@@ -1,6 +1,8 @@
 import {
   AgencySettings,
   DEFAULT_AGENCY_SETTINGS,
+  DEFAULT_NEIGHBOURHOOD_PALETTE,
+  DEFAULT_NEIGHBOURHOOD_SINGLE_COLOR,
   DEFAULT_ROUTE_COLORS,
   GameState,
   RouteServiceType,
@@ -100,6 +102,21 @@ export function mergeAgencySettings(raw?: Partial<AgencySettings>): AgencySettin
       raw?.enableRedevelopments ?? DEFAULT_AGENCY_SETTINGS.enableRedevelopments,
     sandboxInstantBuild:
       raw?.sandboxInstantBuild ?? DEFAULT_AGENCY_SETTINGS.sandboxInstantBuild,
+    neighbourhoodColorMode:
+      raw?.neighbourhoodColorMode === 'single_color' ? 'single_color' : 'four_color',
+    neighbourhoodSingleColor:
+      typeof raw?.neighbourhoodSingleColor === 'string' && raw.neighbourhoodSingleColor.trim()
+        ? raw.neighbourhoodSingleColor
+        : DEFAULT_NEIGHBOURHOOD_SINGLE_COLOR,
+    neighbourhoodPalette:
+      Array.isArray(raw?.neighbourhoodPalette) && raw.neighbourhoodPalette.length === 4
+        ? [
+            raw.neighbourhoodPalette[0] || DEFAULT_NEIGHBOURHOOD_PALETTE[0],
+            raw.neighbourhoodPalette[1] || DEFAULT_NEIGHBOURHOOD_PALETTE[1],
+            raw.neighbourhoodPalette[2] || DEFAULT_NEIGHBOURHOOD_PALETTE[2],
+            raw.neighbourhoodPalette[3] || DEFAULT_NEIGHBOURHOOD_PALETTE[3],
+          ]
+        : [...DEFAULT_NEIGHBOURHOOD_PALETTE],
   };
 }
 

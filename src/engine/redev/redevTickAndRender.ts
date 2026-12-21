@@ -257,6 +257,12 @@ export function tickDailyRedevelopments(st: GameState): string[] {
     }
 
     st.redevelopmentCount = (st.redevelopmentCount || 0) + 1;
+    if (
+      isRedevelopmentFeatureEnabled(st) &&
+      st.redevelopmentCount - (st.lastWardRedrawRedevCount ?? 0) >= 3
+    ) {
+      st.pendingWardRedraw = true;
+    }
     st.activeRedevelopment = null;
 
     const rng = mulberry32((st.seed ^ (st.day * 2113) ^ st.redevelopmentCount) >>> 0);

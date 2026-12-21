@@ -9,6 +9,7 @@ import {
   RenderOptions,
   tileToWorldCenter,
 } from './render/renderUtils';
+import { renderNeighbourhoods } from './render/renderNeighbourhoods';
 import { renderWorldBase } from './render/renderWorldBase';
 
 export type { CameraState, RenderOptions };
@@ -51,6 +52,7 @@ export function renderMapCanvas(
   ctx.translate(-cam.x, -cam.y);
 
   renderWorldBase(ctx, gameState, cam, opts, bounds);
+  renderNeighbourhoods(ctx, gameState, cam, opts, bounds);
   renderTransitInfra(ctx, gameState, cam, opts, bounds);
   renderRedevelopmentOverlay(ctx, gameState, cam.zoom);
   renderRoutesAndFleet(ctx, gameState, cam, opts, bounds);

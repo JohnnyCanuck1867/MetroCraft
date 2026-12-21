@@ -1,6 +1,7 @@
 import {
   CANADIAN_STREETS,
   DEFAULT_AGENCY_SETTINGS,
+  DEFAULT_NEIGHBOURHOOD_PALETTE,
   DEFAULT_ROUTE_COLORS,
   GameMode,
   GameState,
@@ -45,6 +46,10 @@ import {
   createTerrainContext,
   populateTerrainIslandsAndZoning,
 } from './city/terrainAndZoningGen';
+import {
+  generateCityNeighbourhoods,
+  getNeighbourhoodAtTile,
+} from './city/neighbourhoodGen';
 
 export { idxOf, inBounds, mulberry32, computeCityPopulation, computeWaterFerryPath };
 
@@ -301,6 +306,46 @@ export function generateNewCity(
 
   applyAirportDistrictApron(buf, airportComplex, pois, terrainCtx.fbm2, terrainCtx.noiseSeedB);
 
+  const { neighbourhoods, neighbourhoodArr } = generateCityNeighbourhoods({
+    seed,
+    dtX,
+    dtY,
+    zoneArr,
+    densityArr,
+    roadTierArr,
+    roadAxisArr,
+    regionalRowArr,
+    portComplex,
+    ferryTerminals,
+    pois,
+    scale: 'standard',
+  });
+
+  // Prioritize the enclosing neighbourhood name (normal regional name) for any secondary separate airfield
+  if (airportComplex?.secondaryAnchor) {
+    const sa = airportComplex.secondaryAnchor;
+    const enclosingWard = getNeighbourhoodAtTile(
+      { neighbourhoods, neighbourhoodArr },
+      sa.x,
+      sa.y
+    );
+    if (
+      enclosingWard?.name &&
+      !/airport|airfield|concourse|regional|municipal/i.test(enclosingWard.name)
+    ) {
+      const existingSuffix =
+        airportComplex.secondaryName && /\bField$/i.test(airportComplex.secondaryName)
+          ? 'Field'
+          : 'Airfield';
+      const finalName = `${enclosingWard.name} ${existingSuffix}`;
+      airportComplex.secondaryName = finalName;
+      const secPoi = pois.find(
+        (p) => p.type === 'airport' && p.x === sa.x && p.y === sa.y
+      );
+      if (secPoi) secPoi.name = finalName;
+    }
+  }
+
   const cityPopulation = computeCityPopulation(zoneArr, densityArr);
 
   return {
@@ -360,6 +405,7 @@ export function generateNewCity(
       ...DEFAULT_AGENCY_SETTINGS,
       enableRedevelopments,
       defaultRouteColors: { ...DEFAULT_ROUTE_COLORS },
+      neighbourhoodPalette: [...DEFAULT_NEIGHBOURHOOD_PALETTE],
     },
     hStreetNames,
     vStreetNames,
@@ -438,5 +484,10 @@ export function generateNewCity(
     redevelopmentCount: 0,
     redevelopmentDemandRamps: [],
     recentTrackDiscount: null,
+    neighbourhoods,
+    neighbourhoodArr,
+    lastWardRedrawYear: 1,
+    lastWardRedrawRedevCount: 0,
+    pendingWardRedraw: false,
   };
 }

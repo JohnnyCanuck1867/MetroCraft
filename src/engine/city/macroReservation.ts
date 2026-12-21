@@ -174,11 +174,36 @@ export function canBridgeWaterSpanForBuf(
   buf: CityGridBuffers,
   x: number,
   y: number,
-  axis: 'H' | 'V'
+  axis: 'H' | 'V',
+  allowCrossingExisting = false
 ): boolean {
-  const { zoneArr, islandTileSet } = buf;
+  const { zoneArr, roadTierArr, roadAxisArr, islandTileSet } = buf;
   const dx = axis === 'H' ? 1 : 0;
   const dy = axis === 'V' ? 1 : 0;
+  const px = axis === 'H' ? 0 : 1;
+  const py = axis === 'H' ? 1 : 0;
+
+  const hasPerpWaterBridgeNear = (wx: number, wy: number): boolean => {
+    const wi = idxOf(wx, wy);
+    if (roadTierArr[wi] > 0 && roadAxisArr[wi] !== axis) {
+      return true;
+    }
+    for (const side of [-1, 1] as const) {
+      const fx = wx + px * side;
+      const fy = wy + py * side;
+      if (!inBounds(fx, fy)) continue;
+      const fi = idxOf(fx, fy);
+      if (zoneArr[fi] === 0 && roadTierArr[fi] > 0 && roadAxisArr[fi] !== axis) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  if (!allowCrossingExisting && zoneArr[idxOf(x, y)] === 0 && hasPerpWaterBridgeNear(x, y)) {
+    return false;
+  }
+
   let span = 1;
   let sideALand = false;
   let sideBLand = false;
@@ -191,6 +216,7 @@ export function canBridgeWaterSpanForBuf(
       sideALand = !islandTileSet.has(ni);
       break;
     }
+    if (!allowCrossingExisting && hasPerpWaterBridgeNear(nx, ny)) return false;
     span++;
   }
   for (let s = 1; s <= 15; s++) {
@@ -202,6 +228,7 @@ export function canBridgeWaterSpanForBuf(
       sideBLand = !islandTileSet.has(ni);
       break;
     }
+    if (!allowCrossingExisting && hasPerpWaterBridgeNear(nx, ny)) return false;
     span++;
   }
   return sideALand && sideBLand && span <= 14;

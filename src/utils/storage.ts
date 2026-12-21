@@ -9,6 +9,7 @@ import {
 } from '../types/game';
 import { computeCityPopulation, computeWaterFerryPath } from '../engine/cityGenerator';
 import { classifyRegionalCrossings } from '../engine/city/genHelpers';
+import { generateCityNeighbourhoods } from '../engine/city/neighbourhoodGen';
 import { buildSyncedDepotsForSimTime, getRouteAllocations } from '../engine/fleetMix';
 import { recomputeAccessibilityAndDemand } from '../engine/simulation';
 import { ensureRouteSchedule } from '../engine/schedule';
@@ -470,6 +471,18 @@ export function normalizeLoadedState(raw: Partial<GameState>): GameState {
       ? raw.redevelopmentDemandRamps
       : [],
     recentTrackDiscount: raw.recentTrackDiscount ?? null,
+    neighbourhoods: Array.isArray(raw.neighbourhoods) ? raw.neighbourhoods : [],
+    neighbourhoodArr:
+      Array.isArray(raw.neighbourhoodArr) && raw.neighbourhoodArr.length === TOTAL_TILES
+        ? raw.neighbourhoodArr
+        : undefined,
+    lastWardRedrawYear:
+      typeof raw.lastWardRedrawYear === 'number'
+        ? raw.lastWardRedrawYear
+        : Math.floor(((raw.day || 1) - 1) / 365) + 1,
+    lastWardRedrawRedevCount:
+      typeof raw.lastWardRedrawRedevCount === 'number' ? raw.lastWardRedrawRedevCount : 0,
+    pendingWardRedraw: Boolean(raw.pendingWardRedraw),
   };
 
   // Upgrade saved surface routes still on legacy spacing defaults (300-600m Local / 850-1700m Express)
@@ -518,6 +531,34 @@ export function normalizeLoadedState(raw: Partial<GameState>): GameState {
   // Sync depot vehicle states to active sim period & recompute catchment/demand on load
   normalized.depots = buildSyncedDepotsForSimTime(normalized);
   recomputeAccessibilityAndDemand(normalized);
+
+  if (
+    !normalized.neighbourhoods ||
+    normalized.neighbourhoods.length === 0 ||
+    !normalized.neighbourhoodArr ||
+    normalized.neighbourhoodArr.length !== TOTAL_TILES
+  ) {
+    const dtPoi = normalized.pois.find((p) => p.type === 'city_hall' || p.type === 'union_hub');
+    const dtX = dtPoi ? dtPoi.x : Math.floor(GRID_W * 0.48);
+    const dtY = dtPoi ? dtPoi.y : Math.floor(GRID_H * 0.62);
+    const wardData = generateCityNeighbourhoods({
+      seed: normalized.seed || 1001,
+      dtX,
+      dtY,
+      zoneArr: normalized.zoneArr,
+      densityArr: normalized.densityArr,
+      roadTierArr: normalized.roadTierArr,
+      roadAxisArr: normalized.roadAxisArr,
+      regionalRowArr: normalized.regionalRowArr,
+      portComplex: normalized.portComplex,
+      ferryTerminals: normalized.ferryTerminals,
+      pois: normalized.pois,
+      scale: 'standard',
+    });
+    normalized.neighbourhoods = wardData.neighbourhoods;
+    normalized.neighbourhoodArr = wardData.neighbourhoodArr;
+  }
+
   return normalized;
 }
 

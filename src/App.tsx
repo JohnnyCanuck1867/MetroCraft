@@ -88,6 +88,7 @@ export default function App() {
 
   const [activeElevationView, setActiveElevationView] = useState<ElevationKey>('all');
   const [overlayMode, setOverlayMode] = useState<OverlayMode>('none');
+  const [showNeighbourhoods, setShowNeighbourhoods] = useState<boolean>(false);
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
   const [highlightRouteStopsId, setHighlightRouteStopsId] = useState<string | null>(null);
   const [showAllStops, setShowAllStops] = useState<boolean>(false);
@@ -351,6 +352,7 @@ export default function App() {
             showAllStops,
             showRouteShields: st.settings?.showRouteShields ?? true,
             showStreetLabels: st.settings?.showStreetLabels ?? true,
+            showNeighbourhoods,
             selectedStopRef,
             hoveredStopClusterId: hoveredStopClusterIdRef.current,
           });
@@ -372,6 +374,7 @@ export default function App() {
     gameState,
     activeElevationView,
     overlayMode,
+    showNeighbourhoods,
     selectedRouteId,
     highlightRouteStopsId,
     focusedDivisionId,
@@ -787,6 +790,8 @@ export default function App() {
         onSetElevationView={setActiveElevationView}
         overlayMode={overlayMode}
         onSetOverlayMode={setOverlayMode}
+        showNeighbourhoods={showNeighbourhoods}
+        onToggleNeighbourhoods={() => setShowNeighbourhoods((v) => !v)}
         onZoomIn={() =>
           (camRef.current.zoom = Math.min(2.6, camRef.current.zoom * 1.2))
         }
