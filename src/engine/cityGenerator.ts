@@ -40,6 +40,11 @@ import { generateRegionalRailLines } from './city/regionalRailGen';
 import { finalizeRoadAndRailNetwork } from './city/roadGridGen';
 import { placePhase1BSuperParcels } from './city/superParcelGen';
 import { subdivideSuperblocksAndConnectStubs } from './city/superblockSubdiv';
+import {
+  applyAirportDistrictApron,
+  createTerrainContext,
+  populateTerrainIslandsAndZoning,
+} from './city/terrainAndZoningGen';
 
 export { idxOf, inBounds, mulberry32, computeCityPopulation, computeWaterFerryPath };
 
@@ -83,173 +88,7 @@ export function generateNewCity(
   const dtY = Math.floor(GRID_H * 0.62);
   const bridges: { x: number; y: number; axis: string; tier: number }[] = [];
 
-  // Seeded 2D smooth value noise + fBm for organic terrain & non-circular urban districts
-  const noiseSeedA = Math.floor(rng() * 1e9);
-  const noiseSeedB = Math.floor(rng() * 1e9);
-  const hash2 = (ix: number, iy: number, nSeed: number): number => {
-    let h = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263) ^ Math.imul(nSeed, 1442695041);
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-  };
-  const valueNoise2 = (nx: number, ny: number, nSeed: number): number => {
-    const x0 = Math.floor(nx);
-    const y0 = Math.floor(ny);
-    const fx = nx - x0;
-    const fy = ny - y0;
-    const u = fx * fx * (3 - 2 * fx);
-    const v = fy * fy * (3 - 2 * fy);
-    const a = hash2(x0, y0, nSeed);
-    const b = hash2(x0 + 1, y0, nSeed);
-    const c = hash2(x0, y0 + 1, nSeed);
-    const d = hash2(x0 + 1, y0 + 1, nSeed);
-    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-  };
-  const fbm2 = (x: number, y: number, nSeed: number): number =>
-    valueNoise2(x, y, nSeed) * 0.62 +
-    valueNoise2(x * 2.07 + 13.7, y * 2.07 + 7.3, nSeed + 97) * 0.28 +
-    valueNoise2(x * 4.19 + 29.1, y * 4.19 + 19.4, nSeed + 193) * 0.1;
-
-  interface AnisoLobe {
-    cx: number;
-    cy: number;
-    rx: number;
-    ry: number;
-    cosA: number;
-    sinA: number;
-    strength: number;
-  }
-  const makeLobe = (
-    cx: number,
-    cy: number,
-    rx: number,
-    ry: number,
-    angleRad: number,
-    strength: number
-  ): AnisoLobe => ({
-    cx,
-    cy,
-    rx,
-    ry,
-    cosA: Math.cos(angleRad),
-    sinA: Math.sin(angleRad),
-    strength,
-  });
-  const evalLobe = (l: AnisoLobe, x: number, y: number): number => {
-    const dx = x - l.cx;
-    const dy = y - l.cy;
-    const u = (dx * l.cosA + dy * l.sinA) / l.rx;
-    const v = (-dx * l.sinA + dy * l.cosA) / l.ry;
-    const dSq = u * u + v * v;
-    return dSq >= 2.6 ? 0 : l.strength * Math.exp(-dSq * 1.45);
-  };
-
-  // Seed-varied elongated, rotated district lobes (never stamped circles)
-  const dtAngle = (rng() - 0.5) * 0.65;
-  const downtownCoreLobe = makeLobe(
-    dtX + (rng() - 0.5) * 4,
-    dtY + (rng() - 0.5) * 4,
-    24 + rng() * 6,
-    16 + rng() * 5,
-    dtAngle,
-    1.15
-  );
-  const innerMetroLobeA = makeLobe(
-    dtX - 18 + (rng() - 0.5) * 10,
-    dtY - 12 + (rng() - 0.5) * 8,
-    30 + rng() * 8,
-    19 + rng() * 5,
-    (rng() - 0.5) * 1.4,
-    0.85
-  );
-  const innerMetroLobeB = makeLobe(
-    dtX + 18 + (rng() - 0.5) * 10,
-    dtY - 14 + (rng() - 0.5) * 8,
-    28 + rng() * 8,
-    18 + rng() * 5,
-    (rng() - 0.5) * 1.4,
-    0.82
-  );
-  const midtownNorthLobe = makeLobe(
-    dtX + (rng() - 0.5) * 12,
-    dtY - 30 + (rng() - 0.5) * 8,
-    19 + rng() * 5,
-    28 + rng() * 7,
-    (rng() - 0.5) * 0.7,
-    0.78
-  );
-  const suburbanLobes: AnisoLobe[] = [
-    // West suburban town center (near hospital & arterial crossroads)
-    makeLobe(
-      62 + (rng() - 0.5) * 8,
-      68 + (rng() - 0.5) * 8,
-      23 + rng() * 6,
-      14 + rng() * 5,
-      (rng() - 0.5) * Math.PI,
-      0.86
-    ),
-    // East suburban town center
-    makeLobe(
-      196 + (rng() - 0.5) * 8,
-      74 + (rng() - 0.5) * 8,
-      22 + rng() * 7,
-      14 + rng() * 5,
-      (rng() - 0.5) * Math.PI,
-      0.84
-    ),
-    // North corridor village / suburban ridge
-    makeLobe(
-      126 + (rng() - 0.5) * 28,
-      36 + (rng() - 0.5) * 12,
-      24 + rng() * 7,
-      12 + rng() * 4,
-      (rng() - 0.5) * 0.9,
-      0.68
-    ),
-    // Northwest commuter pocket
-    makeLobe(
-      46 + (rng() - 0.5) * 16,
-      38 + (rng() - 0.5) * 14,
-      19 + rng() * 6,
-      11 + rng() * 4,
-      (rng() - 0.5) * Math.PI,
-      0.64
-    ),
-    // Far-east suburban ribbon
-    makeLobe(
-      214 + (rng() - 0.5) * 14,
-      118 + (rng() - 0.5) * 14,
-      20 + rng() * 6,
-      13 + rng() * 4,
-      (rng() - 0.5) * Math.PI,
-      0.68
-    ),
-    // West lakeshore townlet
-    makeLobe(
-      82 + (rng() - 0.5) * 14,
-      132 + (rng() - 0.5) * 10,
-      21 + rng() * 6,
-      11 + rng() * 4,
-      (rng() - 0.5) * 0.8,
-      0.7
-    ),
-  ];
-
-  const westIndLobe = makeLobe(
-    40 + (rng() - 0.5) * 5,
-    124 + (rng() - 0.5) * 6,
-    16 + rng() * 4,
-    20 + rng() * 5,
-    (rng() - 0.5) * 0.8,
-    1.0
-  );
-  const eastIndLobe = makeLobe(
-    220 + (rng() - 0.5) * 6,
-    83 + (rng() - 0.5) * 6,
-    18 + rng() * 4,
-    21 + rng() * 5,
-    (rng() - 0.5) * 0.8,
-    1.0
-  );
+  const terrainCtx = createTerrainContext(rng, dtX, dtY);
 
   const islandTileSet = new Set<number>();
   const buf: CityGridBuffers = {
@@ -285,6 +124,7 @@ export function generateNewCity(
     vStreetNames,
     highwayNames,
     shuffledStreets,
+    getBayShoreY: terrainCtx.getBayShoreY,
   };
 
   // Sync CorridorManifest early so zoning corridorBoost aligns with planned arterials & highways
@@ -302,159 +142,8 @@ export function generateNewCity(
     hYs: corridorManifest.hArterials.map((a) => a.baseCoord),
     vXs: corridorManifest.vArterials.map((a) => a.baseCoord),
   };
-  const majorArterialYs = corridorManifest.majorArterialYs;
-  const majorArterialXs = corridorManifest.majorArterialXs;
 
-  // 1. Terrain: Great Lake waterfront, Harbour Island(s), River Ravine & Escarpment
-  const getBayShoreY = (x: number) =>
-    GRID_H - 22 + Math.sin((x / GRID_W) * Math.PI * 1.5) * 14 + Math.cos(x * 0.08) * 5;
-  const islandX = Math.max(88, Math.min(148, dtX - 10 + Math.round((rng() - 0.5) * 16)));
-  const islandY = Math.min(
-    GRID_H - 5,
-    Math.max(Math.round(getBayShoreY(islandX)) + 7, GRID_H - 7)
-  );
-  const islandRx = 9.8 + rng() * 3.0;
-  const islandRy = 3.2 + rng() * 0.8;
-
-  const hasSecondIsland = rng() < 0.55;
-  const island2X = Math.min(162, dtX + 24 + Math.round(rng() * 12));
-  const island2Y = Math.min(
-    GRID_H - 5,
-    Math.max(Math.round(getBayShoreY(island2X)) + 7, GRID_H - 6)
-  );
-  const island2Rx = 6.2 + rng() * 2.2;
-  const island2Ry = 2.6 + rng() * 0.6;
-
-  for (let y = 0; y < GRID_H; y++) {
-    for (let x = 0; x < GRID_W; x++) {
-      const i = idxOf(x, y);
-      const shoreY = getBayShoreY(x);
-
-      const inMainIsland =
-        y > shoreY + 3.8 &&
-        y <= GRID_H - 2 &&
-        Math.hypot((x - islandX) / islandRx, (y - islandY) / islandRy) < 1.0;
-      const inSecondIsland =
-        hasSecondIsland &&
-        y > shoreY + 3.8 &&
-        y <= GRID_H - 2 &&
-        Math.hypot((x - island2X) / island2Rx, (y - island2Y) / island2Ry) < 1.0;
-      const isIsland = inMainIsland || inSecondIsland;
-      if (isIsland) islandTileSet.add(i);
-
-      const ravineX = Math.floor(GRID_W * 0.68) + Math.sin(y * 0.065) * 11;
-      const distRavine = Math.abs(x - ravineX);
-
-      let isWater = y > shoreY && !isIsland;
-      if (!isWater && distRavine < 2.1) {
-        isWater = true;
-      }
-
-      let elev = Math.max(2, Math.round((GRID_H - y) * 0.25 + (rng() - 0.4) * 3));
-      if (distRavine < 7) elev = Math.max(1, elev - 5);
-      if (x < 55 && y < 48) elev += 7;
-      elevArr[i] = elev;
-
-      if (isWater) {
-        zoneArr[i] = 0;
-        congArr[i] = 0;
-      } else if (isIsland) {
-        zoneArr[i] = 5;
-        densityArr[i] = 0;
-      } else {
-        // Domain-warped coordinates break up geometric circles and create organic neighbourhood fingers
-        const warpNoiseX = fbm2(x * 0.045, y * 0.045, noiseSeedA) - 0.5;
-        const warpNoiseY = fbm2(x * 0.045 + 37.2, y * 0.045 + 19.8, noiseSeedB) - 0.5;
-        const detailWarpX = fbm2(x * 0.11 + 7.1, y * 0.11 + 3.9, noiseSeedB) - 0.5;
-        const detailWarpY = fbm2(x * 0.11 + 21.4, y * 0.11 + 11.7, noiseSeedA) - 0.5;
-        const wx = x + warpNoiseX * 24 + detailWarpX * 8;
-        const wy = y + warpNoiseY * 22 + detailWarpY * 8;
-
-        const coreSignal = evalLobe(downtownCoreLobe, wx, wy);
-        const metroSignal =
-          coreSignal +
-          evalLobe(innerMetroLobeA, wx, wy) * 0.78 +
-          evalLobe(innerMetroLobeB, wx, wy) * 0.78 +
-          evalLobe(midtownNorthLobe, wx, wy) * 0.72;
-
-        let subSignal = 0;
-        for (let li = 0; li < suburbanLobes.length; li++) {
-          const s = evalLobe(suburbanLobes[li], wx, wy);
-          if (s > subSignal) subSignal = s;
-          else subSignal += s * 0.22;
-        }
-
-        // Arterial corridor affinity (ribbons of townhouses/mid-rise clustering near major roads)
-        let minArtDist = 99;
-        for (const ay of majorArterialYs) {
-          const d = Math.abs(y - ay);
-          if (d < minArtDist) minArtDist = d;
-        }
-        for (const ax of majorArterialXs) {
-          const d = Math.abs(x - ax);
-          if (d < minArtDist) minArtDist = d;
-        }
-        const corridorBoost =
-          Math.exp(-minArtDist / 5.5) *
-          (0.16 + 0.18 * fbm2(x * 0.075, y * 0.075, noiseSeedA + 311));
-
-        // Multi-scale organic settlement noise so outer towns fray naturally instead of rubber stamps
-        const organicPatch = fbm2(x * 0.068 + 11.3, y * 0.068 + 5.7, noiseSeedB + 509);
-        const fineJitter = fbm2(x * 0.16, y * 0.16, noiseSeedA + 733) - 0.5;
-
-        const urbanPotential =
-          metroSignal +
-          subSignal +
-          corridorBoost +
-          (organicPatch - 0.48) * 0.42 +
-          fineJitter * 0.14;
-
-        const indSignal =
-          Math.max(evalLobe(westIndLobe, wx, wy), evalLobe(eastIndLobe, wx, wy)) +
-          (organicPatch - 0.5) * 0.18;
-
-        const distDtRaw = Math.hypot(x - dtX, y - dtY);
-        if (coreSignal > 0.62 || (distDtRaw < 11 && urbanPotential > 0.75)) {
-          // Downtown high-density commercial & residential spine
-          const commBias = coreSignal > 0.86 || minArtDist <= 3 ? 0.58 : 0.46;
-          zoneArr[i] = rng() < commBias ? 3 : 2;
-          densityArr[i] = coreSignal > 0.9 || distDtRaw < 9 ? 3 : 2;
-        } else if (indSignal > 0.52 && urbanPotential < 0.78) {
-          // Organic employment / industrial zones
-          if (rng() < 0.76) {
-            zoneArr[i] = 4;
-            densityArr[i] = indSignal > 0.72 || rng() < 0.35 ? 2 : 1;
-          } else {
-            zoneArr[i] = 1;
-            densityArr[i] = 0;
-          }
-        } else if (urbanPotential > 0.58) {
-          // Inner-ring & major arterial commercial/residential neighbourhoods
-          if (rng() < 0.88) {
-            const commChance = minArtDist <= 2 ? 0.3 : 0.2;
-            zoneArr[i] = rng() < commChance ? 3 : 2;
-            densityArr[i] = urbanPotential > 0.82 ? 2 : 1;
-          } else {
-            zoneArr[i] = 1;
-            densityArr[i] = 0;
-          }
-        } else if (urbanPotential > 0.37) {
-          // Organic suburban pockets & village edges fading softly into undeveloped countryside
-          const edgeKeepProb = Math.min(0.84, 0.35 + (urbanPotential - 0.37) * 2.3);
-          if (rng() < edgeKeepProb) {
-            zoneArr[i] = minArtDist <= 1 && rng() < 0.16 ? 3 : 2;
-            densityArr[i] = 1;
-          } else {
-            zoneArr[i] = 1;
-            densityArr[i] = 0;
-          }
-        } else {
-          zoneArr[i] = 1;
-          densityArr[i] = 0;
-        }
-      }
-    }
-  }
+  populateTerrainIslandsAndZoning(buf, terrainCtx, corridorManifest);
 
   // Initialize reservation mask & stub registry for Reserve -> Rail First -> Skeleton -> Subdivide pipeline
   buf.reservationMask = createReservationMask(zoneArr, islandTileSet);
@@ -468,7 +157,7 @@ export function generateNewCity(
   const { airportComplex, airportAnchor } = placeAirportComplex(buf);
   placeAirportConventionCentreOnParkway(buf, pois, airportComplex);
   const { universityComplex, universityAnchor } = placeUniversityComplex(buf);
-  const { ferryTerminals, ferryCalc } = placeFerryTerminalsAndRoute(buf, pois);
+  const { ferryTerminals, ferryCalc, ferryRoutes } = placeFerryTerminalsAndRoute(buf, pois);
   placeLakeshoreMarina(buf, pois);
   buf.isPreRoadPhase = false;
 
@@ -610,6 +299,8 @@ export function generateNewCity(
     }
   }
 
+  applyAirportDistrictApron(buf, airportComplex, pois, terrainCtx.fbm2, terrainCtx.noiseSeedB);
+
   const cityPopulation = computeCityPopulation(zoneArr, densityArr);
 
   return {
@@ -715,13 +406,14 @@ export function generateNewCity(
     regionalPath: mainlinePath,
     regionalStations: allRegionalStations,
     regionalFreqPerHr: 2,
-    ferryRoute: {
+    ferryRoute: ferryRoutes[0] || {
       id: 'ferry_1',
       name: ferryCalc.isSightseeingLoop ? 'Harbour Sightseeing Loop' : 'Harbour–Island Ferry',
       isSightseeingLoop: ferryCalc.isSightseeingLoop,
       terminals: ferryTerminals,
       waterPath: ferryCalc.path,
     },
+    ferryRoutes,
     ferryTerminals,
     ferryWaterPath: ferryCalc.path,
     beachTiles,

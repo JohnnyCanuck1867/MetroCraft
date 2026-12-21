@@ -8,10 +8,7 @@ import {
   isSurfaceRoadTier,
 } from '../../types/game';
 import { idxOf, inBounds } from '../cityGenerator';
-import {
-  getEffectiveSurfaceRoadTierAt,
-  getOverpassCrossingRoadTier,
-} from '../routing/roadLanesAndStreetcar';
+import { getOverpassCrossingRoadTier } from '../routing/roadLanesAndStreetcar';
 import {
   CameraState,
   MAJOR_HIGHWAY_FOUR_LANE_POP,
@@ -126,173 +123,289 @@ export function renderHighwaysAndRamps(
     }
     ctx.restore();
 
-    // Draw orthogonal bridge decks (grade 1 & 2, including over 45° bends) and main interchange (grade 3) on top
-    const startOX = Math.max(0, minX - 1);
-    const endOX = Math.min(GRID_W - 1, maxX + 1);
-    const startOY = Math.max(0, minY - 1);
-    const endOY = Math.min(GRID_H - 1, maxY + 1);
+    // Helper: trace a closed polygon wrapping a polyline at ±halfW using synchronized miter offsets
+    const computeOffsetVertices = (pts: { x: number; y: number }[], off: number) => {
+      const n = pts.length;
+      const out: { x: number; y: number }[] = [];
+      if (n < 2) return out;
+      const norms: { x: number; y: number }[] = [];
+      for (let i = 0; i < n - 1; i++) {
+        const dx = pts[i + 1].x - pts[i].x;
+        const dy = pts[i + 1].y - pts[i].y;
+        const len = Math.hypot(dx, dy) || 1;
+        norms.push({ x: -dy / len, y: dx / len });
+      }
+      for (let i = 0; i < n; i++) {
+        let ox = 0;
+        let oy = 0;
+        if (i === 0) {
+          ox = norms[0].x * off;
+          oy = norms[0].y * off;
+        } else if (i === n - 1) {
+          ox = norms[n - 2].x * off;
+          oy = norms[n - 2].y * off;
+        } else {
+          const n0 = norms[i - 1];
+          const n1 = norms[i];
+          const bx = n0.x + n1.x;
+          const by = n0.y + n1.y;
+          const bLen = Math.hypot(bx, by);
+          if (bLen > 1e-4) {
+            const ux = bx / bLen;
+            const uy = by / bLen;
+            const denom = ux * n1.x + uy * n1.y;
+            const mLen = Math.abs(denom) > 0.35 ? off / denom : off;
+            ox = ux * mLen;
+            oy = uy * mLen;
+          } else {
+            ox = n1.x * off;
+            oy = n1.y * off;
+          }
+        }
+        out.push({ x: pts[i].x * T + ox, y: pts[i].y * T + oy });
+      }
+      return out;
+    };
+
+    const traceRibbonPolygon = (pts: { x: number; y: number }[], halfW: number) => {
+      const upper = computeOffsetVertices(pts, halfW);
+      const lower = computeOffsetVertices(pts, -halfW);
+      if (upper.length < 2 || lower.length < 2) return false;
+      ctx.beginPath();
+      ctx.moveTo(upper[0].x, upper[0].y);
+      for (let i = 1; i < upper.length; i++) ctx.lineTo(upper[i].x, upper[i].y);
+      for (let i = lower.length - 1; i >= 0; i--) ctx.lineTo(lower[i].x, lower[i].y);
+      ctx.closePath();
+      return true;
+    };
+
+    const hwyHPoly = gameState.highwayPolylines.find((h) => h.axis === 'H')?.points;
+    const hwyVPoly = gameState.highwayPolylines.find((h) => h.axis === 'V')?.points;
+    const clipHalfW = 1.5 * T + 3.0;
+
+    // Draw unified overpass bridge decks (grade 1 & 2) clipped flush to the 3.0T mitered highway ribbon
+    const startOX = Math.max(0, minX - 2);
+    const endOX = Math.min(GRID_W - 1, maxX + 2);
+    const startOY = Math.max(0, minY - 2);
+    const endOY = Math.min(GRID_H - 1, maxY + 2);
+    const visitedOverpass = new Set<number>();
+
+    const isSameGradeCrossing = (tx: number, ty: number, grade: 1 | 2): boolean => {
+      if (!inBounds(tx, ty)) return false;
+      const ti = idxOf(tx, ty);
+      return gameState.roadTierArr[ti] === 5 && gameState.roadGradeArr[ti] === grade;
+    };
+
     for (let y = startOY; y <= endOY; y++) {
       for (let x = startOX; x <= endOX; x++) {
         const i = idxOf(x, y);
+        if (visitedOverpass.has(i)) continue;
         if (gameState.roadTierArr[i] !== 5) continue;
         const grade = gameState.roadGradeArr[i];
         if (grade !== 1 && grade !== 2) continue;
-        const px = x * T;
-        const py = y * T;
-        const hwyAxis = gameState.roadAxisArr[i];
-        const isDiagDeck = hwyAxis === 'NW' || hwyAxis === 'NE';
+
         const surfAboveH = grade === 1;
         const crossTier = getOverpassCrossingRoadTier(gameState, x, y);
         const isDivCross = isDividedTwoTileRoadTier(crossTier);
-        const southIsCrossDiv =
-          isDivCross &&
-          y + 1 < GRID_H &&
-          isDividedTwoTileRoadTier(getEffectiveSurfaceRoadTierAt(gameState, x, y + 1));
-        const northIsCrossDiv =
-          isDivCross &&
-          y > 0 &&
-          isDividedTwoTileRoadTier(getEffectiveSurfaceRoadTierAt(gameState, x, y - 1));
-        const eastIsCrossDiv =
-          isDivCross &&
-          x + 1 < GRID_W &&
-          isDividedTwoTileRoadTier(getEffectiveSurfaceRoadTierAt(gameState, x + 1, y));
-        const westIsCrossDiv =
-          isDivCross &&
-          x > 0 &&
-          isDividedTwoTileRoadTier(getEffectiveSurfaceRoadTierAt(gameState, x - 1, y));
 
-        const isWbDeck = surfAboveH && southIsCrossDiv && !northIsCrossDiv;
-        const isEbDeck = surfAboveH && northIsCrossDiv && !southIsCrossDiv;
-        const isSbDeck = !surfAboveH && eastIsCrossDiv && !westIsCrossDiv;
-        const isNbDeck = !surfAboveH && westIsCrossDiv && !eastIsCrossDiv;
+        // Determine unified deck width (1 or 2 tiles) across divided carriageways
+        let wStart = surfAboveH ? y : x;
+        let wEnd = wStart;
+        if (isDivCross) {
+          if (surfAboveH) {
+            if (
+              wStart > 0 &&
+              isSameGradeCrossing(x, wStart - 1, 1) &&
+              isDividedTwoTileRoadTier(getOverpassCrossingRoadTier(gameState, x, wStart - 1))
+            ) {
+              wStart--;
+            }
+            if (
+              wEnd + 1 < GRID_H &&
+              isSameGradeCrossing(x, wEnd + 1, 1) &&
+              isDividedTwoTileRoadTier(getOverpassCrossingRoadTier(gameState, x, wEnd + 1)) &&
+              wEnd - wStart < 1
+            ) {
+              wEnd++;
+            }
+          } else {
+            if (
+              wStart > 0 &&
+              isSameGradeCrossing(wStart - 1, y, 2) &&
+              isDividedTwoTileRoadTier(getOverpassCrossingRoadTier(gameState, wStart - 1, y))
+            ) {
+              wStart--;
+            }
+            if (
+              wEnd + 1 < GRID_W &&
+              isSameGradeCrossing(wEnd + 1, y, 2) &&
+              isDividedTwoTileRoadTier(getOverpassCrossingRoadTier(gameState, wEnd + 1, y)) &&
+              wEnd - wStart < 1
+            ) {
+              wEnd++;
+            }
+          }
+        }
 
-        const sameLeft =
-          isDiagDeck &&
-          surfAboveH &&
-          x > 0 &&
-          gameState.roadTierArr[idxOf(x - 1, y)] === 5 &&
-          gameState.roadGradeArr[idxOf(x - 1, y)] === 1;
-        const sameRight =
-          isDiagDeck &&
-          surfAboveH &&
-          x + 1 < GRID_W &&
-          gameState.roadTierArr[idxOf(x + 1, y)] === 5 &&
-          gameState.roadGradeArr[idxOf(x + 1, y)] === 1;
-        const sameUp =
-          isDiagDeck &&
-          !surfAboveH &&
-          y > 0 &&
-          gameState.roadTierArr[idxOf(x, y - 1)] === 5 &&
-          gameState.roadGradeArr[idxOf(x, y - 1)] === 2;
-        const sameDown =
-          isDiagDeck &&
-          !surfAboveH &&
-          y + 1 < GRID_H &&
-          gameState.roadTierArr[idxOf(x, y + 1)] === 5 &&
-          gameState.roadGradeArr[idxOf(x, y + 1)] === 2;
-        const extLeft = isDiagDeck && surfAboveH && !sameLeft ? T * 0.72 : 0;
-        const extRight = isDiagDeck && surfAboveH && !sameRight ? T * 0.72 : 0;
-        const extUp = isDiagDeck && !surfAboveH && !sameUp ? T * 0.72 : 0;
-        const extDown = isDiagDeck && !surfAboveH && !sameDown ? T * 0.72 : 0;
+        // Collect all crossing tiles along the span (handles wide 45° segments cleanly)
+        let spanMin = surfAboveH ? x : y;
+        let spanMax = spanMin;
+        for (let w = wStart; w <= wEnd; w++) {
+          let p = surfAboveH ? x : y;
+          while (p > 0 && isSameGradeCrossing(surfAboveH ? p - 1 : w, surfAboveH ? w : p - 1, grade)) {
+            p--;
+          }
+          if (p < spanMin) spanMin = p;
+          p = surfAboveH ? x : y;
+          while (
+            p + 1 < (surfAboveH ? GRID_W : GRID_H) &&
+            isSameGradeCrossing(surfAboveH ? p + 1 : w, surfAboveH ? w : p + 1, grade)
+          ) {
+            p++;
+          }
+          if (p > spanMax) spanMax = p;
+        }
+        for (let w = wStart; w <= wEnd; w++) {
+          for (let p = spanMin; p <= spanMax; p++) {
+            visitedOverpass.add(idxOf(surfAboveH ? p : w, surfAboveH ? w : p));
+          }
+        }
+
+        const ribbonPts = surfAboveH ? hwyVPoly : hwyHPoly;
+        const deckPad = isDivCross ? 0 : 4;
+        const spanPad = 2.2 * T;
+        const unifiedDiv = isDivCross && wEnd > wStart;
+
+        ctx.save();
+        if (ribbonPts && traceRibbonPolygon(ribbonPts, clipHalfW)) {
+          ctx.clip();
+        }
 
         ctx.fillStyle = '#334155';
         ctx.strokeStyle = '#cbd5e1';
-        ctx.lineWidth = 1.6;
-        if (surfAboveH) {
-          const deckX = px - extLeft;
-          const deckW = T + 0.5 + extLeft + extRight;
-          const deckTop = isEbDeck ? py : py + 4;
-          const deckBot = isWbDeck ? py + T + 0.5 : py + T - 4;
-          ctx.fillRect(deckX, deckTop, deckW, deckBot - deckTop);
-          ctx.beginPath();
-          if (!isEbDeck) {
-            ctx.moveTo(deckX, py + 4);
-            ctx.lineTo(deckX + deckW, py + 4);
-          }
-          if (!isWbDeck) {
-            ctx.moveTo(deckX, py + T - 4);
-            ctx.lineTo(deckX + deckW, py + T - 4);
-          }
-          ctx.stroke();
-        } else {
-          const deckY = py - extUp;
-          const deckH = T + 0.5 + extUp + extDown;
-          const deckLeft = isNbDeck ? px : px + 4;
-          const deckRight = isSbDeck ? px + T + 0.5 : px + T - 4;
-          ctx.fillRect(deckLeft, deckY, deckRight - deckLeft, deckH);
-          ctx.beginPath();
-          if (!isNbDeck) {
-            ctx.moveTo(px + 4, deckY);
-            ctx.lineTo(px + 4, deckY + deckH);
-          }
-          if (!isSbDeck) {
-            ctx.moveTo(px + T - 4, deckY);
-            ctx.lineTo(px + T - 4, deckY + deckH);
-          }
-          ctx.stroke();
-        }
+        ctx.lineWidth = 1.8;
 
-        if (isDivCross && cam.zoom >= 0.45) {
-          const deckX = surfAboveH ? px - extLeft : px;
-          const deckW = surfAboveH ? T + 0.5 + extLeft + extRight : T + 0.5;
-          const deckY = !surfAboveH ? py - extUp : py;
-          const deckH = !surfAboveH ? T + 0.5 + extUp + extDown : T + 0.5;
-          ctx.strokeStyle = isConcessionRoadTier(crossTier) ? '#f59e0b' : '#eab308';
-          ctx.lineWidth = crossTier === 8 ? 1.8 : 1.5;
-          if (isWbDeck) {
+        if (surfAboveH) {
+          const deckX0 = spanMin * T - spanPad;
+          const deckX1 = (spanMax + 1) * T + spanPad;
+          const deckY0 = wStart * T + deckPad;
+          const deckY1 = (wEnd + 1) * T - deckPad;
+          ctx.fillRect(deckX0, deckY0, deckX1 - deckX0, deckY1 - deckY0);
+          ctx.beginPath();
+          ctx.moveTo(deckX0, deckY0);
+          ctx.lineTo(deckX1, deckY0);
+          ctx.moveTo(deckX0, deckY1);
+          ctx.lineTo(deckX1, deckY1);
+          ctx.stroke();
+
+          if (unifiedDiv && cam.zoom >= 0.45) {
+            const medY = (wStart + 1) * T;
+            ctx.strokeStyle = isConcessionRoadTier(crossTier) ? '#f59e0b' : '#eab308';
+            ctx.lineWidth = crossTier === 8 ? 1.8 : 1.5;
             ctx.beginPath();
-            ctx.moveTo(deckX, py + T);
-            ctx.lineTo(deckX + deckW, py + T);
+            ctx.moveTo(deckX0, medY);
+            ctx.lineTo(deckX1, medY);
             ctx.stroke();
-          } else if (isSbDeck) {
-            ctx.beginPath();
-            ctx.moveTo(px + T, deckY);
-            ctx.lineTo(px + T, deckY + deckH);
-            ctx.stroke();
-          }
-          if (cam.zoom >= 0.72) {
+            if (cam.zoom >= 0.72 && crossTier !== 7) {
+              ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+              ctx.lineWidth = 1;
+              ctx.setLineDash([4, 5]);
+              const laneOffs =
+                crossTier === 8
+                  ? [0.625 * T, 1.375 * T]
+                  : crossTier === 4
+                  ? [0.34 * T, 0.68 * T, 1.32 * T, 1.66 * T]
+                  : [0.5 * T, 1.5 * T];
+              for (const off of laneOffs) {
+                ctx.beginPath();
+                ctx.moveTo(deckX0, wStart * T + off);
+                ctx.lineTo(deckX1, wStart * T + off);
+                ctx.stroke();
+              }
+              ctx.setLineDash([]);
+            }
+          } else if (isDivCross && cam.zoom >= 0.72 && crossTier !== 7) {
             ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
             ctx.lineWidth = 1;
             ctx.setLineDash([4, 5]);
-            const isWideDiv = crossTier === 4;
-            const offsets =
-              crossTier === 7
-                ? []
-                : crossTier === 8
-                ? [isWbDeck || isSbDeck ? T * 0.625 : T * 0.375]
-                : isWideDiv
-                ? [T * 0.34, T * 0.68]
-                : [T * 0.5];
-            for (const off of offsets) {
+            const laneOffs = crossTier === 4 ? [0.34 * T, 0.68 * T] : [0.5 * T];
+            for (const off of laneOffs) {
               ctx.beginPath();
-              if (surfAboveH) {
-                ctx.moveTo(deckX, py + off);
-                ctx.lineTo(deckX + deckW, py + off);
-              } else {
-                ctx.moveTo(px + off, deckY);
-                ctx.lineTo(px + off, deckY + deckH);
-              }
+              ctx.moveTo(deckX0, wStart * T + off);
+              ctx.lineTo(deckX1, wStart * T + off);
               ctx.stroke();
             }
             ctx.setLineDash([]);
+          } else if (crossTier === 2 && cam.zoom >= 0.8) {
+            ctx.strokeStyle = 'rgba(234, 179, 8, 0.65)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(deckX0, wStart * T + T / 2);
+            ctx.lineTo(deckX1, wStart * T + T / 2);
+            ctx.stroke();
           }
-        } else if (crossTier === 2 && cam.zoom >= 0.8) {
-          const deckX = surfAboveH ? px - extLeft : px;
-          const deckW = surfAboveH ? T + 0.5 + extLeft + extRight : T + 0.5;
-          const deckY = !surfAboveH ? py - extUp : py;
-          const deckH = !surfAboveH ? T + 0.5 + extUp + extDown : T + 0.5;
-          ctx.strokeStyle = 'rgba(234, 179, 8, 0.65)';
-          ctx.lineWidth = 1;
+        } else {
+          const deckY0 = spanMin * T - spanPad;
+          const deckY1 = (spanMax + 1) * T + spanPad;
+          const deckX0 = wStart * T + deckPad;
+          const deckX1 = (wEnd + 1) * T - deckPad;
+          ctx.fillRect(deckX0, deckY0, deckX1 - deckX0, deckY1 - deckY0);
           ctx.beginPath();
-          if (surfAboveH) {
-            ctx.moveTo(deckX, py + T / 2);
-            ctx.lineTo(deckX + deckW, py + T / 2);
-          } else {
-            ctx.moveTo(px + T / 2, deckY);
-            ctx.lineTo(px + T / 2, deckY + deckH);
-          }
+          ctx.moveTo(deckX0, deckY0);
+          ctx.lineTo(deckX0, deckY1);
+          ctx.moveTo(deckX1, deckY0);
+          ctx.lineTo(deckX1, deckY1);
           ctx.stroke();
+
+          if (unifiedDiv && cam.zoom >= 0.45) {
+            const medX = (wStart + 1) * T;
+            ctx.strokeStyle = isConcessionRoadTier(crossTier) ? '#f59e0b' : '#eab308';
+            ctx.lineWidth = crossTier === 8 ? 1.8 : 1.5;
+            ctx.beginPath();
+            ctx.moveTo(medX, deckY0);
+            ctx.lineTo(medX, deckY1);
+            ctx.stroke();
+            if (cam.zoom >= 0.72 && crossTier !== 7) {
+              ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+              ctx.lineWidth = 1;
+              ctx.setLineDash([4, 5]);
+              const laneOffs =
+                crossTier === 8
+                  ? [0.625 * T, 1.375 * T]
+                  : crossTier === 4
+                  ? [0.34 * T, 0.68 * T, 1.32 * T, 1.66 * T]
+                  : [0.5 * T, 1.5 * T];
+              for (const off of laneOffs) {
+                ctx.beginPath();
+                ctx.moveTo(wStart * T + off, deckY0);
+                ctx.lineTo(wStart * T + off, deckY1);
+                ctx.stroke();
+              }
+              ctx.setLineDash([]);
+            }
+          } else if (isDivCross && cam.zoom >= 0.72 && crossTier !== 7) {
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([4, 5]);
+            const laneOffs = crossTier === 4 ? [0.34 * T, 0.68 * T] : [0.5 * T];
+            for (const off of laneOffs) {
+              ctx.beginPath();
+              ctx.moveTo(wStart * T + off, deckY0);
+              ctx.lineTo(wStart * T + off, deckY1);
+              ctx.stroke();
+            }
+            ctx.setLineDash([]);
+          } else if (crossTier === 2 && cam.zoom >= 0.8) {
+            ctx.strokeStyle = 'rgba(234, 179, 8, 0.65)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(wStart * T + T / 2, deckY0);
+            ctx.lineTo(wStart * T + T / 2, deckY1);
+            ctx.stroke();
+          }
         }
+
+        ctx.restore();
       }
     }
 

@@ -138,6 +138,8 @@ export interface POI {
   x: number;
   y: number;
   rect?: { x: number; y: number; w: number; h: number };
+  secondaryRect?: { x: number; y: number; w: number; h: number };
+  bisectAxis?: 'H' | 'V';
   waterRect?: { x: number; y: number; w: number; h: number };
   tiles?: TileCoord[];
   type: string;
@@ -719,6 +721,7 @@ export interface GameState {
   regionalStations: { x: number; y: number; name: string; isUnion?: boolean }[];
   regionalFreqPerHr: number;
   ferryRoute: FerryRoute;
+  ferryRoutes?: FerryRoute[];
   ferryTerminals: { x: number; y: number; name: string }[];
   ferryWaterPath: TileCoord[];
   beachTiles?: TileCoord[];

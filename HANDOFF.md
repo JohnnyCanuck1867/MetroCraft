@@ -1,108 +1,186 @@
-From: AISTUDIO_LAPTOP
+From: AISTUDIO_MOBILE
 
 # HANDOFF.md — Session Handoff
 
-- **App Version:** `Beta 1.13.8` (`1.13.8`, single source in `src/version.ts`, synced across `metadata.json`, `index.html`, `AGENTS.md`, `PROJECT_STATE.md`)
-- **Last Session Focus:** **Portlands U-Loop Depth/Access, Airport Airside Apron Guard & Arterial Bypass Cleanup** + **Waterfront / Historic Market Plan** (`Beta 1.13.8`).
-- **Current Build Status:** **Verified cleanly** (`compile_applet` + `lint_applet` green; 30/30 seeds pass with `0` port `> 4`-tile access violations, `0` shallow lakefront U-loops, `0` airside apron streets, `0` close parallel divided corridors near airports, and `0` disconnected road networks).
-- **Immediate Next Step:** Waiting on user **`"Go"`** to implement the **Waterfront Tight-Grid Growth + Twin-Block Historic Market District** batch (exact target files & design decisions recorded below), or optional File Split Batch 2 (`airportGen.ts` `1,242` lines & `portGen.ts` `1,143` lines).
+- **App Version:** `Beta 1.13.8` (`1.13.8`, single source in `src/version.ts`)
+- **Last Session Focus:** **File Split Batch 4 — `corridorAStar.ts`, `useRouteBuilder.ts`, `cityGenerator.ts`, `civicAndSchoolGen.ts` (Pure Move)** (`Beta 1.13.8`), following **Batch 7** through **File Split Batch 3**.
+- **Current Build Status:** **Verified cleanly** (`compile_applet` + `lint_applet` green; `30/30` exact SHA-256 city parity; all re-exports verified via `tsx`).
+- **Immediate Next Step:** Visual/spot check of the pure-move batches (`StationBoxEditor` corner pods, stop recommender, route builder/fleet actions, A* pathing), then either discuss the **Neighbourhood Map Overlay** or split the next watchlist batch (`App.tsx`, `BuildNetworkPanel.tsx`, `trackCurveGeometry.ts`, `islandAndBeachGen.ts`, `loopClosure.ts`, `trackCorridorPlanning.ts`, `genHelpers.ts`).
 
 ---
 
-## Session Summary — Portlands Setback & 45° Diagonal Overpasses (`Beta 1.13.8`)
+## Session Summary — File Split Batch 2: Airport & Port Generators (`Beta 1.13.8`)
 
-### 1. Modified Files (`Keep` / Targeted Fixes)
-- `src/engine/city/portGen.ts` (**Keep**, `706` lines): Refactored lakefront Portlands generation (`placePortComplex`) to expand inland northward row by row from the Great Lake shoreline until abutting an existing main network road (`roadTierArr >= 1 && <= 4`), removing artificial/erroneous `Portway Ave` stamping and incorrect 4-lane arterial widening/transitions.
-- `src/engine/render/renderWorldBase.ts` (**Keep**, `1,347` lines): Upgraded bridge deck rendering for 45-degree diagonal highway overpasses (`NW`/`NE`, `roadTierArr === 5 && grade === 1 | 2`) to match diagonal highway ribbon geometry cleanly rather than mismatched axis-aligned rectangular boxes.
-- `src/types/game.ts` & `src/engine/city/airportGen.ts` (**Keep**): Verified airport die-roll midfield road width (1 or 2 tiles) and opposing terminal wing placement.
+### 1. Modified & Split Files (Pure Move — Zero Behavior Change)
+- `src/engine/city/airportGen.ts` (**Split**, `1,242 -> 281` lines): Thin coordinator retaining all existing re-exports (`AirportClearwayCheckOptions`, `AirportClearwayResult`, `AirportTransitBuildKind`, `checkAirportClearway`, `getAirportClearwayZoneAt`, `findAirportExpansionPlan`) and `placeAirportComplex(buf)` (dice-roll tree, exact `rng()` call order, secondary `separate_pair` handling, legacy curb loop, return object).
+- `src/engine/city/airportLayoutScan.ts` (**New**, `802` lines): Extracted `AirportLayoutKind`, `AirportLoopSpec`, `AirportCandidate`, `findLongestFlatSpan`, `isNearHighwayOrWater`, `buildAirportLayoutAt`, `hasDirectThruRoadTouch`, and `scanAirportCandidates`.
+- `src/engine/city/airportStamp.ts` (**New**, `286` lines): Extracted `StampAirportContext` and `stampAirportCandidate` (tile stamping, midfield bisecting road, dual CCW one-way loops + two-way exit stems, clearways & airside apron shoulder guard, `registerAirportParkwayAndStubs` / legacy `pruneDeadEndStreets`).
+- `src/engine/city/portGen.ts` (**Split**, `1,143 -> 497` lines): Retained `placePortComplex(buf)` (lakefront + riverfront fallback) and re-exports `alignPortInternalSpurs` & `enforcePortRoadAccess` from `./portAccessAndAlign` (zero external import edits needed).
+- `src/engine/city/portAccessAndAlign.ts` (**New**, `668` lines): Extracted `alignPortInternalSpurs` and `enforcePortRoadAccess`.
 
-### 2. Verification & Build
-- **Build & Lint:** Co-executed `compile_applet` + `lint_applet` verified completely green with zero TypeScript or build errors.
-- **Immediate Next Step:** User visual verification in-app.
+### 2. Verification
+- **30-Seed SHA-256 Parity (`seeds = 1001 + i * 7919`):** `30/30` **identical byte-for-byte** (covers `single`, `midfield_unified`, `midfield_pair`, `separate_pair`, `lakefront`, `riverfront`).
+- **Build & Lint:** Co-executed `compile_applet` + `lint_applet` (`tsc --noEmit`) green with zero errors.
 
----
-
-## Session Summary — Portlands Alignment, Airport Clearways/Service & SpeedDrum Ruler (`Beta 1.13.8`)
-
-### 1. Modified Files & Line Counts (`Keep`)
-- `src/engine/cityGenerator.ts` (**Keep**, `749` lines): Moved `placePortComplex(buf)` from Phase 1A to post-Phase-3 (`subdivideSuperblocksAndConnectStubs`), right before `alignPortInternalSpurs(buf, portComplex)`.
-- `src/engine/city/portGen.ts` (**Keep**, `854` lines): Scans lakefront port footprints northward row-by-row to flush-abut an existing continuous E-W road (`4–10` tiles deep, `<= 1` tile vertical jog, no cut E-W cross streets), and updated `alignPortInternalSpurs` (`tryShiftLocalNorthSeg`) to snap or align `±2`-tile N-S corridors inline with U-loop arms while preserving E-W streets.
-- `src/engine/city/airportClearway.ts` (**Keep**, `297` lines): Removed all long-edge lateral clearway exclusions (`getAirportClearwayZoneAt`, `collectClearwayIndicesForRunways`), keeping exclusions (`1–3` / `4–5`) strictly off short runway ends; added `manhattanDistToRect` & `isTileServingAirportTerminal`.
-- `src/engine/render/renderWorldComplexes.ts` (**Keep — Flagged for Split**, `1,278` lines): Split each `3`-tile runway strip into an outer `2`-tile (`170 m`) runway + inner `1`-tile terminal-facing concrete apron/taxiway with yellow taxi markings & exit connectors.
-- `src/engine/sim/simDemandAndTod.ts` (`405` lines), `src/engine/sim/simEconomyAndReputation.ts` (`678` lines), `src/engine/stopPlacement.ts` (`1,178` lines — flagged >1k): Zeroed `z === 6` passenger demand on runway-only tiles (`airportRunwayOnlySet`), required terminal-side proximity in landmark reputation checks, and guarded airport `poiBonus` with `isTileServingAirportTerminal`.
-- `src/components/console/SpeedDrum.tsx` (**Keep**, `532` lines), `src/components/UtilityDrawer.tsx` (`765` lines), `src/hooks/useKeyboardShortcuts.ts` (`656` lines): Rebuilt `SpeedDrum` into a `0–6×` ruler wheel (`1/8` black, `1/4` blue, `1/2` red, integer green ticks; `[Pause]`, `0.5`, `1–6` labels; tap-to-tick / hold-to-glide `−`/`+`; eighth/tenth soft-snap; exported `roundToRulerSnapTarget`, `stepSpeedTick`, `formatSpeedFactor`) paired with a split `44px` bottom column featuring live `LcdWell` telemetry above a compact `1×` button.
-
-### 2. Verification & Observations
-- **30-Seed & Build/Lint Verification:** `24` lakefront + `6` riverfront ports (`0` depth violations, `0` isolated road clusters across all `30` seeds, `18` continuous N-S U-arms aligned with only `3` edge-constrained `±2` misses), `0` long-edge airport clearway blocks, `0` terminal service or runway demand leaks; `compile_applet` + `lint_applet` both green.
-- **Line-Count Flag:** `renderWorldComplexes.ts` reached `1,278` lines (above `1,250` split trigger) and `stopPlacement.ts` sits at `1,178` lines; defer splitting to a dedicated pure-move batch per `AGENTS.md`.
+### 3. Remaining `> 1,000`-Line Watchlist
+- `src/engine/stopPlacement.ts` (`1,178`), `src/components/StationBoxEditor.tsx` (`1,151`), `src/engine/routing/corridorAStar.ts` (`1,148`), `src/hooks/useRouteBuilder.ts` (`1,146`), `src/App.tsx` (`1,103`), `src/components/panels/BuildNetworkPanel.tsx` (`1,093`), `src/engine/tracks/trackCurveGeometry.ts` (`1,092`), `src/engine/city/islandAndBeachGen.ts` (`1,076`), `src/engine/routing/loopClosure.ts` (`1,070`), `src/engine/tracks/trackCorridorPlanning.ts` (`1,047`).
 
 ---
 
-## Session Summary — SpeedDeck Square Bays, Tier-2 Portlands U-Loop & Split Planning (`Beta 1.13.8`)
-
-### 1. Modified Files & Line Counts (`Keep`)
-- `src/components/console/SpeedDrum.tsx` (**Keep**, `536` lines): Thickened bezel (`h-[40px]`), widened unit scale (`88px`), flipped color-coded ticks to the upper edge directly beneath the amber indicator pointer, and enlarged lower-half `Pause`/`0.5`/`1–6` labels (`11px`/`12px`).
-- `src/components/UtilityDrawer.tsx` (**Keep**, `765` lines): Widened speed popover (`w-[178px]`) with `h-[48px]` bottom row so Pause, combined `LCD + 1×`, and Play are square bays.
-- `src/engine/city/portGen.ts` (**Keep**, `859` lines) & `src/engine/render/renderWorldBase.ts` (**Keep**, `1,347` lines): Removed middle lakefront Portlands prong (`2`-arm U-loop), stamped internal lakefront/riverfront U-loops as `Tier 2` Collectors (with `alignPortInternalSpurs` updated for `Tier 1/2`), and enabled `Tier 2` yellow centerlines from `cam.zoom >= 0.65`.
-- `PROJECT_STATE.md` (**Keep**): Saved `Historic Market / Distillery District` POI under Future Plans and synced updated specs/line counts.
-
-### 2. Verification & Next Step
-- **Verification:** `24` lakefront + `6` riverfront ports verified (`0` 3-prong ports, `0` non-`Tier 2` U-arms, `0` isolated road clusters across `30` seeds); `compile_applet` + `lint_applet` green.
-- **Next Step:** Awaiting `"Go"` on File Split Batch 1 (`renderWorldBase.ts` + `renderWorldComplexes.ts`) and/or tight-grid waterfront growth & airport-arterial clearance.
+## Prior Context (Preserved from `AISTUDIO_LAPTOP`)
+- **File Split Batch 1 (Renderers):** `renderWorldBase.ts` (`1,347 -> 203`), `renderRegionalRail.ts` (`151 -> 220`), `renderSurfaceRoads.ts` (`739`), `renderHighwaysAndRamps.ts` (`405`), `renderWorldComplexes.ts` (`1,278 -> 498`), `renderCivicAndPortComplexes.ts` (`796`). Visual verification gate still noted as pending by user.
+- **Portlands / Airport / Bypasses:** `portGen` post-Phase-3 with `2`-arm `Tier 2` U-loop and `enforcePortRoadAccess` post-Phase-4 (`0` tiles `> 4` Manhattan tiles); `airportClearway` short-ends only + `2+1` runway/apron split + `simDemandAndTod`/`simEconomyAndReputation`/`stopPlacement` terminal-only demand; `corridorManifest` & `superblockSubdiv` arterial bypass clearance.
+- **SpeedDrum UI:** `0–6×` ruler wheel + square bays.
 
 ---
 
-## Session Summary — Pure-Move File Split Batch 1: Renderers (`Beta 1.13.8`)
+## Session Summary — Batch 2: Overpass, Campus Junction & Airport Road Polish (`Beta 1.13.8`)
 
-### 1. Modified & Split Files (Pure Move — Zero Logic Changes)
-- `src/engine/render/renderWorldBase.ts` (**Split**, `1,347 -> 203` lines): Retained terrain, water, zones, overlays (`1A`), island footpaths (`1A-ii`), `scRowSet`, `beachSet`, and `hasHwyPolylines`; now delegates in exact original draw order to `renderRegionalRailUnderRoads`, `renderSurfaceRoads`, `renderHighwaysAndRamps`, `renderRoadLabels`, and `renderWorldComplexes`. Exported `renderWorldBase` signature unchanged (`src/engine/renderer.ts`).
-- `src/engine/render/renderRegionalRail.ts` (**Keep / Consolidated**, `151 -> 220` lines): Added exported `renderRegionalRailUnderRoads(ctx, gameState, opts, bounds)` (former `renderWorldBase` Section `1B`) above existing `renderRegionalRail` post-road crossing overlays.
-- `src/engine/render/renderSurfaceRoads.ts` (**New**, `739` lines): Extracted surface roads, diagonal `1↔2` tapers, highway fallback/overpass decks, `90°` collector bends, crosswalks, and RR stop bars (`renderWorldBase` Section `1C`) as `export function renderSurfaceRoads`.
-- `src/engine/render/renderHighwaysAndRamps.ts` (**New**, `405` lines): Extracted mitered `Tier 5` provincial highway ribbons, orthogonal/diagonal overpass decks, grade-`3` interchanges, and split-lane `2×2` curved ramps (`renderWorldBase` Sections `1d` & `1a`) as `export function renderHighwaysAndRamps`.
-- `src/engine/render/renderWorldComplexes.ts` (**Split**, `1,278 -> 498` lines): Retained Airport (`2+1` runway/apron), barrier fences, one-way chevrons, University, and High/Grade Schools (`1b`–`1d`), delegating Civic POIs and Port/Harbour via `renderCivicAndPortComplexes`. Exported `renderWorldComplexes` signature unchanged.
-- `src/engine/render/renderCivicAndPortComplexes.ts` (**New**, `796` lines): Extracted Multi-Tile Civic POIs (`1e`) and navy-outlined Port/Harbour piers & freighters (`1f`) as `export function renderCivicAndPortComplexes`.
-- `PROJECT_STATE.md` (**Keep**): Synced File Map & Oversized Module Splits status with exact resulting line counts.
+### 1. Modified Files (`Keep`)
+- `src/engine/city/corridorManifest.ts`: Added `±4` bend-transition clearance around non-ramp crossing arterials (`nonRampXs` / `nonRampYs`) in `hForbidden` / `vForbidden` so primary arterials cross highways either fully straight or fully `45°`.
+- `src/engine/city/superblockSubdiv.ts`: Added `isNearBendTransition` (`±2` tiles around highway `axisByPos` transitions) to skip placing non-pinned Phase 3 local/collector streets mid-bend, plus a `universityTileSet`-scoped `1`-tile parallel sliver guard inside `canStampSubdivLand`.
+- `src/engine/render/renderHighwaysAndRamps.ts`: Replaced blunt per-tile overpass rectangles with unified single/divided bridge decks clipped flush to the exact `3.0T + 5px` mitered highway ribbon polygon (`computeOffsetVertices` / `traceRibbonPolygon`); removed unused `getEffectiveSurfaceRoadTierAt` import.
+- `src/engine/city/campusAndPoiGen.ts`: Pruned isolated `deg <= 1` campus-loop tip teeth after stamping `loopTiles`.
+- `src/engine/city/airportParkwayStubs.ts`: Pruned isolated `deg <= 1` `curbLoopTiles` teeth hanging off concave L-terminal corners (unmarking `airportFrontageSet` / `MASK_MACRO_FRONTAGE`).
+- `src/engine/city/airportLayoutScan.ts`: Added mild `-35` penalty in `scoreCandidate` when a planned arterial runs flush against a runway's outer edge with zero shoulder.
+- `src/engine/render/renderTransitInfra.ts`: Wrapped long `convention` POI names (`> 22` chars) onto 2 centered lines above the building so Airport Convention Centre labels stay clear of adjacent road curves.
 
-### 2. Remaining `> 1,000`-Line Watchlist (Next Optional Split Batches)
-- `src/engine/city/airportGen.ts` (`1,182`), `src/engine/stopPlacement.ts` (`1,178`), `src/components/StationBoxEditor.tsx` (`1,151`), `src/engine/routing/corridorAStar.ts` (`1,148`), `src/hooks/useRouteBuilder.ts` (`1,146`), `src/App.tsx` (`1,103`), `src/components/panels/BuildNetworkPanel.tsx` (`1,093`), `src/engine/tracks/trackCurveGeometry.ts` (`1,092`), `src/engine/city/islandAndBeachGen.ts` (`1,076`), `src/engine/routing/loopClosure.ts` (`1,070`), `src/engine/tracks/trackCorridorPlanning.ts` (`1,047`), `src/engine/city/genHelpers.ts` (`1,003`).
-
-### 3. Verification & Next Step
-- **Build & Lint:** Co-executed `compile_applet` + `lint_applet` cleanly green; no `> 1,250`-line files remain in the repo.
-- **Immediate Next Step (Verification Gate):** Confirm in-app rendering/draw order looks identical (waterfront, highways/bridges, Regional Rail, Airport, Civic POIs, Portlands), then let me know when ready for the Waterfront Tight-Grid + Airport-Arterial clearance batch or File Split Batch 2.
-
----
-
-## Session Summary — Portlands U-Loop Depth/Access, Airport Airside Guard & Arterial Bypass Cleanup (`Beta 1.13.8`)
-
-### 1. Modified Files & Line Counts (`Keep`)
-- `src/engine/city/portGen.ts` (**Keep — Flagged > 1,000**, `1,143` lines): Deepened lakefront U-loop bottom (`idealLoopY = Math.max(maxEntryY + 3, minSyInPort - 2)`), expanded `alignPortInternalSpurs` scan depth to `maxEntryY + 8` and permitted `xStart + 1 .. xEnd - 1` outer arms with external road-coverage check (`outerCoveredByExternal`), and extracted `export function enforcePortRoadAccess(buf, portComplex)` using a `d <= 5` multi-source BFS to drop `loopY` (`1–2` rows) or widen U-arms outward so every port tile stays `<= 4` Manhattan tiles from surface road frontage even after Phase 4 pruning.
-- `src/engine/city/airportGen.ts` (**Keep — Flagged near 1,250**, `1,242` lines): Added `-220` `plannedArterials` (`hYs`/`vXs`) overlap penalty in `scoreCandidate` (avoiding single/secondary runways straddling planned arterials while retaining landside frontage proximity bonus), and reserved the 1-tile airside apron shoulder immediately flanking `single` / `separate_pair` runways on the terminal side in `roadClearway` + `MASK_CLEARWAY` inside `stampAirportCandidate`.
-- `src/engine/city/corridorManifest.ts` (**Keep**, `958` lines): Added `isClearOfSameAxisCorridors` (`>= 5` tiles from base corridor / highways, `>= 6` from sibling/realized same-axis arterials) and `resolveCleanJogPos` inside `stampCorridor` to snap jog legs cleanly onto existing perpendicular cross arterials (preventing parallel `4×4` asphalt slabs) or enforce `>= 5`-tile perpendicular clearance, plus clean stub trimming back to nearest cross arterials when `bestBypass === null`.
-- `src/engine/city/superblockSubdiv.ts` (**Keep**, `629` lines): Added `isNearRealizedCorridor` against `manifest.realizedCorridors` `coordByPos` so subdivision streets respect bypassed arterial offsets, and tightened `pickLineCoord` (`±1` regional rail shift) to require `parallelHit === 0`.
-- `src/engine/city/roadGridGen.ts` (`606` lines) & `src/engine/cityGenerator.ts` (`750` lines) (**Keep**): Added optional `portComplex` to `FinalizeNetworkParams` in `roadGridGen.ts`, passed `portComplex` from `cityGenerator.ts`, and called `enforcePortRoadAccess(buf, portComplex)` right after `pruneDeadEndStreets(buf)` so Phase 4 dead-end / divided-stub trimming cannot strand outer Portlands corners beyond `4` tiles.
-
-### 2. `> 1,000`-Line Watchlist Update
-- **`airportGen.ts` (`1,242` lines — approaching `1,250` mandatory split trigger)** and **`portGen.ts` (`1,143` lines)** join `stopPlacement.ts` (`1,178`), `StationBoxEditor.tsx` (`1,151`), `corridorAStar.ts` (`1,148`), `useRouteBuilder.ts` (`1,146`), `App.tsx` (`1,103`), `BuildNetworkPanel.tsx` (`1,093`), `trackCurveGeometry.ts` (`1,092`), `islandAndBeachGen.ts` (`1,076`), `loopClosure.ts` (`1,070`), `trackCorridorPlanning.ts` (`1,047`), and `genHelpers.ts` (`986–1,003`). Candidate next pure-move split: `airportGen.ts` + `portGen.ts`.
-
-### 3. Verification & Next Step
-- **30-Seed Worldgen Check (`seeds = 1001 + i * 7919`):** `27` lakefront + `3` riverfront ports, `33` airports (`3` secondary airfields) — `0` disconnected road networks, `0` port tiles `> 4` Manhattan tiles from surface roads, `0` shallow (`< 4` row) deep-port U-loops, `0` streets cutting airside runway aprons, and `0` close (`3–5` tile) parallel divided arterials around airports.
-- **Build & Type Check:** Co-executed `compile_applet` + `lint_applet` both succeeded cleanly with zero errors.
-- **Immediate Next Step:** Visual check in-app on new seeds (airports, arterial bypasses, and Portlands U-loop corners).
+### 2. Verification (`30` seeds, `1001 + i * 7919`)
+- `bendCrossHits`: **`66 -> 2`** (only remaining case is `s=8920` `y=100`, a pinned `sharedBridgeRow` hitting the first row of a `NW` bend — handled visually by the ribbon clip; optional follow-up: add `sharedBridgeRows` to `vForbidden`).
+- `univDeadEndBars`: **`1 -> 0`**.
+- `airportCurbNotches`: **`39 -> 0`**.
+- `airportFlushRunwayArterials`: **`18 -> 14`**.
+- `disconnectedSeeds`: **`0/30`**, `portOver4`: **`0`**.
+- **Build & Lint:** Co-executed `compile_applet` + `lint_applet` (`tsc --noEmit`) green with zero errors.
 
 ---
 
-## Planned Next Batch — Waterfront Tight-Grid Growth & Twin-Block Historic Market District (`Awaiting "Go"`)
+## Session Summary — Batch 3: Waterfront Tight-Grid Growth, East-Bank Pocket & Twin-Block Historic Market (`Beta 1.13.8`)
 
-### 1. Confirmed Design Decisions (No Code Written Yet)
-- **Seamless Downtown-to-Lakefront Growth (`src/engine/cityGenerator.ts`):**
-  - Current `downtownCoreLobe` (`dtY = 119`) and inner metro lobes (`innerMetroLobeA/B`, `midtownNorthLobe`) lean north of downtown, leaving south-of-downtown (`y ≈ 140..shoreY`) as `zone = 1` rural fields.
-  - Add **Harbourfront** and **River-Mouth Old Town** lobes bridging continuously south from `dtY` down to `getBayShoreY(x)` and east toward the river mouth so downtown commercial/mid-rise density (`density 2–3`) flows seamlessly to the shoreline without any undeveloped seam.
-- **Tight `3–4` Tile Historic Waterfront Street Grid (`src/engine/city/superblockSubdiv.ts`):**
-  - Fix `Math.abs(coord - dtY) > 44` (`y > 163`) treating the lakeshore as outer suburbs (`5–8` tiles + 35% skipped locals). Clamp the **Historic Waterfront Band** (within `~20–24` tiles north of `getBayShoreY(x)` across the urban bayfront/river-mouth span) to a tight **`3–4` tile block cadence** with zero skipped locals, blending smoothly into downtown's `4–5` cadence while outer north/east/west suburbs stay `5–8`.
-- **Twin-Block Historic Market / Distillery District (`src/engine/city/civicAndSchoolGen.ts`, `src/engine/render/renderCivicAndPortComplexes.ts`):**
-  - Situate closer to the lakeshore (`~6–18` tiles north of `getBayShoreY`, between downtown, harbourfront, and the river mouth / Portlands).
-  - Span **two adjacent blocks separated by an intact bisecting `Tier 1` street** (`2–3 × 3–4` paired hall blocks flanking an existing `H` or `V` local street) so buses and mixed streetcars can run directly down Market Street between the halls.
-  - Seeded historic names anchored to the bisecting/adjacent street or city (`St. [Street] Market`, `Old Foundry Distillery`, `Harbour Brickworks Market`, `[City] Exchange Market`), rendered as warm red-brick Victorian halls & cobblestone plaza aprons without painting over the bisecting roadway.
-- **Demand Profile & Seasonal Hook (`src/engine/sim/simDemandAndTod.ts`, `src/engine/sim/simEconomyAndReputation.ts`, optional `src/engine/stopPlacement.ts` check):**
-  - Elevated Market `demandArr` floor + `shiftPattern: 'market'` ridership surge during **Midday**, **Evening**, and **Weekend (Sat/Sun)** service windows, plus a clean `getSeasonalMarketMultiplier(day)` stub/hook ready for future **Weather/Seasons & Events** (e.g. **Christmas Market**, **Oktoberfest**).
-- **Watchlist Reminder:** Keep `airportGen.ts` (`1,242`) & `portGen.ts` (`1,143`) untouched during this batch; consider File Split Batch 2 (`airportGen.ts` + `portGen.ts`) immediately before or after.
+### 1. Modified Files (`Keep`)
+- `src/types/game.ts` (`860` lines): Added optional `secondaryRect` and `bisectAxis?: 'H' | 'V'` fields to `POI`.
+- `src/engine/cityGenerator.ts` (`826` lines): Hoisted `getBayShoreY`, added `harbourfrontLobe`, `riverMouthOldTownLobe`, and smaller opposing `eastBankPocketLobe`, plus waterfront density continuity flush to the bay & river edge (without overriding parks, islands, or industrial zones).
+- `src/engine/city/superblockSubdiv.ts` (`865` lines): Added bounded coastal-band `3–4` tile `Tier 1` infill (`tryStampCoastalLocal` + H/V sub-block splits + shore-hugging local street) while leaving `Tier 3/4` arterials continuous and northern suburbs at `5–8` tile spacing.
+- `src/engine/city/civicAndSchoolGen.ts` (`1,097` lines — **> 1,000 watch**, up from `898`): Added `placeTwinBlockHistoricMarket` targeting `~5–22` tiles north of `getBayShoreY` between downtown and river mouth, flanking an intact through-street (`isThroughStreetSegment`: requires both ends reach `tier >= 2` or a 4-way crossing so dead-end pruning never removes it), with seeded street/city-anchored names.
+- `src/engine/render/renderCivicAndPortComplexes.ts` (`874` lines): Expanded viewport culling for `poi.secondaryRect` and rendered warm red-brick Victorian market halls, slate gabled roofs, amber clerestory skylights, awnings, and cobblestone plazas across both blocks without covering the bisecting street.
+- `src/engine/render/renderTransitInfra.ts` (`440` lines): Added `'historic_market'` to `isCivicComplex`, skipped emoji over the bisecting street, and anchored the amber-gold label above the topmost hall.
+- `src/engine/sim/simDemandAndTod.ts` (`465` lines): Exported `getSeasonalMarketMultiplier(_day)` (`1.0` stub hook for future Seasons/Events) and `getMarketShiftMultiplier(opSlot, day)` (Midday `1.22×`, Evening `1.28×`, Weekend `1.25–1.38×`), and boosted `demandArr` on both hall blocks (`>= 36 + 28`) and adjacent bisecting street tiles (`>= 34 + 18`).
+- `src/engine/sim/simEconomyAndReputation.ts` (`706` lines): Applied `getMarketShiftMultiplier * getSeasonalMarketMultiplier` to routes serving a `historic_market` tile or bisecting street.
+- `src/engine/stopPlacement.ts` (`1,187` lines — **> 1,000 watch**, up from `1,178`): Extended `+24` `poiBonus` (`"High Demand"`) across both `historic_market` hall rects and the bisecting Market Street.
+
+### 2. Verification (`30` seeds, `1001 + i * 7919`)
+- `disconnectedSeeds`: **`0/30`**.
+- `transitionHits` (highway bend-transition crossings): **`0`**.
+- `marketPlaced`: **`30/30`** (`3×4+3×4(V): 16`, `4×3+4×3(H): 7`, `3×3+3×3(V): 5`, `3×3+3×3(H): 1`, `4×2+4×2(H): 1`).
+- `marketStreetOverwrites`: **`0/30`** (intact through-street on every seed).
+- `marketDemandChecksOk`: **`30/30`**; `computeRecommendedRowStops` verified on seed `1001` (`St. Eglinton Market`: `x=144, y=166` bisecting street, `demand=96`, `score=193`, `reason="Cross-St + High Demand"`).
+- `westWaterfrontUrbanPct`: **`76.8%`**, `eastPocketUrbanPct`: **`86.7%`**.
+- `coastalRoadPct`: **`32.7%`** vs `northSuburbRoadPct`: **`24.2%`** (tighter coastal grid, wider northern suburbs).
+- **Build & Lint:** Co-executed `compile_applet` + `lint_applet` (`tsc --noEmit`) green with zero errors.
+
+### 3. Observations Logged (Out of Scope for Batch 3)
+- `portOver4`: `2` tiles on seed `198976` (`(162, 81–82)`, 5 Manhattan tiles from the curved ravine collector `(159, 79)` / arterial `(157, 81)` — untouched during Batch 3, worth inspecting in `portAccessAndAlign.ts` if desired).
+- `civicAndSchoolGen.ts` (`1,097` lines) & `stopPlacement.ts` (`1,187` lines) are both above `1,000` (under the `1,250` split trigger).
+
+---
+
+## Session Summary — Batch 4: POI Cluster Spacing & Road Stitching Polish (`Beta 1.13.8`)
+
+### 1. Modified Files (`Keep`)
+- `src/engine/city/superParcelGen.ts` (`526` lines): Added `isClearOfMacroFacilities(..., 3)` checking `universityTileSet` & `airportTileSet` in `canPlaceSuperRect` and regional Mall placement so Phase 1B super-parcels never wedge into the University L-notch.
+- `src/engine/city/campusAndPoiGen.ts` (`539` lines): Only prune `deg === 0` singletons during pre-road Phase 1A (`deg <= 1` when roads exist), registered `univ_south` & `univ_east` connector stubs alongside `univ_north`/`univ_west`, and updated `ensureUniversityRoadAccess` to connect both ends of the library frontage road so `pruneDeadEndStreets` can't strip it.
+- `src/engine/city/roadGridGen.ts` (`608` lines): Called `ensureUniversityRoadAccess(buf, universityComplex)` right after the final `pruneDeadEndStreets(buf)` alongside `enforcePortRoadAccess(buf, portComplex)`.
+- `src/engine/city/civicAndSchoolGen.ts` (`1,102` lines — **> 1,000 watch**): Removed speculative Phase 1A `airportStubs` ray anchors (and unused `isParallelToPlannedArterial`) from `placeAirportConventionCentreOnParkway` so it anchors strictly on realized roads or falls back to Phase 4; added `3`-tile University / `2`-tile Airport clearance to `tryStampSchool`.
+- `src/engine/city/superblockSubdiv.ts` (`908` lines): Precomputed an 8-tile `macroPoiHalo` BFS mask around clustered macro POIs (`universityTileSet`, `MASK_SUPER_PARCEL`, non-clearway `MASK_MACRO_HARD`) so Phase 3 `Tier 1` locals and through-streets stitch across `zone=1` gaps between them.
+
+### 2. Verification (`30` seeds, `1001 + i * 7919`)
+- `disconnectedSeeds`: **`0/30`**, `transitionHits`: **`0`**.
+- `marketPlaced`: **`30/30`**, `marketStreetOverwrites`: **`0/30`**.
+- `airportConvPlaced`: **`30/30`**, `airportConvNoRoad`: **`0/30`** (eliminates floating convention centres).
+- `mallTooCloseToUniv`: **`0/30`**, `schoolTooCloseToUniv`: **`0/30`**.
+- `univMinContact`: **`4`**, `univAvgContact`: **`14.0`**, `univNoLoopSeeds`: **`0/30`**, `univHaloRoadPctAvg`: **`35.4%`**.
+- **Build & Lint:** Co-executed `compile_applet` + `lint_applet` (`tsc --noEmit`) green with zero errors.
+
+---
+
+## Session Summary — Batch 5: Port Pier Bridge-Clearance & Historic Dockside Neighbourhood (`Beta 1.13.8`)
+
+### 1. Modified Files (`Keep`)
+- `src/engine/render/renderCivicAndPortComplexes.ts` (`904` lines): Added `isOpenWaterNoRoad` (`zoneArr === 0 && roadTierArr === 0 && !portSet`) for both `'S'` lakefront and `'E'` riverfront port piers, cranes, and docked freighters; skipped anchor tiles on roads or adjacent (`±1`) to bridge decks; selected up to `3` well-spaced (`>= 4` tiles apart) unobstructed berths; nudged the `⚓ Port of ...` banner label off crossing bridge decks.
+- `src/engine/city/portGen.ts` (`623` lines): Added `seedDocksideNeighbourhood(buf, port)` called before returning both lakefront and riverfront ports—upgrades only bare `zone=1` land (`roadTierArr === 0`, outside port/rail/park/macro footprints, within `3` tiles of an existing surface road) into low-rise working-class dockside `zone 2` residential and road-frontage `zone 3` commercial (`density 1–2`), including a smaller east-bank bridgehead pocket across riverfront crossings.
+
+### 2. Verification (`30` seeds, `1001 + i * 7919`)
+- `riverPorts`: **`4`**, `lakePorts`: **`26`**, `totalPiers`: **`90`**, `pierRoadHits`: **`0`**.
+- `avgDocksideResCommTiles`: **`109.2`** tiles around ports (organic low-rise dockside + bridgehead).
+- `disconnectedSeeds`: **`0/30`**, `transitionHits`: **`0`**, `marketPlaced`: **`30/30`**, `marketStreetOverwrites`: **`0/30`**, `airportConvNoRoad`: **`0/30`**, `univNoLoopSeeds`: **`0/30`**.
+- **Build & Lint:** Co-executed `compile_applet` + `lint_applet` (`tsc --noEmit`) green with zero errors.
+
+---
+
+## Session Summary — Batch 6: Arterial-Snapped Old Downtown & East-Bank Waterfront Bounds (`Beta 1.13.8`)
+
+### 1. Modified Files (`Keep`)
+- `src/engine/cityGenerator.ts` (`864` lines): Derived `riverNorthArterialY` (southmost `corridorManifest.hArterials` row in `[riverMouthY - 42, riverMouthY - 12]`, capturing `h5`) and `eastBankArterialX` (westmost `corridorManifest.vArterials` column in `[riverMouthX + 12, riverMouthX + 44]`, capturing `v5`) — using `hArterials`/`vArterials` rather than `majorArterialYs`/`majorArterialXs` so `h5` is always included. Added `inWestRiverMouthFrame` (`y >= riverNorthArterialY && distShore >= 0 && x >= dtX - 8 && x < ravineX`) and replaced the fixed `distShore <= 20/18` + `x <= ravineX + 24` cap on `inEastBankPocketBand` with `y >= riverNorthArterialY && distShore >= 0 && x > ravineX && x <= eastBankArterialX`. Kept density graded (`2–3` west bank / Old Downtown, `1–2` east-bank riverside pocket) with boosted corner-commercial (`zone 3`) frontage within `2` tiles of the framing arterials and shoreline while preserving industrial, park, and port exclusions.
+
+### 2. Verification (`30` seeds, `1001 + i * 7919`)
+- `westFrameUrbanPct`: **`95.4%`**, `eastFrameUrbanPct`: **`97.1%`**, `eastDensityOver2`: **`0`**.
+- `marketPlaced`: **`30/30`**, `marketStreetOverwrites`: **`0/30`**, `disconnectedSeeds`: **`0/30`**.
+- Seed `1001` ASCII confirmed flush fill up to `hFrameY=137` and `vFrameX=197` with commercial arterial frontage and clean stop at the framing arterials.
+- **Build & Lint:** Co-executed `compile_applet` + `lint_applet` (`tsc --noEmit`) green with zero errors.
+
+---
+
+## Session Summary — Batch 7: Airport District Apron, Randomized Shoreline/Islands & Multi-Island Direct Ferry Routes (`Beta 1.13.8`)
+
+### 1. Modified Files (`Keep`)
+- `src/types/game.ts` (`861` lines): Added optional `ferryRoutes?: FerryRoute[]` to `GameState` (keeps existing `ferryRoute`, `ferryTerminals`, `ferryWaterPath` backward-compatible).
+- `src/engine/city/genHelpers.ts` (`1,004` lines — **> 1,000 watch**): Added optional `getBayShoreY?: (x: number) => number` on `CityGridBuffers`.
+- `src/engine/city/superblockSubdiv.ts` (`910` lines) & `src/engine/city/civicAndSchoolGen.ts` (`1,104` lines — **> 1,000 watch**): Switched duplicated hardcoded `getBayShoreY` formulas to read `buf.getBayShoreY` so coastal tight-grid infill and Historic Market stay synced with the randomized shoreline.
+- `src/engine/cityGenerator.ts` (`1,125` lines — **> 1,000 watch**): Randomized shoreline phase/frequency/amplitude clamped to `[GRID_H - 33, GRID_H - 15]` and stored `getBayShoreY` on `buf`; replaced fixed 1–2 southern ellipses with `1–3` (`25%/50%/25%`) domain-warped (`fbm2`) organic islands across a wider bay envelope with `< 10`-tile speck cleanup and primary fallback; wired `ferryRoutes` into `GameState`; added post-road **Airport District Apron** zoning pass (strictly bare `zone=1`, `roadTier=0`, skipping `midfieldLoopCells`/`highwayBufferSet`/POIs/parks): `zone=5` greenbelts in `airportClearwaySet` + `airportApproachSet`, low-rise `zone=3` hotel/commercial strips (`density 1–2`) along `parkwayTiles` & nearby `Tier 3/4` arterials, and `fbm2`-patched light industrial/cargo (`zone=4, density 1`) flanking outer runways.
+- `src/engine/city/ferryGen.ts` (`491` lines): Grouped `islandTileSet` into BFS connected components sorted closest-first to `mainlandDock`, placed a `2×2` ferry dock on every qualifying island (`>= 16` tiles, distinct names like `Centre/West/East Island Dock`), and computed a separate direct `FerryRoute` originating from the Mainland Terminal for each island dock.
+- `src/engine/render/renderTransitInfra.ts` (`448` lines): Drew every route polyline in `gameState.ferryRoutes` (falling back to single `ferryWaterPath` for legacy saves).
+- `src/utils/storage.ts` (`627` lines): Preserved optional `raw.ferryRoutes` on save load.
+
+### 2. Verification (`30` seeds, `1001 + i * 7919`)
+- `shoreRangeY`: **`[160, 178]`**, `islandCounts`: **`{ 1: 8, 2: 15, 3: 7 }`** (`minIslArea = 34`, `maxIslArea = 163`), `beachSeeds`: **`30/30`**.
+- `ferryRouteCounts`: **`{ 1: 8, 2: 15, 3: 7 }`** (1-to-1 with every island), `ferryMissingMainlandOrigin`: **`0`**, `ferryShortRoutes`: **`0`**, `ferryLandCrossings`: **`0`**.
+- `avgApronGreen`: **`63.1`**, `avgApronHotel`: **`127.5`**, `avgApronCargo`: **`153.7`**, `apronRoadHits`: **`0`**, `airportsWithZeroApron`: **`0`**.
+- `marketPlaced`: **`30/30`**, `marketStreetOverwrites`: **`0/30`**, `disconnectedSeeds`: **`0/30`**.
+- **Build & Lint:** Co-executed `compile_applet` + `lint_applet` (`tsc --noEmit`) green with zero errors (caught and fixed missing `ferryRoutes` return type in `ferryGen.ts`).
+- **Watchlist note:** `cityGenerator.ts` crossed `1,000` lines (`1,125`), alongside `civicAndSchoolGen.ts` (`1,104`) and `genHelpers.ts` (`1,004`) — all below the `1,250` split trigger.
+
+---
+
+## Session Summary — File Split Batch 3: `stopPlacement.ts` & `StationBoxEditor.tsx` (`Beta 1.13.8`)
+
+### 1. Modified & Split Files (Pure Move — Zero Behavior Change)
+- `src/engine/stopPlacement.ts` (**Split**, `1,187 -> 432` lines): Retains safety-island/loop/streetcar stop checks, route/curb direction helpers, `DisplayStopMarker`/`CurbStopCluster`, `collectCurbStopClusters`, `collectDisplayedStops`, `findClosestCurbPathIndex`, `findClosestPathIndex`, and re-exports `RowStopCandidate`, `buildRouteStopsList`, and `computeRecommendedRowStops` from `./stopRecommender` (zero external import changes).
+- `src/engine/stopRecommender.ts` (**New**, `773` lines): Extracted `isNearZonedOrPoi`, `isStopNearIntersection`, `isImmediatelyAdjacentToLeftTurn`, `getBestCrossStreetTier`, `buildRouteStopsList`, `RowStopCandidate`, and `computeRecommendedRowStops`.
+- `src/components/StationBoxEditor.tsx` (**Split**, `1,151 -> 739` lines): Retains state, validation, delta-cost calculations, and action handlers; delegates corner pod rendering to `./station/StationBoxPods`.
+- `src/components/station/StationBoxPods.tsx` (**New**, `629` lines): Pure presentational corner pods (`EditBoxTool`, `NudgeResult`, `StationBoxTopPod`, `StationBoxBottomLeftPod`, `StationBoxAmenitiesPod`).
+
+### 2. Verification & Remaining `> 1,000`-Line Watchlist
+- **Seed `198976` `portOver4` re-check:** **`0/31`** seeds (`198976` + 30 test seeds) have any port tile `> 4` Manhattan tiles from a surface road — resolved naturally by Batch 7's shoreline/river-mouth randomization.
+- **Runtime re-export check:** `buildRouteStopsList`, `computeRecommendedRowStops`, and `collectCurbStopClusters` load and execute cleanly via `tsx` with zero circular init issues.
+- **Build & Lint:** Co-executed `compile_applet` + `lint_applet` (`tsc --noEmit`) green with zero errors (matched `StationBoxTopPodProps.statusText?: string`).
+- **Remaining `> 1,000`-line files (all under `1,250`):** `corridorAStar.ts` (`1,148`), `useRouteBuilder.ts` (`1,146`), `cityGenerator.ts` (`1,125`), `civicAndSchoolGen.ts` (`1,104`), `App.tsx` (`1,103`), `BuildNetworkPanel.tsx` (`1,093`), `trackCurveGeometry.ts` (`1,092`), `islandAndBeachGen.ts` (`1,076`), `loopClosure.ts` (`1,070`), `trackCorridorPlanning.ts` (`1,047`), `genHelpers.ts` (`1,004`).
+
+---
+
+## Session Summary — File Split Batch 4: Routing, Route Builder, City & Civic Generators (`Beta 1.13.8`)
+
+### 1. Modified & Split Files (Pure Move — Zero Behavior Change)
+- `src/engine/routing/corridorAStar.ts` (**Split**, `1,148 -> 676` lines): Retains A* kernel, rail/streetcar step expansion, and `findCorridorPath`; re-exports `RailCellEntry`, `buildRailTrackMap`, and `getAvailableRailTiersAtTile` from `./corridorAStarHelpers` (zero external import edits).
+- `src/engine/routing/corridorAStarHelpers.ts` (**New**, `590` lines): Extracted `PathNode`, `RailCellEntry`, `buildRailTrackMap`, `getAvailableRailTiersAtTile`, `buildBlockedFencePairs`, `BusStepContext`, and `expandBusCorridorStep`.
+- `src/hooks/useRouteBuilder.ts` (**Split**, `1,146 -> 632` lines): Retains route drawing, branching, undo, commit, auto-finish, mirror-return, closing leg, update, and stop regeneration; composes `useRouteFleetActions` and re-exports `getBestVehicleSpecForDepot`, `routeServesCentreIsland`, and `checkVehicleCompatibilityForRoute` (zero external import edits).
+- `src/hooks/useRouteFleetActions.ts` (**New**, `577` lines): Extracted `getBestVehicleSpecForDepot` and `useRouteFleetActions` (`handleCopyRouteAsExpress`, `handleCopyRouteAsOvernight`, `handleSetRouteAllocation`, `handleDispatchFleet`, `handleReturnFleet`, `handleDeleteRoute`, `handleReopenMandatedRoute`).
+- `src/engine/cityGenerator.ts` (**Split**, `1,125 -> 442` lines): Orchestrator calling `createTerrainContext`, `populateTerrainIslandsAndZoning`, Phase 1A/2/1B/3/4, and `applyAirportDistrictApron`; retains all re-exports (`idxOf`, `inBounds`, `mulberry32`, `computeCityPopulation`, `computeWaterFerryPath`).
+- `src/engine/city/terrainAndZoningGen.ts` (**New**, `802` lines): Extracted `TerrainNoiseAndLobesContext`, `CorridorManifestSummary`, `createTerrainContext`, `populateTerrainIslandsAndZoning`, and `applyAirportDistrictApron` (exact `rng()` call order preserved).
+- `src/engine/city/civicAndSchoolGen.ts` (**Split**, `1,104 -> 488` lines): Retains `placeCivicPoisAndSchools` and re-exports `placeAirportConventionCentreOnParkway` from `./civicPlacementHelpers` (zero external import edits).
+- `src/engine/city/civicPlacementHelpers.ts` (**New**, `705` lines): Extracted `TileLegalityOpts`, `placeAirportConventionCentreOnParkway`, `createCivicPlacementHelpers`, `CivicPlacementHelpers`, `placeTwinBlockHistoricMarket`, and `placeSchoolsAndPocketParks`.
+
+### 2. Verification & Remaining `> 1,000`-Line Watchlist
+- **30-Seed SHA-256 Parity (`seeds = 1001 + i * 73`):** **`30/30` exact byte-for-byte match** (`mismatches: []`).
+- **Runtime re-export check:** Verified live via `tsx` for `corridorAStar`, `civicAndSchoolGen`, and `useRouteBuilder` exports with zero circular init issues.
+- **Build & Lint:** Co-executed `compile_applet` + `lint_applet` (`tsc --noEmit`) green with zero errors.
+- **Remaining `> 1,000`-line files (all under `1,250`):** `src/App.tsx` (`1,103`), `src/components/panels/BuildNetworkPanel.tsx` (`1,093`), `src/engine/tracks/trackCurveGeometry.ts` (`1,092`), `src/engine/city/islandAndBeachGen.ts` (`1,076`), `src/engine/routing/loopClosure.ts` (`1,070`), `src/engine/tracks/trackCorridorPlanning.ts` (`1,047`), `src/engine/city/genHelpers.ts` (`1,004`).

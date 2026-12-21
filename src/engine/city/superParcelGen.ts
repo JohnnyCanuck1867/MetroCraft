@@ -40,6 +40,8 @@ export function placePhase1BSuperParcels(buf: CityGridBuffers, pois: POI[]): Anc
     regionalRowArr,
     hStreetNames,
     vStreetNames,
+    universityTileSet,
+    airportTileSet,
   } = buf;
   const { mask } = ensureReservationState(buf);
 
@@ -63,6 +65,25 @@ export function placePhase1BSuperParcels(buf: CityGridBuffers, pois: POI[]): Anc
     return true;
   };
 
+  const isClearOfMacroFacilities = (
+    sx: number,
+    sy: number,
+    sw: number,
+    sh: number,
+    pad = 3
+  ): boolean => {
+    for (let dy = -pad; dy < sh + pad; dy++) {
+      for (let dx = -pad; dx < sw + pad; dx++) {
+        const bx = sx + dx;
+        const by = sy + dy;
+        if (!inBounds(bx, by)) continue;
+        const bi = idxOf(bx, by);
+        if (universityTileSet.has(bi) || airportTileSet.has(bi)) return false;
+      }
+    }
+    return true;
+  };
+
   const canPlaceSuperRect = (
     sx: number,
     sy: number,
@@ -75,6 +96,7 @@ export function placePhase1BSuperParcels(buf: CityGridBuffers, pois: POI[]): Anc
         if (!canPlaceSuperTile(sx + dx, sy + dy)) return false;
       }
     }
+    if (!isClearOfMacroFacilities(sx, sy, sw, sh, 3)) return false;
     if (requireNoParkBorder) {
       for (let dy = -1; dy <= sh; dy++) {
         for (let dx = -1; dx <= sw; dx++) {
@@ -435,6 +457,7 @@ export function placePhase1BSuperParcels(buf: CityGridBuffers, pois: POI[]): Anc
             const rw = maxX - minX + 1;
             const rh = maxY - minY + 1;
             if (rw < 3 || rh < 3 || rw > 6 || rh > 6) continue;
+            if (!isClearOfMacroFacilities(minX, minY, rw, rh, 3)) continue;
 
             if (minTier > 0) {
               const compSet = new Set(bestComp.map((t) => idxOf(t.x, t.y)));

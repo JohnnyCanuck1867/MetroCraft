@@ -1,4 +1,5 @@
 import {
+  FerryRoute,
   GRID_H,
   GRID_W,
   POI,
@@ -33,6 +34,7 @@ export function placeFerryTerminalsAndRoute(
 ): {
   ferryTerminals: { x: number; y: number; name: string }[];
   ferryCalc: { path: TileCoord[]; isSightseeingLoop: boolean };
+  ferryRoutes: FerryRoute[];
 } {
   const {
     dtX,
@@ -286,36 +288,133 @@ export function placeFerryTerminalsAndRoute(
     }
   }
 
-  let islandDock: { x: number; y: number; name: string } | null = null;
+  const islandDocks: { x: number; y: number; name: string }[] = [];
+  const ferryRoutes: {
+    id: string;
+    name: string;
+    isSightseeingLoop: boolean;
+    terminals: { x: number; y: number; name: string }[];
+    waterPath: TileCoord[];
+  }[] = [];
+
   if (islandTileSet.size > 0) {
-    let bestScore = Infinity;
-    let bestOrigin: { x: number; y: number; dock: TileCoord } | null = null;
-    for (const ti of islandTileSet) {
-      const ix = ti % GRID_W;
-      const iy = Math.floor(ti / GRID_W);
-      if (!inBounds(ix + 1, iy + 1)) continue;
-      if (
-        !islandTileSet.has(idxOf(ix + 1, iy)) ||
-        !islandTileSet.has(idxOf(ix, iy + 1)) ||
-        !islandTileSet.has(idxOf(ix + 1, iy + 1))
-      ) {
-        continue;
+    // Group island tiles into connected components so every qualifying island receives its own dock & direct route
+    const visited = new Set<number>();
+    const islandComps: TileCoord[][] = [];
+    for (const startTi of islandTileSet) {
+      if (visited.has(startTi)) continue;
+      const comp: TileCoord[] = [];
+      const q: number[] = [startTi];
+      visited.add(startTi);
+      for (let head = 0; head < q.length; head++) {
+        const cur = q[head];
+        const cx = cur % GRID_W;
+        const cy = Math.floor(cur / GRID_W);
+        comp.push({ x: cx, y: cy });
+        for (const [ddx, ddy] of BFS_DIRS) {
+          const nx = cx + ddx;
+          const ny = cy + ddy;
+          if (!inBounds(nx, ny)) continue;
+          const ni = idxOf(nx, ny);
+          if (!visited.has(ni) && islandTileSet.has(ni)) {
+            visited.add(ni);
+            q.push(ni);
+          }
+        }
       }
-      let northWaterDock: TileCoord | null = null;
-      if (inBounds(ix, iy - 1) && zoneArr[idxOf(ix, iy - 1)] === 0) {
-        northWaterDock = { x: ix, y: iy };
-      } else if (inBounds(ix + 1, iy - 1) && zoneArr[idxOf(ix + 1, iy - 1)] === 0) {
-        northWaterDock = { x: ix + 1, y: iy };
-      }
-      if (!northWaterDock) continue;
-      const distToMain = Math.hypot(ix - mainlandDock.x, iy - mainlandDock.y);
-      if (distToMain < bestScore) {
-        bestScore = distToMain;
-        bestOrigin = { x: ix, y: iy, dock: northWaterDock };
-      }
+      islandComps.push(comp);
     }
 
-    if (bestOrigin) {
+    // Sort components closest to mainland dock first so primary Centre Island gets ferry_1
+    const compDist = (comp: TileCoord[]) => {
+      let sx = 0;
+      let sy = 0;
+      for (const t of comp) {
+        sx += t.x;
+        sy += t.y;
+      }
+      const cx = sx / comp.length;
+      const cy = sy / comp.length;
+      return Math.hypot(cx - mainlandDock.x, cy - mainlandDock.y);
+    };
+    islandComps.sort((a, b) => compDist(a) - compDist(b));
+
+    const usedNames = new Set<string>();
+    const pickIslandDockName = (idx: number, dockX: number): string => {
+      const candidates: string[] = [];
+      if (idx === 0) {
+        candidates.push('Centre Island Dock');
+      } else if (dockX < mainlandDock.x - 14) {
+        candidates.push('West Island Dock', 'Bayview Island Dock', 'Point West Dock');
+      } else if (dockX > mainlandDock.x + 14) {
+        candidates.push('East Island Dock', 'Harbour East Dock', 'Beacon Island Dock');
+      } else {
+        candidates.push('Outer Island Dock', 'South Bay Island Dock', 'Wards Island Dock');
+      }
+      candidates.push(`Island ${idx + 1} Dock`);
+      for (const c of candidates) {
+        if (!usedNames.has(c)) {
+          usedNames.add(c);
+          return c;
+        }
+      }
+      return `Island ${idx + 1} Dock`;
+    };
+
+    const pickDockOnComponent = (
+      comp: TileCoord[]
+    ): { x: number; y: number; dock: TileCoord } | null => {
+      const compSet = new Set(comp.map((t) => idxOf(t.x, t.y)));
+      let bestScore = Infinity;
+      let bestOrigin: { x: number; y: number; dock: TileCoord } | null = null;
+      for (const t of comp) {
+        const ix = t.x;
+        const iy = t.y;
+        if (!inBounds(ix + 1, iy + 1)) continue;
+        if (
+          !compSet.has(idxOf(ix + 1, iy)) ||
+          !compSet.has(idxOf(ix, iy + 1)) ||
+          !compSet.has(idxOf(ix + 1, iy + 1))
+        ) {
+          continue;
+        }
+        // Check any water-facing edge around the 2x2 footprint (preferring north water facing the mainland)
+        let bestDock: TileCoord | null = null;
+        let bestDockBonus = 0;
+        for (let dy = 0; dy < 2; dy++) {
+          for (let dx = 0; dx < 2; dx++) {
+            const tx = ix + dx;
+            const ty = iy + dy;
+            const touchesNorth = inBounds(tx, ty - 1) && zoneArr[idxOf(tx, ty - 1)] === 0;
+            const touchesSideOrSouth =
+              (inBounds(tx - 1, ty) && zoneArr[idxOf(tx - 1, ty)] === 0) ||
+              (inBounds(tx + 1, ty) && zoneArr[idxOf(tx + 1, ty)] === 0) ||
+              (inBounds(tx, ty + 1) && zoneArr[idxOf(tx, ty + 1)] === 0);
+            if (!touchesNorth && !touchesSideOrSouth) continue;
+            const bonus = touchesNorth ? 4 : 0;
+            const dScore = Math.hypot(tx - mainlandDock.x, ty - mainlandDock.y) - bonus;
+            if (!bestDock || dScore < Math.hypot(bestDock.x - mainlandDock.x, bestDock.y - mainlandDock.y) - bestDockBonus) {
+              bestDock = { x: tx, y: ty };
+              bestDockBonus = bonus;
+            }
+          }
+        }
+        if (!bestDock) continue;
+        const score = Math.hypot(bestDock.x - mainlandDock.x, bestDock.y - mainlandDock.y) - bestDockBonus;
+        if (score < bestScore) {
+          bestScore = score;
+          bestOrigin = { x: ix, y: iy, dock: bestDock };
+        }
+      }
+      return bestOrigin;
+    };
+
+    for (const comp of islandComps) {
+      if (comp.length < 16) continue;
+      const bestOrigin = pickDockOnComponent(comp);
+      if (!bestOrigin) continue;
+
+      const dockName = pickIslandDockName(islandDocks.length, bestOrigin.dock.x);
       for (let dy = 0; dy < 2; dy++) {
         for (let dx = 0; dx < 2; dx++) {
           const ti = idxOf(bestOrigin.x + dx, bestOrigin.y + dy);
@@ -328,29 +427,65 @@ export function placeFerryTerminalsAndRoute(
         y: bestOrigin.y,
         rect: { x: bestOrigin.x, y: bestOrigin.y, w: 2, h: 2 },
         type: 'ferry_terminal',
-        name: 'Centre Island Dock',
+        name: dockName,
         icon: '⛴️',
-        weight: 64,
+        weight: islandDocks.length === 0 ? 64 : 52,
         shiftPattern: 'weekend',
       });
-      islandDock = {
-        x: bestOrigin.dock.x,
-        y: bestOrigin.dock.y,
-        name: 'Centre Island Dock',
-      };
-    } else {
+      const dockObj = { x: bestOrigin.dock.x, y: bestOrigin.dock.y, name: dockName };
+      islandDocks.push(dockObj);
+      const calc = computeWaterFerryPath(zoneArr, mainlandDock, dockObj);
+      const shortName = dockName.replace(/\s+Dock$/i, '');
+      ferryRoutes.push({
+        id: `ferry_${ferryRoutes.length + 1}`,
+        name: calc.isSightseeingLoop
+          ? 'Harbour Sightseeing Loop'
+          : `Harbour–${shortName} Ferry`,
+        isSightseeingLoop: calc.isSightseeingLoop,
+        terminals: [mainlandDock, dockObj],
+        waterPath: calc.path,
+      });
+    }
+
+    // Fallback if no qualifying island had room for a 2x2 dock
+    if (islandDocks.length === 0) {
       for (const ti of islandTileSet) {
         const ix = ti % GRID_W;
         const iy = Math.floor(ti / GRID_W);
         if (inBounds(ix, iy - 1) && zoneArr[idxOf(ix, iy - 1)] === 0) {
-          islandDock = { x: ix, y: iy, name: 'Centre Island Dock' };
+          const fallbackDock = { x: ix, y: iy, name: 'Centre Island Dock' };
+          islandDocks.push(fallbackDock);
+          const calc = computeWaterFerryPath(zoneArr, mainlandDock, fallbackDock);
+          ferryRoutes.push({
+            id: 'ferry_1',
+            name: calc.isSightseeingLoop
+              ? 'Harbour Sightseeing Loop'
+              : 'Harbour–Island Ferry',
+            isSightseeingLoop: calc.isSightseeingLoop,
+            terminals: [mainlandDock, fallbackDock],
+            waterPath: calc.path,
+          });
           break;
         }
       }
     }
   }
 
-  const ferryTerminals = islandDock ? [mainlandDock, islandDock] : [mainlandDock];
-  const ferryCalc = computeWaterFerryPath(zoneArr, mainlandDock, islandDock || mainlandDock);
-  return { ferryTerminals, ferryCalc };
+  const ferryTerminals = [mainlandDock, ...islandDocks];
+  const ferryCalc =
+    ferryRoutes.length > 0
+      ? { path: ferryRoutes[0].waterPath, isSightseeingLoop: ferryRoutes[0].isSightseeingLoop }
+      : computeWaterFerryPath(zoneArr, mainlandDock, mainlandDock);
+  if (ferryRoutes.length === 0) {
+    ferryRoutes.push({
+      id: 'ferry_1',
+      name: ferryCalc.isSightseeingLoop
+        ? 'Harbour Sightseeing Loop'
+        : 'Harbour–Island Ferry',
+      isSightseeingLoop: ferryCalc.isSightseeingLoop,
+      terminals: ferryTerminals,
+      waterPath: ferryCalc.path,
+    });
+  }
+  return { ferryTerminals, ferryCalc, ferryRoutes };
 }

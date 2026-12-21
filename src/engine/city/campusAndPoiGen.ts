@@ -327,13 +327,43 @@ export function placeUniversityComplex(buf: CityGridBuffers): {
     }
   }
 
+  // Prune isolated dead-end teeth from campus loop perimeter.
+  // During pre-road Phase 1A, only drop disconnected singletons (deg === 0) so open loop sides
+  // aren't peeled away before Phase 2/3 connects the campus stubs to the street grid.
+  if (loopTiles.length > 0) {
+    let pruned = true;
+    while (pruned) {
+      pruned = false;
+      for (let idx = loopTiles.length - 1; idx >= 0; idx--) {
+        const li = loopTiles[idx];
+        const lx = li % GRID_W;
+        const ly = Math.floor(li / GRID_W);
+        let deg = 0;
+        for (const [dx, dy] of BFS_DIRS) {
+          const nx = lx + dx;
+          const ny = ly + dy;
+          if (inBounds(nx, ny) && isSurfaceRoadTier(roadTierArr[idxOf(nx, ny)])) deg++;
+        }
+        if (hasAnyRoad ? deg <= 1 : deg === 0) {
+          roadTierArr[li] = 0;
+          roadAxisArr[li] = '';
+          roadGradeArr[li] = 0;
+          loopTiles.splice(idx, 1);
+          pruned = true;
+        }
+      }
+    }
+  }
+
   if (reservationMask) {
     const { mask, stubs } = ensureReservationState(buf);
     markSetOnMask(mask, universityTileSet, MASK_MACRO_HARD);
     for (const li of loopTiles) mask[li] |= MASK_MACRO_FRONTAGE;
     if (!hasAnyRoad) {
       const northX = bestChoice.bx + 4;
+      const southX = bestChoice.bx + 4;
       const westY = bestChoice.by + 5;
+      const eastY = bestChoice.by + 5;
       if (inBounds(northX, uMinY) && roadTierArr[idxOf(northX, uMinY)] >= 2) {
         stubs.push({
           id: `univ_north_${northX}_${uMinY}`,
@@ -346,6 +376,18 @@ export function placeUniversityComplex(buf: CityGridBuffers): {
           tier: 2,
         });
       }
+      if (inBounds(southX, uMaxY) && roadTierArr[idxOf(southX, uMaxY)] >= 2) {
+        stubs.push({
+          id: `univ_south_${southX}_${uMaxY}`,
+          source: 'university',
+          x: southX,
+          y: uMaxY,
+          dirX: 0,
+          dirY: 1,
+          axis: 'V',
+          tier: 2,
+        });
+      }
       if (inBounds(uMinX, westY) && roadTierArr[idxOf(uMinX, westY)] >= 2) {
         stubs.push({
           id: `univ_west_${uMinX}_${westY}`,
@@ -353,6 +395,18 @@ export function placeUniversityComplex(buf: CityGridBuffers): {
           x: uMinX,
           y: westY,
           dirX: -1,
+          dirY: 0,
+          axis: 'H',
+          tier: 2,
+        });
+      }
+      if (inBounds(uMaxX, eastY) && roadTierArr[idxOf(uMaxX, eastY)] >= 2) {
+        stubs.push({
+          id: `univ_east_${uMaxX}_${eastY}`,
+          source: 'university',
+          x: uMaxX,
+          y: eastY,
+          dirX: 1,
           dirY: 0,
           axis: 'H',
           tier: 2,
@@ -395,7 +449,9 @@ export function ensureUniversityRoadAccess(
     const lib = universityComplex.rects.find((r) => r.role === 'library');
     if (lib) {
       const fy = lib.y - 1;
-      for (let fx = lib.x; fx < lib.x + lib.w; fx++) {
+      const fxMin = lib.x;
+      const fxMax = lib.x + lib.w - 1;
+      for (let fx = fxMin; fx <= fxMax; fx++) {
         if (!inBounds(fx, fy)) continue;
         const fi = idxOf(fx, fy);
         if (
@@ -408,50 +464,75 @@ export function ensureUniversityRoadAccess(
           markAxis(roadAxisArr, fi, 'H');
         }
       }
-      const parent = new Map<number, number>();
-      const q: number[] = [];
-      for (let fx = lib.x; fx < lib.x + lib.w; fx++) {
-        if (!inBounds(fx, fy)) continue;
-        const fi = idxOf(fx, fy);
-        if (isSurfaceRoadTier(roadTierArr[fi])) {
+      const connectSeedToRoad = (seedPts: number[], excludeSet: Set<number>) => {
+        const parent = new Map<number, number>();
+        const q: number[] = [];
+        for (const fi of seedPts) {
           parent.set(fi, -1);
           q.push(fi);
         }
-      }
-      let hitRoad: number | null = null;
-      let head = 0;
-      while (head < q.length && head < 1800) {
-        const ci = q[head++];
-        const cx = ci % GRID_W;
-        const cy = Math.floor(ci / GRID_W);
-        if (isSurfaceRoadTier(roadTierArr[ci]) && !(cy === fy && cx >= lib.x && cx < lib.x + lib.w)) {
-          hitRoad = ci;
-          break;
-        }
-        for (const [dx, dy] of BFS_DIRS) {
-          const nx = cx + dx;
-          const ny = cy + dy;
-          if (!inBounds(nx, ny)) continue;
-          const ni = idxOf(nx, ny);
-          if (parent.has(ni)) continue;
-          if (zoneArr[ni] === 0 || zoneArr[ni] === 5 || universityTileSet.has(ni) || airportTileSet.has(ni)) continue;
-          if (roadTierArr[ni] >= 5) continue;
-          parent.set(ni, ci);
-          q.push(ni);
-        }
-      }
-      if (hitRoad !== null) {
-        let cur = hitRoad;
-        while (cur !== -1) {
-          const prev = parent.get(cur) ?? -1;
-          if (roadTierArr[cur] === 0) {
-            const cx = cur % GRID_W;
-            const px = prev >= 0 ? prev % GRID_W : cx;
-            roadTierArr[cur] = 2;
-            markAxis(roadAxisArr, cur, cx !== px ? 'H' : 'V');
+        let hitRoad: number | null = null;
+        let head = 0;
+        while (head < q.length && head < 2400) {
+          const ci = q[head++];
+          const cx = ci % GRID_W;
+          const cy = Math.floor(ci / GRID_W);
+          if (isSurfaceRoadTier(roadTierArr[ci]) && !excludeSet.has(ci)) {
+            hitRoad = ci;
+            break;
           }
-          cur = prev;
+          for (const [dx, dy] of BFS_DIRS) {
+            const nx = cx + dx;
+            const ny = cy + dy;
+            if (!inBounds(nx, ny)) continue;
+            const ni = idxOf(nx, ny);
+            if (parent.has(ni)) continue;
+            if (
+              zoneArr[ni] === 0 ||
+              zoneArr[ni] === 5 ||
+              universityTileSet.has(ni) ||
+              airportTileSet.has(ni)
+            ) {
+              continue;
+            }
+            if (roadTierArr[ni] >= 5) continue;
+            parent.set(ni, ci);
+            q.push(ni);
+          }
         }
+        if (hitRoad !== null) {
+          let cur = hitRoad;
+          while (cur !== -1) {
+            const prev = parent.get(cur) ?? -1;
+            if (roadTierArr[cur] === 0) {
+              const cx = cur % GRID_W;
+              const px = prev >= 0 ? prev % GRID_W : cx;
+              roadTierArr[cur] = 2;
+              markAxis(roadAxisArr, cur, cx !== px ? 'H' : 'V');
+            }
+            excludeSet.add(cur);
+            cur = prev;
+          }
+          return true;
+        }
+        return false;
+      };
+
+      const frontageSet = new Set<number>();
+      for (let fx = fxMin; fx <= fxMax; fx++) {
+        if (inBounds(fx, fy) && isSurfaceRoadTier(roadTierArr[idxOf(fx, fy)])) {
+          frontageSet.add(idxOf(fx, fy));
+        }
+      }
+      if (frontageSet.size > 0) {
+        const leftSeed = inBounds(fxMin, fy) && isSurfaceRoadTier(roadTierArr[idxOf(fxMin, fy)])
+          ? [idxOf(fxMin, fy)]
+          : Array.from(frontageSet).slice(0, 1);
+        const rightSeed = inBounds(fxMax, fy) && isSurfaceRoadTier(roadTierArr[idxOf(fxMax, fy)])
+          ? [idxOf(fxMax, fy)]
+          : Array.from(frontageSet).slice(-1);
+        connectSeedToRoad(leftSeed, new Set(frontageSet));
+        connectSeedToRoad(rightSeed, new Set(frontageSet));
       }
     }
   }

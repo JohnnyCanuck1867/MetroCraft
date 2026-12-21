@@ -251,6 +251,7 @@ export interface CityGridBuffers {
     hYs: number[];
     vXs: number[];
   };
+  getBayShoreY?: (x: number) => number;
 }
 
 export function markAxis(roadAxisArr: string[], i: number, axis: 'H' | 'V'): void {

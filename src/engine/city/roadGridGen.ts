@@ -540,6 +540,7 @@ export function finalizeRoadAndRailNetwork(
 
   pruneDeadEndStreets(buf);
   enforcePortRoadAccess(buf, portComplex);
+  ensureUniversityRoadAccess(buf, universityComplex);
   revalidateHighwayOverpasses();
   recomputeSurfaceRoadAxes(buf);
   for (let bi = bridges.length - 1; bi >= 0; bi--) {

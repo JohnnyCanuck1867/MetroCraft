@@ -388,6 +388,7 @@ export function normalizeLoadedState(raw: Partial<GameState>): GameState {
     regionalStations: raw.regionalStations || regionalLines[0]?.stations || [],
     regionalFreqPerHr: raw.regionalFreqPerHr || 2,
     ferryRoute,
+    ferryRoutes: Array.isArray(raw.ferryRoutes) ? raw.ferryRoutes : undefined,
     ferryTerminals,
     ferryWaterPath,
     beachTiles: Array.isArray(raw.beachTiles) ? raw.beachTiles : [],

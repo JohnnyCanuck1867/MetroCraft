@@ -16,7 +16,12 @@ export function renderCivicAndPortComplexes(
     for (const poi of gameState.pois) {
       if (!poi.rect) continue;
       const r = poi.rect;
-      if (r.x + r.w < minX || r.x > maxX || r.y + r.h < minY || r.y > maxY) continue;
+      const r2 = poi.secondaryRect;
+      const vis1 = !(r.x + r.w < minX || r.x > maxX || r.y + r.h < minY || r.y > maxY);
+      const vis2 = Boolean(
+        r2 && !(r2.x + r2.w < minX || r2.x > maxX || r2.y + r2.h < minY || r2.y > maxY)
+      );
+      if (!vis1 && !vis2) continue;
       const sx = r.x * TILE_SIZE;
       const sy = r.y * TILE_SIZE;
       const pw = r.w * TILE_SIZE;
@@ -87,6 +92,79 @@ export function renderCivicAndPortComplexes(
         ctx.beginPath();
         ctx.arc(cx, cy, domeR * 0.24, 0, Math.PI * 2);
         ctx.fill();
+      } else if (poi.type === 'historic_market') {
+        const drawMarketHall = (
+          rect: { x: number; y: number; w: number; h: number },
+          hallIdx: number
+        ) => {
+          const hx = rect.x * TILE_SIZE;
+          const hy = rect.y * TILE_SIZE;
+          const hw = rect.w * TILE_SIZE;
+          const hh = rect.h * TILE_SIZE;
+
+          // Warm cobblestone plaza apron
+          ctx.fillStyle = '#57534e';
+          ctx.fillRect(hx, hy, hw, hh);
+          ctx.strokeStyle = '#d6d3d1';
+          ctx.lineWidth = 1.0;
+          ctx.strokeRect(hx + 0.5, hy + 0.5, hw - 1, hh - 1);
+          ctx.fillStyle = '#78716c';
+          for (let py = hy + 4; py < hy + hh - 3; py += 6) {
+            for (let px = hx + 4 + ((Math.floor(py / 6) % 2) * 3); px < hx + hw - 3; px += 6) {
+              ctx.fillRect(px, py, 2.5, 2.5);
+            }
+          }
+
+          // Victorian red-brick market / distillery hall inset on the plaza
+          const pad = Math.min(4.5, Math.min(hw, hh) * 0.14);
+          const bx = hx + pad;
+          const by = hy + pad;
+          const bw = hw - pad * 2;
+          const bh = hh - pad * 2;
+          ctx.fillStyle = '#7c2d12';
+          ctx.fillRect(bx, by, bw, bh);
+          ctx.fillStyle = '#9a3412';
+          ctx.fillRect(bx + 1.5, by + 1.5, bw - 3, bh - 3);
+          ctx.strokeStyle = '#fed7aa';
+          ctx.lineWidth = 0.9;
+          ctx.strokeRect(bx, by, bw, bh);
+
+          // Slate gabled roof planes & ridge along the bisecting street orientation
+          const horiz = (poi.bisectAxis ?? (hw >= hh ? 'H' : 'V')) === 'H';
+          if (horiz) {
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(bx + 2, by + 2, bw - 4, bh * 0.5 - 2);
+            ctx.fillStyle = '#475569';
+            ctx.fillRect(bx + 2, by + bh * 0.5, bw - 4, bh * 0.5 - 2);
+            // Ridge & warm amber glass clerestory skylight
+            ctx.fillStyle = '#f59e0b';
+            ctx.fillRect(bx + 6, by + bh * 0.5 - 2, bw - 12, 4);
+            ctx.fillStyle = '#fef3c7';
+            ctx.fillRect(bx + 8, by + bh * 0.5 - 0.9, bw - 16, 1.8);
+            // Subtle market stall awnings facing the bisecting street
+            const edgeY = hallIdx === 0 ? hy + hh - 3.2 : hy + 1;
+            for (let ax = bx + 2; ax < bx + bw - 5; ax += 8) {
+              ctx.fillStyle = ((Math.floor(ax / 8) + hallIdx) % 2 === 0) ? '#b91c1c' : '#f59e0b';
+              ctx.fillRect(ax, edgeY, 5.5, 2.2);
+            }
+          } else {
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(bx + 2, by + 2, bw * 0.5 - 2, bh - 4);
+            ctx.fillStyle = '#475569';
+            ctx.fillRect(bx + bw * 0.5, by + 2, bw * 0.5 - 2, bh - 4);
+            ctx.fillStyle = '#f59e0b';
+            ctx.fillRect(bx + bw * 0.5 - 2, by + 6, 4, bh - 12);
+            ctx.fillStyle = '#fef3c7';
+            ctx.fillRect(bx + bw * 0.5 - 0.9, by + 8, 1.8, bh - 16);
+            const edgeX = hallIdx === 0 ? hx + hw - 3.2 : hx + 1;
+            for (let ay = by + 2; ay < by + bh - 5; ay += 8) {
+              ctx.fillStyle = ((Math.floor(ay / 8) + hallIdx) % 2 === 0) ? '#b91c1c' : '#f59e0b';
+              ctx.fillRect(edgeX, ay, 2.2, 5.5);
+            }
+          }
+        };
+        if (vis1) drawMarketHall(r, 0);
+        if (vis2 && r2) drawMarketHall(r2, 1);
       } else if (poi.type === 'convention') {
         // Metro Convention Centre Concourse & Exhibition Hall
         ctx.fillStyle = '#1e293b';
@@ -615,37 +693,68 @@ export function renderCivicAndPortComplexes(
       ctx.lineWidth = 2.0;
       ctx.stroke();
 
-      // Waterfront cargo piers extending into verified open water + docked freighters
+      // Waterfront cargo piers extending into verified road-free open water + docked freighters
       {
+        const isOpenWaterNoRoad = (wx: number, wy: number): boolean =>
+          inBounds(wx, wy) &&
+          gameState.zoneArr[idxOf(wx, wy)] === 0 &&
+          gameState.roadTierArr[idxOf(wx, wy)] === 0 &&
+          !portSet.has(idxOf(wx, wy));
+
         const edgeTiles = port.tiles
           .filter((t) => {
+            if (gameState.roadTierArr[idxOf(t.x, t.y)] > 0) return false;
             if (port.berthEdgeDir === 'S') {
               return (
-                inBounds(t.x, t.y + 1) &&
-                gameState.zoneArr[idxOf(t.x, t.y + 1)] === 0 &&
-                !portSet.has(idxOf(t.x, t.y + 1))
+                isOpenWaterNoRoad(t.x, t.y + 1) &&
+                gameState.roadTierArr[idxOf(t.x, t.y)] === 0 &&
+                (!inBounds(t.x - 1, t.y + 1) || gameState.roadTierArr[idxOf(t.x - 1, t.y + 1)] === 0) &&
+                (!inBounds(t.x + 1, t.y + 1) || gameState.roadTierArr[idxOf(t.x + 1, t.y + 1)] === 0)
               );
             }
             return (
-              inBounds(t.x + 1, t.y) &&
-              gameState.zoneArr[idxOf(t.x + 1, t.y)] === 0 &&
-              !portSet.has(idxOf(t.x + 1, t.y))
+              isOpenWaterNoRoad(t.x + 1, t.y) &&
+              (!inBounds(t.x + 1, t.y - 1) || gameState.roadTierArr[idxOf(t.x + 1, t.y - 1)] === 0) &&
+              (!inBounds(t.x + 1, t.y + 1) || gameState.roadTierArr[idxOf(t.x + 1, t.y + 1)] === 0)
             );
           })
           .sort((a, b) => (port.berthEdgeDir === 'S' ? a.x - b.x : a.y - b.y));
 
-        if (edgeTiles.length >= 4) {
-          const pierIndices =
-            edgeTiles.length >= 14
-              ? [
-                  Math.floor(edgeTiles.length * 0.16),
-                  Math.floor(edgeTiles.length * 0.5),
-                  Math.floor(edgeTiles.length * 0.84),
-                ]
-              : [Math.floor(edgeTiles.length * 0.25), Math.floor(edgeTiles.length * 0.75)];
+        if (edgeTiles.length >= 2) {
+          // Pick up to 3 well-spaced unobstructed berths (splitting cleanly across any bridge deck)
+          const targetCount = edgeTiles.length >= 10 ? 3 : 2;
+          const chosenAnchors: typeof edgeTiles = [];
+          const wantFracs =
+            targetCount === 3 ? [0.16, 0.5, 0.84] : [0.25, 0.75];
+          const minBerthGap = 4;
+          const axisCoord = (t: (typeof edgeTiles)[number]) =>
+            port.berthEdgeDir === 'S' ? t.x : t.y;
+          for (const frac of wantFracs) {
+            const idealIdx = Math.min(
+              edgeTiles.length - 1,
+              Math.floor(edgeTiles.length * frac)
+            );
+            let bestCand: (typeof edgeTiles)[number] | null = null;
+            let bestDist = Infinity;
+            for (let i = 0; i < edgeTiles.length; i++) {
+              const cand = edgeTiles[i];
+              if (
+                chosenAnchors.some(
+                  (c) => Math.abs(axisCoord(c) - axisCoord(cand)) < minBerthGap
+                )
+              ) {
+                continue;
+              }
+              const d = Math.abs(i - idealIdx);
+              if (d < bestDist) {
+                bestDist = d;
+                bestCand = cand;
+              }
+            }
+            if (bestCand) chosenAnchors.push(bestCand);
+          }
 
-          for (let pi = 0; pi < pierIndices.length; pi++) {
-            const anchorT = edgeTiles[pierIndices[pi]];
+          for (const anchorT of chosenAnchors) {
             if (
               anchorT.x < minX - 3 ||
               anchorT.x > maxX + 3 ||
@@ -659,10 +768,8 @@ export function renderCivicAndPortComplexes(
 
             if (port.berthEdgeDir === 'S') {
               const hasDeepWater =
-                inBounds(anchorT.x, anchorT.y + 2) &&
-                gameState.zoneArr[idxOf(anchorT.x, anchorT.y + 2)] === 0 &&
-                inBounds(anchorT.x, anchorT.y + 3) &&
-                gameState.zoneArr[idxOf(anchorT.x, anchorT.y + 3)] === 0;
+                isOpenWaterNoRoad(anchorT.x, anchorT.y + 2) &&
+                isOpenWaterNoRoad(anchorT.x, anchorT.y + 3);
               const pierLen = hasDeepWater ? TILE_SIZE * 2.1 : TILE_SIZE * 1.1;
               const pierW = 9;
               const pierX = px + (TILE_SIZE - pierW) * 0.5;
@@ -685,12 +792,11 @@ export function renderCivicAndPortComplexes(
               ctx.fillStyle = '#eab308';
               ctx.fillRect(pierX + 5, pierY + 5.5, 2.5, 4.5);
 
-              // Docked cargo vessel beside pier if neighboring water column is also open
+              // Docked cargo vessel beside pier if neighboring water column is also open & road-free
               if (
                 hasDeepWater &&
-                inBounds(anchorT.x + 1, anchorT.y + 1) &&
-                gameState.zoneArr[idxOf(anchorT.x + 1, anchorT.y + 1)] === 0 &&
-                gameState.zoneArr[idxOf(anchorT.x + 1, anchorT.y + 2)] === 0
+                isOpenWaterNoRoad(anchorT.x + 1, anchorT.y + 1) &&
+                isOpenWaterNoRoad(anchorT.x + 1, anchorT.y + 2)
               ) {
                 const shipX = pierX + pierW + 3.5;
                 const shipY = pierY + 3;
@@ -720,9 +826,7 @@ export function renderCivicAndPortComplexes(
                 ctx.fillRect(shipX + 1.5, shipY + 20, 4.0, 5.5);
               }
             } else {
-              const hasWideChannel =
-                inBounds(anchorT.x + 2, anchorT.y) &&
-                gameState.zoneArr[idxOf(anchorT.x + 2, anchorT.y)] === 0;
+              const hasWideChannel = isOpenWaterNoRoad(anchorT.x + 2, anchorT.y);
               const pierLen = hasWideChannel ? TILE_SIZE * 1.45 : TILE_SIZE * 0.85;
               const pierH = 8;
               const pierX = px + TILE_SIZE;
@@ -741,8 +845,8 @@ export function renderCivicAndPortComplexes(
 
               if (
                 hasWideChannel &&
-                inBounds(anchorT.x + 1, anchorT.y + 1) &&
-                gameState.zoneArr[idxOf(anchorT.x + 1, anchorT.y + 1)] === 0
+                isOpenWaterNoRoad(anchorT.x + 1, anchorT.y + 1) &&
+                isOpenWaterNoRoad(anchorT.x + 2, anchorT.y + 1)
               ) {
                 const shipX = pierX + 2;
                 const shipY = pierY + pierH + 3;
@@ -773,10 +877,14 @@ export function renderCivicAndPortComplexes(
         }
       }
 
-      // District banner text centered along the Port (zoom-gated)
+      // District banner text centered along the Port (nudged off any crossing bridge deck)
       if (cam.zoom >= 0.48) {
+        const midRow = Math.round(pMinY + (pMaxY - pMinY) * 0.5);
+        const onRoad =
+          inBounds(port.anchor.x, midRow) &&
+          gameState.roadTierArr[idxOf(port.anchor.x, midRow)] > 0;
         const lx = (port.anchor.x + 0.5) * TILE_SIZE;
-        const ly = (pMinY + (pMaxY - pMinY) * 0.5) * TILE_SIZE;
+        const ly = (pMinY + (pMaxY - pMinY) * 0.5 + (onRoad ? -1.8 : 0)) * TILE_SIZE;
         const targetScreenPx = 11;
         const worldFontPx = Math.max(7.5, Math.min(13.5, targetScreenPx / cam.zoom));
         ctx.font = `800 ${worldFontPx.toFixed(2)}px Inter, ui-sans-serif, system-ui, sans-serif`;

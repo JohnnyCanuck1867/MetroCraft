@@ -123,18 +123,26 @@ export function renderTransitInfra(
     ctx.restore();
   }
 
-  // 3. Render Water-Only Ferry Route & Docks
+  // 3. Render Water-Only Ferry Route(s) & Docks
+  const activeFerryPaths =
+    gameState.ferryRoutes && gameState.ferryRoutes.length > 0
+      ? gameState.ferryRoutes.map((fr) => fr.waterPath).filter((p) => p && p.length > 1)
+      : gameState.ferryWaterPath?.length > 1
+      ? [gameState.ferryWaterPath]
+      : [];
   if (
     (opts.activeElevationView === 'all' || opts.activeElevationView === '0') &&
-    gameState.ferryWaterPath?.length > 1
+    activeFerryPaths.length > 0
   ) {
     ctx.save();
     ctx.strokeStyle = '#e0f2fe';
     ctx.lineWidth = 2.5;
     ctx.setLineDash([6, 5]);
-    const ferryWorldPts = gameState.ferryWaterPath.map((pt) => tileToWorldCenter(pt.x, pt.y));
-    traceQuadraticSmoothPolyline(ctx, ferryWorldPts, TILE_SIZE * 2.8);
-    ctx.stroke();
+    for (const fPath of activeFerryPaths) {
+      const ferryWorldPts = fPath.map((pt) => tileToWorldCenter(pt.x, pt.y));
+      traceQuadraticSmoothPolyline(ctx, ferryWorldPts, TILE_SIZE * 2.8);
+      ctx.stroke();
+    }
     ctx.restore();
 
     const hasFerryPoiComplex = gameState.pois.some(
@@ -365,7 +373,7 @@ export function renderTransitInfra(
           ctx.fill();
         }
         ctx.restore();
-      } else if (poi.type !== 'marina') {
+      } else if (poi.type !== 'marina' && poi.type !== 'historic_market') {
         ctx.font = poi.rect ? '14px sans-serif' : '12px sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -382,6 +390,7 @@ export function renderTransitInfra(
         poi.type === 'convention' ||
         poi.type === 'library' ||
         poi.type === 'city_hall' ||
+        poi.type === 'historic_market' ||
         poi.type === 'park_zoo' ||
         poi.type === 'petting_zoo' ||
         poi.type === 'amusement_park' ||
@@ -409,10 +418,29 @@ export function renderTransitInfra(
         ctx.textBaseline = 'alphabetic';
         ctx.lineWidth = 3;
         ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
-        const labelY = poi.rect ? poi.rect.y * TILE_SIZE - 4 : p.y - 11;
-        ctx.strokeText(poi.name, p.x, labelY);
-        ctx.fillStyle = isMajorPark ? '#bbf7d0' : '#f8fafc';
-        ctx.fillText(poi.name, p.x, labelY);
+        const topRowY =
+          poi.rect && poi.secondaryRect
+            ? Math.min(poi.rect.y, poi.secondaryRect.y)
+            : poi.rect?.y;
+        const labelY = topRowY !== undefined ? topRowY * TILE_SIZE - 4 : p.y - 11;
+        if (poi.type === 'convention' && poi.name.length > 22 && poi.name.includes('Convention')) {
+          const splitIdx = poi.name.indexOf('Convention');
+          const line1 = poi.name.slice(0, splitIdx).trim();
+          const line2 = poi.name.slice(splitIdx).trim();
+          ctx.strokeText(line1, p.x, labelY - 10);
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillText(line1, p.x, labelY - 10);
+          ctx.strokeText(line2, p.x, labelY);
+          ctx.fillText(line2, p.x, labelY);
+        } else {
+          ctx.strokeText(poi.name, p.x, labelY);
+          ctx.fillStyle = isMajorPark
+            ? '#bbf7d0'
+            : poi.type === 'historic_market'
+            ? '#fde68a'
+            : '#f8fafc';
+          ctx.fillText(poi.name, p.x, labelY);
+        }
         ctx.restore();
       }
     }

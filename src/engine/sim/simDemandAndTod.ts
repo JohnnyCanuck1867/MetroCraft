@@ -16,6 +16,31 @@ import { computeRouteServiceHeadwayMin } from '../routeMetrics';
 import { computeBusTerminalStats } from '../terminals';
 import { getRunwayRects, getTerminalRects } from '../city/airportClearway';
 
+/**
+ * Passive seasonal multiplier hook for future Weather/Seasons & Events
+ * (e.g., Christmas Market, Oktoberfest, Harvest Fair). Returns 1.0 by default.
+ */
+export function getSeasonalMarketMultiplier(_day: number): number {
+  return 1.0;
+}
+
+/**
+ * Ridership multiplier for Historic Market / Distillery districts across
+ * Midday (10-15), Evening (18-22), and Weekend (Sat/Sun) windows.
+ */
+export function getMarketShiftMultiplier(opSlot: number, day: number): number {
+  const dowIdx = ((Math.max(1, Math.floor(day)) - 1) % 7 + 7) % 7; // 0=Mon .. 5=Sat, 6=Sun
+  const isWeekend = dowIdx >= 5;
+  const isMidday = opSlot >= 10 && opSlot <= 15;
+  const isEvening = opSlot >= 18 && opSlot <= 22;
+  if (isWeekend && isMidday) return 1.38;
+  if (isWeekend && isEvening) return 1.35;
+  if (isWeekend && opSlot >= 8 && opSlot <= 21) return 1.25;
+  if (isEvening) return 1.28;
+  if (isMidday) return 1.22;
+  return 1.0;
+}
+
 function addRadialAccessibility(
   accArr: number[],
   zoneArr: number[],
@@ -325,6 +350,41 @@ export function recomputeAccessibilityAndDemand(gameState: GameState): void {
     const bi = idxOf(bt.x, bt.y);
     if (gameState.zoneArr[bi] === 0) continue;
     gameState.demandArr[bi] = Math.min(100, Math.max(gameState.demandArr[bi] || 0, 26) + 14);
+  }
+
+  // Twin-block Historic Market / Distillery District elevated baseline demand on both halls & bisecting street
+  for (const poi of gameState.pois || []) {
+    if (poi.type !== 'historic_market') continue;
+    const hallRects = [poi.rect, poi.secondaryRect].filter(Boolean) as {
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+    }[];
+    const marketTileSet = new Set<number>();
+    for (const hr of hallRects) {
+      for (let ry = hr.y; ry < hr.y + hr.h; ry++) {
+        for (let rx = hr.x; rx < hr.x + hr.w; rx++) {
+          if (!inBounds(rx, ry)) continue;
+          const ti = idxOf(rx, ry);
+          if (gameState.zoneArr[ti] === 0) continue;
+          marketTileSet.add(ti);
+          gameState.demandArr[ti] = Math.min(100, Math.max(gameState.demandArr[ti] || 0, 36) + 28);
+        }
+      }
+    }
+    // Boost the adjacent bisecting Market Street tiles flanking the twin halls
+    for (const hr of hallRects) {
+      for (let ry = hr.y - 1; ry <= hr.y + hr.h; ry++) {
+        for (let rx = hr.x - 1; rx <= hr.x + hr.w; rx++) {
+          if (!inBounds(rx, ry)) continue;
+          const ti = idxOf(rx, ry);
+          if (marketTileSet.has(ti) || gameState.zoneArr[ti] === 0) continue;
+          if (!isSurfaceRoadTier(gameState.roadTierArr[ti])) continue;
+          gameState.demandArr[ti] = Math.min(100, Math.max(gameState.demandArr[ti] || 0, 34) + 18);
+        }
+      }
+    }
   }
 }
 

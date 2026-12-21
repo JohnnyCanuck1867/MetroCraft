@@ -26,6 +26,7 @@ import {
   computeStationCrowding,
 } from '../terminals';
 import { isTileServingAirportTerminal } from '../city/airportClearway';
+import { getMarketShiftMultiplier, getSeasonalMarketMultiplier } from './simDemandAndTod';
 
 export function recordLedgerEntry(
   gameState: GameState,
@@ -574,6 +575,32 @@ export function settleHourlyOperations(
       });
     const hubMult = servesRailLinkedTerminal ? 1.14 : 1.0;
 
+    // Historic Market / Distillery District ridership boost during Midday, Evening & Weekend windows
+    const servesHistoricMarket = (gameState.pois || []).some((p) => {
+      if (p.type !== 'historic_market') return false;
+      const rects = [p.rect, p.secondaryRect].filter(Boolean) as {
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+      }[];
+      return route.path.some(
+        (pt) =>
+          Math.abs(pt.x - p.x) + Math.abs(pt.y - p.y) <= 2 ||
+          rects.some((hr) => {
+            const dx =
+              pt.x < hr.x ? hr.x - pt.x : pt.x >= hr.x + hr.w ? pt.x - (hr.x + hr.w - 1) : 0;
+            const dy =
+              pt.y < hr.y ? hr.y - pt.y : pt.y >= hr.y + hr.h ? pt.y - (hr.y + hr.h - 1) : 0;
+            return dx + dy <= 1;
+          })
+      );
+    });
+    const marketMult = servesHistoricMarket
+      ? getMarketShiftMultiplier(opSlot, gameState.day) *
+        getSeasonalMarketMultiplier(gameState.day)
+      : 1.0;
+
     const maxHourlyCap = tripsPerHr * fleetProfile.avgCap * 2;
     const rawDemand =
       corridorDemand *
@@ -581,6 +608,7 @@ export function settleHourlyOperations(
       period.demandMult *
       repMult *
       hubMult *
+      marketMult *
       paymentRidershipMult *
       passRidershipMult *
       capRidershipMult;

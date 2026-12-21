@@ -258,10 +258,12 @@ export function createCorridorManifest(buf: CityGridBuffers): CorridorManifest {
 
   const hMinY = Math.max(h0 + 5, 22);
   const hMaxY = Math.min(h1 - 5, 58);
+  const nonRampXs = [v0, v2, v4];
   const hForbidden: [number, number][] = [
     [0, vHighwayX + 10],
     [GRID_W - 14, GRID_W - 1],
     ...rampXs.map((ax): [number, number] => [ax - 8, ax + 8]),
+    ...nonRampXs.map((ax): [number, number] => [ax - 4, ax + 5]),
   ];
   const hGeom = buildPiecewiseHighway(
     'H',
@@ -275,10 +277,12 @@ export function createCorridorManifest(buf: CityGridBuffers): CorridorManifest {
 
   const vMinX = Math.max(v0 + 5, 24);
   const vMaxX = Math.min(v1 - 5, 68);
+  const nonRampYs = [h0, h1, h3, h5].filter((y) => y < southHighwayTerminusY - 1);
   const vForbidden: [number, number][] = [
     [0, hHighwayY + 9],
     [Math.max(0, southHighwayTerminusY - 9), southHighwayTerminusY],
     ...rampYs.map((ay): [number, number] => [ay - 8, ay + 8]),
+    ...nonRampYs.map((ay): [number, number] => [ay - 4, ay + 5]),
   ];
   const vGeom = buildPiecewiseHighway(
     'V',

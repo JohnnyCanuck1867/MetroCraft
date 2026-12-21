@@ -462,6 +462,32 @@ export function registerAirportParkwayAndStubs(
         }
       }
     }
+    // Prune isolated deg <= 1 dead-end teeth hanging off concave L-terminal corners
+    let prunedCurb = true;
+    while (prunedCurb && curbLoopTiles.length > 0) {
+      prunedCurb = false;
+      for (let idx = curbLoopTiles.length - 1; idx >= 0; idx--) {
+        const ct = curbLoopTiles[idx];
+        let deg = 0;
+        for (const [dx, dy] of BFS_DIRS) {
+          const nx = ct.x + dx;
+          const ny = ct.y + dy;
+          if (inBounds(nx, ny) && roadTierArr[idxOf(nx, ny)] >= 1 && roadTierArr[idxOf(nx, ny)] <= 4) {
+            deg++;
+          }
+        }
+        if (deg <= 1) {
+          const ci = idxOf(ct.x, ct.y);
+          roadTierArr[ci] = 0;
+          roadAxisArr[ci] = '';
+          roadGradeArr[ci] = 0;
+          airportFrontageSet.delete(ci);
+          mask[ci] &= ~MASK_MACRO_FRONTAGE;
+          curbLoopTiles.splice(idx, 1);
+          prunedCurb = true;
+        }
+      }
+    }
   }
 
   return { parkwayTiles, curbLoopTiles };
