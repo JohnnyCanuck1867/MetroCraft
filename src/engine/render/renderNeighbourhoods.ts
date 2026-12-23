@@ -16,7 +16,19 @@ interface SimpleSeamEdge {
   y2: number;
 }
 
+interface MiteredSegment {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  o1x: number;
+  o1y: number;
+  o2x: number;
+  o2y: number;
+}
+
 const uniqueSeamCache = new WeakMap<Neighbourhood[], SimpleSeamEdge[]>();
+const miteredCache = new WeakMap<Neighbourhood[], MiteredSegment[][]>();
 
 function getUniqueSeamEdges(neighbourhoods: Neighbourhood[]): SimpleSeamEdge[] {
   const cached = uniqueSeamCache.get(neighbourhoods);
@@ -27,23 +39,77 @@ function getUniqueSeamEdges(neighbourhoods: Neighbourhood[]): SimpleSeamEdge[] {
 
   for (const ward of neighbourhoods) {
     for (const seg of ward.boundarySegments) {
-      const horiz = seg.y1 === seg.y2;
-      const a = horiz ? Math.min(seg.x1, seg.x2) : Math.min(seg.y1, seg.y2);
-      const b = horiz ? Math.max(seg.x1, seg.x2) : Math.max(seg.y1, seg.y2);
-      const coord = horiz ? seg.y1 : seg.x1;
-      const key = `${horiz ? 'H' : 'V'}:${coord}:${a}:${b}`;
+      const swap = seg.x1 > seg.x2 || (seg.x1 === seg.x2 && seg.y1 > seg.y2);
+      const ax = swap ? seg.x2 : seg.x1;
+      const ay = swap ? seg.y2 : seg.y1;
+      const bx = swap ? seg.x1 : seg.x2;
+      const by = swap ? seg.y1 : seg.y2;
+      const key = `${ax.toFixed(2)},${ay.toFixed(2)}:${bx.toFixed(2)},${by.toFixed(2)}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      edges.push(
-        horiz
-          ? { x1: a, y1: coord, x2: b, y2: coord }
-          : { x1: coord, y1: a, x2: coord, y2: b }
-      );
+      edges.push({ x1: ax, y1: ay, x2: bx, y2: by });
     }
   }
 
   uniqueSeamCache.set(neighbourhoods, edges);
   return edges;
+}
+
+function getMiteredSegments(neighbourhoods: Neighbourhood[]): MiteredSegment[][] {
+  const cached = miteredCache.get(neighbourhoods);
+  if (cached) return cached;
+
+  const vKey = (x: number, y: number) => `${Math.round(x * 100)},${Math.round(y * 100)}`;
+
+  const result = neighbourhoods.map((ward) => {
+    const segs = ward.boundarySegments;
+    const normalsAt = new Map<string, { nx: number; ny: number }[]>();
+    const addN = (x: number, y: number, nx: number, ny: number) => {
+      const k = vKey(x, y);
+      const list = normalsAt.get(k);
+      if (list) list.push({ nx, ny });
+      else normalsAt.set(k, [{ nx, ny }]);
+    };
+
+    for (const seg of segs) {
+      addN(seg.x1, seg.y1, seg.inX, seg.inY);
+      addN(seg.x2, seg.y2, seg.inX, seg.inY);
+    }
+
+    const miterOffset = (x: number, y: number, fnx: number, fny: number): { ox: number; oy: number } => {
+      const list = normalsAt.get(vKey(x, y));
+      if (!list || list.length !== 2) return { ox: fnx, oy: fny };
+      const a = list[0];
+      const b = list[1];
+      const sx = a.nx + b.nx;
+      const sy = a.ny + b.ny;
+      const slen = Math.hypot(sx, sy);
+      if (slen < 1e-3) return { ox: fnx, oy: fny };
+      const bx = sx / slen;
+      const by = sy / slen;
+      const dot = bx * a.nx + by * a.ny;
+      const scale = dot > 0.25 ? Math.min(1.85, 1 / dot) : 1.0;
+      return { ox: bx * scale, oy: by * scale };
+    };
+
+    return segs.map((seg) => {
+      const o1 = miterOffset(seg.x1, seg.y1, seg.inX, seg.inY);
+      const o2 = miterOffset(seg.x2, seg.y2, seg.inX, seg.inY);
+      return {
+        x1: seg.x1,
+        y1: seg.y1,
+        x2: seg.x2,
+        y2: seg.y2,
+        o1x: o1.ox,
+        o1y: o1.oy,
+        o2x: o2.ox,
+        o2y: o2.oy,
+      };
+    });
+  });
+
+  miteredCache.set(neighbourhoods, result);
+  return result;
 }
 
 function clamp01(v: number): number {
@@ -123,6 +189,7 @@ export function renderNeighbourhoods(
   } else {
     // Crisp dark hairline seam so abutting pastel ward glows stay distinct
     const uniqueEdges = getUniqueSeamEdges(wards);
+    const miteredByWard = getMiteredSegments(wards);
     ctx.beginPath();
     for (const e of uniqueEdges) {
       if (!isEdgeVisible(e.x1, e.y1, e.x2, e.y2)) continue;
@@ -139,7 +206,8 @@ export function renderNeighbourhoods(
       const hex = palette[c] || DEFAULT_NEIGHBOURHOOD_PALETTE[c];
       const traceColorPass = () => {
         ctx.beginPath();
-        for (const ward of wards) {
+        for (let wi = 0; wi < wards.length; wi++) {
+          const ward = wards[wi];
           if (ward.colorIndex !== c) continue;
           if (
             ward.maxX < minX - 2 ||
@@ -149,12 +217,12 @@ export function renderNeighbourhoods(
           ) {
             continue;
           }
-          for (const seg of ward.boundarySegments) {
-            if (!isEdgeVisible(seg.x1, seg.y1, seg.x2, seg.y2)) continue;
-            const ox = seg.inX * inset;
-            const oy = seg.inY * inset;
-            ctx.moveTo(seg.x1 * TILE_SIZE + ox, seg.y1 * TILE_SIZE + oy);
-            ctx.lineTo(seg.x2 * TILE_SIZE + ox, seg.y2 * TILE_SIZE + oy);
+          const mSegs = miteredByWard[wi];
+          for (let si = 0; si < mSegs.length; si++) {
+            const ms = mSegs[si];
+            if (!isEdgeVisible(ms.x1, ms.y1, ms.x2, ms.y2)) continue;
+            ctx.moveTo(ms.x1 * TILE_SIZE + ms.o1x * inset, ms.y1 * TILE_SIZE + ms.o1y * inset);
+            ctx.lineTo(ms.x2 * TILE_SIZE + ms.o2x * inset, ms.y2 * TILE_SIZE + ms.o2y * inset);
           }
         }
       };

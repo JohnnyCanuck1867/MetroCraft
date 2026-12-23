@@ -4,6 +4,7 @@ import {
   DEFAULT_NEIGHBOURHOOD_PALETTE,
   DEFAULT_NEIGHBOURHOOD_SINGLE_COLOR,
   DEFAULT_ROUTE_COLORS,
+  DEFAULT_SCHEDULE_DAY_COLORS,
   GameState,
   RouteServiceType,
   TransitMode,
@@ -117,7 +118,42 @@ export function mergeAgencySettings(raw?: Partial<AgencySettings>): AgencySettin
             raw.neighbourhoodPalette[3] || DEFAULT_NEIGHBOURHOOD_PALETTE[3],
           ]
         : [...DEFAULT_NEIGHBOURHOOD_PALETTE],
+    scheduleDayColors: {
+      weekday:
+        typeof raw?.scheduleDayColors?.weekday === 'string' &&
+        raw.scheduleDayColors.weekday.trim()
+          ? raw.scheduleDayColors.weekday
+          : DEFAULT_SCHEDULE_DAY_COLORS.weekday,
+      saturday:
+        typeof raw?.scheduleDayColors?.saturday === 'string' &&
+        raw.scheduleDayColors.saturday.trim()
+          ? raw.scheduleDayColors.saturday
+          : DEFAULT_SCHEDULE_DAY_COLORS.saturday,
+      sunday:
+        typeof raw?.scheduleDayColors?.sunday === 'string' &&
+        raw.scheduleDayColors.sunday.trim()
+          ? raw.scheduleDayColors.sunday
+          : DEFAULT_SCHEDULE_DAY_COLORS.sunday,
+    },
   };
+}
+
+export function isLightHexColor(hex: string): boolean {
+  const clean = (hex || '').replace('#', '').trim();
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean;
+  if (full.length !== 6) return true;
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  if ([r, g, b].some((n) => Number.isNaN(n))) return true;
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum >= 0.56;
 }
 
 export function getModeBuildColor(

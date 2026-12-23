@@ -1,4 +1,10 @@
-import type { AgencySettings, DefaultRouteColors, PlatformTier, TransitMode } from './game';
+import type {
+  AgencySettings,
+  DefaultRouteColors,
+  PlatformTier,
+  ScheduleDayColors,
+  TransitMode,
+} from './game';
 
 export const GRID_W = 256;
 export const GRID_H = 192;
@@ -26,6 +32,12 @@ export const DEFAULT_NEIGHBOURHOOD_PALETTE: [string, string, string, string] = [
   '#FDBA74',
 ];
 
+export const DEFAULT_SCHEDULE_DAY_COLORS: ScheduleDayColors = {
+  weekday: '#e6e2d6',
+  saturday: '#d1ded0',
+  sunday: '#ebe1bf',
+};
+
 export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
   defaultRouteColors: { ...DEFAULT_ROUTE_COLORS },
   showRouteShields: true,
@@ -39,6 +51,7 @@ export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
   neighbourhoodColorMode: 'four_color',
   neighbourhoodSingleColor: DEFAULT_NEIGHBOURHOOD_SINGLE_COLOR,
   neighbourhoodPalette: [...DEFAULT_NEIGHBOURHOOD_PALETTE],
+  scheduleDayColors: { ...DEFAULT_SCHEDULE_DAY_COLORS },
 };
 
 // Zone Codes:

@@ -133,7 +133,27 @@ export function getRouteAllocations(
 
 
 export function getRoutePeriodFleetCount(
-  gameState: Pick<GameState, 'depots' | 'hour' | 'amPeakStartHour' | 'amPeakEndHour' | 'pmPeakStartHour' | 'pmPeakEndHour'>,
+  gameState: Pick<
+    GameState,
+    | 'depots'
+    | 'hour'
+    | 'amPeakStartHour'
+    | 'amPeakEndHour'
+    | 'pmPeakStartHour'
+    | 'pmPeakEndHour'
+  > &
+    Partial<
+      Pick<
+        GameState,
+        | 'day'
+        | 'serviceDayStartHour'
+        | 'serviceDayEndHour'
+        | 'serviceScheduleByDay'
+        | 'masterSyncDayService'
+        | 'masterSyncPeaks'
+        | 'masterSyncNightService'
+      >
+    >,
   route: Pick<TransitRoute, 'id' | 'serviceType' | 'fleetAllocations'>,
   period?: FleetPeriod
 ): number {
@@ -205,7 +225,28 @@ export function getDepotModelAvailability(
 }
 
 export function getAssignedVehiclesForRoute(
-  gameState: Pick<GameState, 'depots' | 'routes' | 'hour' | 'amPeakStartHour' | 'amPeakEndHour' | 'pmPeakStartHour' | 'pmPeakEndHour'>,
+  gameState: Pick<
+    GameState,
+    | 'depots'
+    | 'routes'
+    | 'hour'
+    | 'amPeakStartHour'
+    | 'amPeakEndHour'
+    | 'pmPeakStartHour'
+    | 'pmPeakEndHour'
+  > &
+    Partial<
+      Pick<
+        GameState,
+        | 'day'
+        | 'serviceDayStartHour'
+        | 'serviceDayEndHour'
+        | 'serviceScheduleByDay'
+        | 'masterSyncDayService'
+        | 'masterSyncPeaks'
+        | 'masterSyncNightService'
+      >
+    >,
   routeId: string,
   fallbackSpecId = 'lfs40',
   period?: FleetPeriod
@@ -267,7 +308,28 @@ export function getAssignedVehiclesForRoute(
 
 
 export function getEffectiveRouteFleetProfile(
-  gameState: Pick<GameState, 'depots' | 'routes' | 'hour' | 'amPeakStartHour' | 'amPeakEndHour' | 'pmPeakStartHour' | 'pmPeakEndHour'>,
+  gameState: Pick<
+    GameState,
+    | 'depots'
+    | 'routes'
+    | 'hour'
+    | 'amPeakStartHour'
+    | 'amPeakEndHour'
+    | 'pmPeakStartHour'
+    | 'pmPeakEndHour'
+  > &
+    Partial<
+      Pick<
+        GameState,
+        | 'day'
+        | 'serviceDayStartHour'
+        | 'serviceDayEndHour'
+        | 'serviceScheduleByDay'
+        | 'masterSyncDayService'
+        | 'masterSyncPeaks'
+        | 'masterSyncNightService'
+      >
+    >,
   route: Pick<TransitRoute, 'id' | 'vehSpecId' | 'serviceType' | 'fleetAllocations'>,
   period?: FleetPeriod
 ): EffectiveRouteFleetProfile {

@@ -3,6 +3,7 @@ import {
   ActiveTool,
   DEFAULT_ROUTE_COLORS,
   DefaultRouteColors,
+  DistrictScaleMode,
   DrawerKey,
   ElevationKey,
   GameMode,
@@ -118,6 +119,7 @@ export default function App() {
     mode: GameMode;
     seed: number;
     enableRedevelopments: boolean;
+    districtScale: DistrictScaleMode;
   } | null>(null);
   const toastTimeoutRef = useRef<number | null>(null);
   const lastAnnouncedRedevIdRef = useRef<string | null>(null);
@@ -241,10 +243,12 @@ export default function App() {
       mode: GameMode;
       seed: number;
       enableRedevelopments: boolean;
+      districtScale: DistrictScaleMode;
     }) => {
       setTutorialSession(null);
       const state = generateNewCity(opts.cityName, opts.agencyName, opts.mode, opts.seed, {
         enableRedevelopments: opts.enableRedevelopments,
+        districtScale: opts.districtScale,
       });
       initCitySession(state);
     },
@@ -290,6 +294,7 @@ export default function App() {
       mode: GameMode;
       seed: number;
       enableRedevelopments: boolean;
+      districtScale: DistrictScaleMode;
     }) => {
       if (launchTunnelActive || tunnelPreviewMode !== 'none') return;
       pendingNewCityOptsRef.current = opts;
@@ -555,6 +560,49 @@ export default function App() {
     showToast,
     syncHud,
   });
+
+  const handleToggleStopTerminus = useCallback(
+    (routeId: string, stopId: string) => {
+      const st = gameStateRef.current;
+      if (!st) return;
+      const rt = (st.routes || []).find((r) => r.id === routeId);
+      const stp = rt?.stops.find((s) => s.id === stopId);
+      if (!rt || !stp) return;
+      const nextVal = !Boolean(stp.isTerminus);
+      if (nextVal) {
+        stp.isTerminus = true;
+      } else {
+        delete stp.isTerminus;
+      }
+      const dirLbl = stopPopover?.dirLabel || '';
+      setStopPopover((prev) => {
+        if (!prev) return prev;
+        const hasMatch = prev.cluster.entries.some(
+          (e) => e.route.id === routeId && e.stop.id === stopId
+        );
+        if (!hasMatch) return prev;
+        return {
+          ...prev,
+          cluster: {
+            ...prev.cluster,
+            entries: prev.cluster.entries.map((e) =>
+              e.route.id === routeId && e.stop.id === stopId
+                ? { ...e, stop: { ...e.stop, isTerminus: nextVal || undefined } }
+                : e
+            ),
+          },
+        };
+      });
+      syncHud();
+      const rtTag = `#${rt.num}${rt.branchLetter || ''}`;
+      showToast(
+        nextVal
+          ? `Marked ${dirLbl ? `${dirLbl} ` : ''}stop on ${rtTag} as Terminus.`
+          : `Removed Terminus from ${dirLbl ? `${dirLbl} ` : ''}stop on ${rtTag}.`
+      );
+    },
+    [gameStateRef, setStopPopover, showToast, stopPopover?.dirLabel, syncHud]
+  );
 
   const { rotateActiveTool, confirmActivePlacement } = useKeyboardShortcuts({
     gameState,
@@ -836,6 +884,7 @@ export default function App() {
         stopPopover={stopPopover}
         onClosePopover={() => setStopPopover(null)}
         onRenameStopCluster={handleRenameStopCluster}
+        onToggleStopTerminus={handleToggleStopTerminus}
         onSelectRouteFromPopover={(routeId) => {
           setSelectedRouteId(routeId);
           setHighlightRouteStopsId(routeId);

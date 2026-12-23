@@ -13,7 +13,7 @@ import {
   getActiveFleetPeriodForRoute,
   getEffectiveRouteFleetProfile,
 } from './fleetMix';
-import { getDayType } from './schedule';
+import { getDayType, getServiceWindowForDay, getWrappedWindowMidpoint } from './schedule';
 import { getRouteDirectionAt } from './stopPlacement';
 import { getBusTerminalAtTile } from './terminals';
 import { computeCivilCurveSpeed } from './trackCurves';
@@ -245,13 +245,14 @@ export function computeRouteServiceHeadwayMin(
   const { entries } = buildRouteEvalEntries(gameState, route);
   const transitRelief = getTransitModeShiftRelief(gameState);
   const currDayType = getDayType(gameState.day);
+  const evalDayType: DayType = period === 'peak' ? 'weekday' : currDayType;
+  const evalWin = getServiceWindowForDay(gameState, evalDayType);
   const evalHour =
     period === 'peak'
-      ? ((gameState.pmPeakStartHour ?? 15.5) + (gameState.pmPeakEndHour ?? 18.5)) / 2
+      ? getWrappedWindowMidpoint(evalWin.pmPeakStartHour, evalWin.pmPeakEndHour)
       : period === 'night'
-      ? 2.5
-      : ((gameState.amPeakEndHour ?? 9.5) + (gameState.pmPeakStartHour ?? 15.5)) / 2;
-  const evalDayType: DayType = period === 'peak' ? 'weekday' : currDayType;
+      ? getWrappedWindowMidpoint(evalWin.nightStartHour, evalWin.nightEndHour)
+      : getWrappedWindowMidpoint(evalWin.amPeakEndHour, evalWin.pmPeakStartHour);
   const res = evaluateTripAtTime(gameState, route, entries, evalHour, evalDayType, transitRelief, fleet);
   return res.roundTripMin / fleet.count;
 }
@@ -300,9 +301,11 @@ export function computeRouteMetrics(gameState: GameState, route: TransitRoute): 
     liveFleet
   );
 
-  const peakHour = ((gameState.pmPeakStartHour ?? 15.5) + (gameState.pmPeakEndHour ?? 18.5)) / 2;
-  const offPeakHour = ((gameState.amPeakEndHour ?? 9.5) + (gameState.pmPeakStartHour ?? 15.5)) / 2;
-  const nightHour = 2.5;
+  const wkWin = getServiceWindowForDay(gameState, 'weekday');
+  const dayWin = getServiceWindowForDay(gameState, currDayType);
+  const peakHour = getWrappedWindowMidpoint(wkWin.pmPeakStartHour, wkWin.pmPeakEndHour);
+  const offPeakHour = getWrappedWindowMidpoint(dayWin.amPeakEndHour, dayWin.pmPeakStartHour);
+  const nightHour = getWrappedWindowMidpoint(dayWin.nightStartHour, dayWin.nightEndHour);
 
   const peakEval = evaluateTripAtTime(
     gameState,

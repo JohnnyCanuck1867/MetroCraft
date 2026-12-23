@@ -708,16 +708,8 @@ export function applyAirportDistrictApron(
     !islandTileSet.has(ti) &&
     !poiOccupied.has(ti);
 
-  // 1) Clearway & approach corridor parkland greenbelts (zone = 5)
-  const greenbeltSets = [buf.airportClearwaySet, buf.airportApproachSet];
-  for (const gSet of greenbeltSets) {
-    gSet?.forEach((ti) => {
-      if (isBareApronEligible(ti)) {
-        zoneArr[ti] = 5;
-        densityArr[ti] = 0;
-      }
-    });
-  }
+  // 1) Clearway & approach corridors stay bare open land (zone = 1), not public parkland (zone = 5).
+  // Exclusion rules remain enforced via airportClearwaySet / airportApproachSet / getRunwayClearwayZone.
 
   // 2) Low-rise hotel/commercial strips (zone = 3, density 1-2) along Airport Parkway & nearby arterials
   const parkwayOriginTiles = airportComplex.parkwayTiles || [];

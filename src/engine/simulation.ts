@@ -25,9 +25,13 @@ import {
 import { tickActiveProjects } from './projects';
 import {
   getDayType,
+  getMinutesToNextServiceTransition,
+  getServiceWindowForDay,
   isAgencyOvernightWindow,
   isHourInWrappedWindow,
   isRouteActiveAtSimTime,
+  isStopMatchingTerminus,
+  shouldDispatchRunBeforeTransition,
 } from './schedule';
 import { getStationsCoveringTile } from './stations';
 import { computeTrafficSpeedMultiplier, getTransitModeShiftRelief } from './traffic';
@@ -63,13 +67,14 @@ export function getTimePeriodInfo(
   label: string;
   demandMult: number;
 } {
-  const dayStart = gameState?.serviceDayStartHour ?? 5.5;
-  const dayEnd = gameState?.serviceDayEndHour ?? 1.5;
-  const amStart = gameState?.amPeakStartHour ?? 7.0;
-  const amEnd = gameState?.amPeakEndHour ?? 9.5;
-  const pmStart = gameState?.pmPeakStartHour ?? 15.5;
-  const pmEnd = gameState?.pmPeakEndHour ?? 18.5;
   const dayType = gameState ? getDayType(gameState.day) : 'weekday';
+  const w = getServiceWindowForDay(gameState, dayType);
+  const dayStart = w.dayStartHour;
+  const dayEnd = w.dayEndHour;
+  const amStart = w.amPeakStartHour;
+  const amEnd = w.amPeakEndHour;
+  const pmStart = w.pmPeakStartHour;
+  const pmEnd = w.pmPeakEndHour;
 
   const dayFactor =
     dayType === 'sunday' ? 0.72 : dayType === 'saturday' ? 0.88 : 1.0;
@@ -196,6 +201,185 @@ export function rebuildLiveVehicles(gameState: GameState): void {
   }
 }
 
+function estimateRouteOneWayMinutes(
+  route: GameState['routes'][number]
+): number {
+  const estSpeedKmh =
+    route.mode === 'subway'
+      ? 35
+      : route.mode === 'lrt'
+      ? 28
+      : route.mode === 'streetcar'
+      ? 16
+      : 19;
+  const distKm = Math.max(1, route.path.length - 1) * KM_PER_TILE;
+  return Math.max(4, (distKm / estSpeedKmh) * 60);
+}
+
+function buildInterleavedAssignedForRoute(
+  gameState: GameState,
+  route: GameState['routes'][number]
+) {
+  const rawAssigned = getAssignedVehiclesForRoute(gameState, route.id, route.vehSpecId);
+  if (rawAssigned.length === 0) return [];
+  const bySpec = new Map<string, typeof rawAssigned>();
+  for (const item of rawAssigned) {
+    const list = bySpec.get(item.spec.id);
+    if (list) list.push(item);
+    else bySpec.set(item.spec.id, [item]);
+  }
+  const groups = Array.from(bySpec.values());
+  const interleaved: typeof rawAssigned = [];
+  let added = true;
+  let round = 0;
+  while (added) {
+    added = false;
+    for (const g of groups) {
+      if (round < g.length) {
+        interleaved.push(g[round]);
+        added = true;
+      }
+    }
+    round++;
+  }
+  return interleaved;
+}
+
+function stepsToNextTerminus(
+  gameState: GameState,
+  route: GameState['routes'][number],
+  progress: number,
+  dir: 1 | -1
+): number {
+  const maxProg = route.path.length - 1;
+  if (maxProg <= 0) return 0;
+  const first = route.path[0];
+  const last = route.path[maxProg];
+  const isClosedCircuit =
+    route.path.length >= 4 && Math.abs(first.x - last.x) + Math.abs(first.y - last.y) <= 1;
+  let idx = Math.max(0, Math.min(maxProg, Math.floor(progress)));
+  let d: 1 | -1 = isClosedCircuit ? 1 : dir;
+  const limit = isClosedCircuit ? maxProg + 1 : maxProg * 2 + 2;
+
+  for (let step = 1; step <= limit; step++) {
+    let next = idx + d;
+    if (isClosedCircuit) {
+      if (next >= maxProg) next = 0;
+      else if (next < 0) next = maxProg - 1;
+    } else if (next > maxProg) {
+      d = -1;
+      next = Math.max(0, maxProg - 1);
+    } else if (next < 0) {
+      d = 1;
+      next = Math.min(maxProg, 1);
+    }
+    idx = next;
+    const pt = route.path[idx];
+    const stepDir = getRouteDirectionAt(route.path, idx);
+    if (isStopMatchingTerminus(route, gameState, idx, pt, stepDir.dx * d, stepDir.dy * d)) {
+      return step;
+    }
+  }
+  return limit + 1;
+}
+
+/**
+ * Reconciles live vehicles across schedule transitions (`Peak → Off-Peak`, `Day → End`,
+ * `Night → End`, ramp-ups) without vanishing vehicles mid-street. Surplus/ending vehicles
+ * are flagged `retiring: true` and pull out upon reaching their next matching terminus stop.
+ * Extra runs that would overrun the upcoming transition by > min(15m, 50% leg) are skipped.
+ */
+export function reconcileLiveVehiclesForTransition(gameState: GameState): void {
+  gameState.depots = buildSyncedDepotsForSimTime(gameState);
+
+  const validRouteIds = new Set<string>();
+  const byRoute = new Map<string, GameState['activeVehicles']>();
+  for (const v of gameState.activeVehicles) {
+    const arr = byRoute.get(v.routeId);
+    if (arr) arr.push(v);
+    else byRoute.set(v.routeId, [v]);
+  }
+
+  for (const route of gameState.routes) {
+    if (!isInfraOperational(route) || !route.path || route.path.length < 2) continue;
+    validRouteIds.add(route.id);
+
+    const existing = byRoute.get(route.id) || [];
+    const activeNow = isRouteActiveAtSimTime(route, gameState);
+
+    if (!activeNow) {
+      for (const v of existing) {
+        v.retiring = true;
+      }
+      continue;
+    }
+
+    const interleaved = buildInterleavedAssignedForRoute(gameState, route);
+    const activeCount = Math.min(interleaved.length, 28);
+    const nonRetiring = existing.filter((v) => !v.retiring);
+    const retiring = existing.filter((v) => v.retiring);
+
+    if (nonRetiring.length > activeCount) {
+      const surplus = nonRetiring.length - activeCount;
+      const ranked = [...nonRetiring].sort(
+        (a, b) =>
+          stepsToNextTerminus(gameState, route, a.progress, a.dir) -
+          stepsToNextTerminus(gameState, route, b.progress, b.dir)
+      );
+      for (let i = 0; i < surplus; i++) {
+        ranked[i].retiring = true;
+      }
+    } else if (nonRetiring.length < activeCount) {
+      let needed = activeCount - nonRetiring.length;
+
+      // Re-activate already-retiring vehicles first before dispatching fresh runs
+      while (needed > 0 && retiring.length > 0) {
+        const revived = retiring.pop()!;
+        delete revived.retiring;
+        needed--;
+      }
+
+      if (needed > 0 && interleaved.length > 0) {
+        const remainingMin = getMinutesToNextServiceTransition(route, gameState);
+        const legMin = estimateRouteOneWayMinutes(route);
+        if (shouldDispatchRunBeforeTransition(remainingMin, legMin)) {
+          const first = route.path[0];
+          const last = route.path[route.path.length - 1];
+          const isClosedCircuit =
+            route.path.length >= 4 &&
+            Math.abs(first.x - last.x) + Math.abs(first.y - last.y) <= 1;
+          for (let i = 0; i < needed; i++) {
+            const slotIdx = activeCount - needed + i;
+            const sampleIdx =
+              activeCount === interleaved.length
+                ? slotIdx
+                : Math.min(
+                    interleaved.length - 1,
+                    Math.floor((slotIdx * interleaved.length) / activeCount)
+                  );
+            const sampled = interleaved[sampleIdx];
+            gameState.activeVehicles.push({
+              routeId: route.id,
+              specId: sampled?.vehicle.specId || route.vehSpecId,
+              color: route.color,
+              mode: route.mode,
+              label: route.num + (route.branchLetter || ''),
+              progress: (slotIdx / activeCount) * (route.path.length - 1),
+              dir: isClosedCircuit ? 1 : slotIdx % 2 === 0 ? 1 : -1,
+              dwellTimer: 0,
+              loadPct: 0.25 + Math.random() * 0.55,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  gameState.activeVehicles = gameState.activeVehicles.filter((v) =>
+    validRouteIds.has(v.routeId)
+  );
+}
+
 export function stepSimulationTick(gameState: GameState, dtHours: number): string[] {
   const prevHour = gameState.hour;
   const prevActiveSig = getActiveRouteSignature(gameState);
@@ -230,6 +414,7 @@ export function stepSimulationTick(gameState: GameState, dtHours: number): strin
 
   const simDayType = getDayType(gameState.day);
   const transitRelief = getTransitModeShiftRelief(gameState);
+  const retiringExitIndices = new Set<number>();
 
   for (let idx = 0; idx < gameState.activeVehicles.length; idx++) {
     const veh = gameState.activeVehicles[idx];
@@ -377,6 +562,8 @@ export function stepSimulationTick(gameState: GameState, dtHours: number): strin
 
     let finalProgress = rawNextProgress;
     let wrappedTerminal = false;
+    let endCheckIdx = -1;
+    let endCheckDir: 1 | -1 = veh.dir;
     if (isClosedCircuit) {
       if (rawNextProgress >= maxProg) {
         finalProgress = rawNextProgress % maxProg;
@@ -387,11 +574,15 @@ export function stepSimulationTick(gameState: GameState, dtHours: number): strin
       veh.dir = 1;
       veh.progress = finalProgress;
     } else if (rawNextProgress >= maxProg) {
+      endCheckIdx = maxProg;
+      endCheckDir = veh.dir;
       veh.progress = maxProg;
       veh.dir = -1;
       veh.dwellTimer = 18;
       finalProgress = maxProg;
     } else if (rawNextProgress <= 0) {
+      endCheckIdx = 0;
+      endCheckDir = veh.dir;
       veh.progress = 0;
       veh.dir = 1;
       veh.dwellTimer = 18;
@@ -400,8 +591,77 @@ export function stepSimulationTick(gameState: GameState, dtHours: number): strin
       veh.progress = rawNextProgress;
     }
 
+    if (veh.retiring && endCheckIdx >= 0) {
+      const endPt = route.path[endCheckIdx];
+      const endStepDir = getRouteDirectionAt(route.path, endCheckIdx);
+      if (
+        isStopMatchingTerminus(
+          route,
+          gameState,
+          endCheckIdx,
+          endPt,
+          endStepDir.dx * endCheckDir,
+          endStepDir.dy * endCheckDir
+        )
+      ) {
+        retiringExitIndices.add(idx);
+        continue;
+      }
+    }
+
     const nextIdx = Math.max(0, Math.min(maxProg, Math.floor(finalProgress)));
     if (nextIdx !== currIdx || wrappedTerminal) {
+      if (veh.retiring) {
+        const checkIdxForTerminus = (checkI: number, d: 1 | -1): boolean => {
+          const cPt = route.path[checkI];
+          const cDir = getRouteDirectionAt(route.path, checkI);
+          return isStopMatchingTerminus(
+            route,
+            gameState,
+            checkI,
+            cPt,
+            cDir.dx * d,
+            cDir.dy * d
+          );
+        };
+        let hitTerminus = false;
+        if (isClosedCircuit && wrappedTerminal) {
+          for (let i = currIdx + 1; i <= maxProg; i++) {
+            if (checkIdxForTerminus(i, 1)) {
+              hitTerminus = true;
+              break;
+            }
+          }
+          if (!hitTerminus) {
+            for (let i = 0; i <= nextIdx; i++) {
+              if (checkIdxForTerminus(i, 1)) {
+                hitTerminus = true;
+                break;
+              }
+            }
+          }
+        } else if (nextIdx > currIdx) {
+          for (let i = currIdx + 1; i <= nextIdx; i++) {
+            if (checkIdxForTerminus(i, veh.dir)) {
+              hitTerminus = true;
+              break;
+            }
+          }
+        } else if (nextIdx < currIdx) {
+          for (let i = currIdx - 1; i >= nextIdx; i--) {
+            if (checkIdxForTerminus(i, veh.dir)) {
+              hitTerminus = true;
+              break;
+            }
+          }
+        } else if (checkIdxForTerminus(nextIdx, veh.dir)) {
+          hitTerminus = true;
+        }
+        if (hitTerminus) {
+          retiringExitIndices.add(idx);
+          continue;
+        }
+      }
       const nextPt = route.path[nextIdx];
       const nextPtTier = nextPt.tier ?? 0;
       const stepDir = getRouteDirectionAt(route.path, nextIdx);
@@ -456,6 +716,12 @@ export function stepSimulationTick(gameState: GameState, dtHours: number): strin
     }
   }
 
+  if (retiringExitIndices.size > 0) {
+    gameState.activeVehicles = gameState.activeVehicles.filter(
+      (_, i) => !retiringExitIndices.has(i)
+    );
+  }
+
   let didRecomputeForProjects = false;
   if (projectTick.anyCompleted) {
     recomputeAccessibilityAndDemand(gameState);
@@ -498,7 +764,11 @@ export function stepSimulationTick(gameState: GameState, dtHours: number): strin
         const dueByRedev = Boolean(gameState.pendingWardRedraw);
         const dueByYears = currentYear - (gameState.lastWardRedrawYear ?? 1) >= 5;
         if (dueByRedev || dueByYears) {
-          const census = rebalanceNeighbourhoodsJan1(gameState, currentYear);
+          const census = rebalanceNeighbourhoodsJan1(
+            gameState,
+            currentYear,
+            gameState.districtScale ?? 'standard'
+          );
           gameState.lastWardRedrawYear = currentYear;
           gameState.lastWardRedrawRedevCount = gameState.redevelopmentCount ?? 0;
           gameState.pendingWardRedraw = false;
@@ -553,7 +823,7 @@ export function stepSimulationTick(gameState: GameState, dtHours: number): strin
   } else if (!didRecomputeForProjects && !didRolloverDay) {
     const nextActiveSig = getActiveRouteSignature(gameState);
     if (nextActiveSig !== prevActiveSig) {
-      rebuildLiveVehicles(gameState);
+      reconcileLiveVehiclesForTransition(gameState);
     }
   }
 

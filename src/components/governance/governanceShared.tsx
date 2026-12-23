@@ -1,6 +1,6 @@
 import React from 'react';
-import { HelpCircle } from 'lucide-react';
 import { DefaultRouteColors } from '../../types/game';
+import { ConsoleInfoKey } from '../console/ConsolePrimitives';
 import { ENGRAVED_ON_GUNMETAL_STYLE, GUNMETAL_PLATE_BG } from '../console/consoleTokens';
 
 export const MODALITY_COLOR_FIELDS: { key: keyof DefaultRouteColors; label: string }[] = [
@@ -39,24 +39,16 @@ export const PolicyHelpTip: React.FC<{
 }> = ({ id, text, openKey, onToggle }) => {
   const isOpen = openKey === id;
   return (
-    <span className="relative inline-flex items-center group">
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          onToggle(id);
-        }}
-        title={text}
-        aria-label="Policy details"
-        aria-expanded={isOpen}
-        className={`w-5 h-5 rounded-md inline-flex items-center justify-center transition-all border cursor-pointer ${
-          isOpen
-            ? 'translate-y-[0.5px] bg-[#163d42] border-[#12373b] text-[#fff1d0] shadow-[inset_0_1px_3px_rgba(0,0,0,0.65),0_0_8px_rgba(255,241,208,0.22)]'
-            : 'bg-[#212934] border-zinc-950/80 border-b-2 text-slate-300 hover:text-sky-200 shadow-[0_1px_2px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.12)]'
-        }`}
-      >
-        <HelpCircle className="w-3 h-3" />
-      </button>
+    <span
+      className="relative inline-flex items-center group"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <ConsoleInfoKey
+        open={isOpen}
+        onClick={() => onToggle(id)}
+        ariaLabel="Policy details"
+        className="!min-w-[28px] !min-h-[28px] !-my-1"
+      />
       <span className="pointer-events-none hidden sm:group-hover:block absolute left-1/2 -translate-x-1/2 bottom-full mb-1.5 z-40 w-60 p-2 rounded-lg bg-[#0d1218] border border-slate-600/80 shadow-2xl text-[10.5px] font-normal leading-snug text-slate-200 normal-case tracking-normal">
         {text}
       </span>

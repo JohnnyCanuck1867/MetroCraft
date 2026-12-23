@@ -10,14 +10,15 @@ export type LedgerRange = '1m' | '3m' | '6m' | '1y' | '3y' | 'all';
 export type RouteServiceType = 'Local' | 'Express' | 'Night';
 export type NeighbourhoodColorMode = 'four_color' | 'single_color';
 export type NeighbourhoodKind = 'urban' | 'suburban' | 'rural' | 'port' | 'island';
+export type DistrictScaleMode = 'low' | 'standard' | 'high';
 
 export interface NeighbourhoodBoundarySegment {
   x1: number;
   y1: number;
   x2: number;
   y2: number;
-  inX: -1 | 0 | 1;
-  inY: -1 | 0 | 1;
+  inX: number;
+  inY: number;
 }
 
 export interface Neighbourhood {
@@ -49,6 +50,12 @@ export interface DefaultRouteColors {
   regionalRail: string;
 }
 
+export interface ScheduleDayColors {
+  weekday: string;
+  saturday: string;
+  sunday: string;
+}
+
 export interface AgencySettings {
   defaultRouteColors: DefaultRouteColors;
   showRouteShields: boolean;
@@ -62,6 +69,7 @@ export interface AgencySettings {
   neighbourhoodColorMode?: NeighbourhoodColorMode;
   neighbourhoodSingleColor?: string;
   neighbourhoodPalette?: [string, string, string, string];
+  scheduleDayColors?: ScheduleDayColors;
 }
 
 export interface TileCoord {
@@ -453,12 +461,26 @@ export interface RouteStop {
   tier?: number;
   name: string;
   manual?: boolean;
+  isTerminus?: boolean;
   dirX?: number;
   dirY?: number;
   pathIdx?: number;
 }
 
 export type DayType = 'weekday' | 'saturday' | 'sunday';
+
+export interface ServiceDayWindow {
+  dayStartHour: number;
+  dayEndHour: number;
+  amPeakStartHour: number;
+  amPeakEndHour: number;
+  pmPeakStartHour: number;
+  pmPeakEndHour: number;
+  nightStartHour: number;
+  nightEndHour: number;
+}
+
+export type ServiceScheduleByDay = Record<DayType, ServiceDayWindow>;
 
 export interface DayScheduleBlock {
   peakHeadway: number;
@@ -540,6 +562,7 @@ export interface ActiveVehicle {
   dir: 1 | -1;
   dwellTimer: number;
   loadPct: number;
+  retiring?: boolean;
 }
 
 export interface LedgerEntry {
@@ -661,6 +684,10 @@ export interface GameState {
   amPeakEndHour: number;
   pmPeakStartHour: number;
   pmPeakEndHour: number;
+  serviceScheduleByDay?: ServiceScheduleByDay;
+  masterSyncDayService?: boolean;
+  masterSyncPeaks?: boolean;
+  masterSyncNightService?: boolean;
   maintenanceSpendPct: number;
   layoverMinutes: number;
   systemCrowdingIndex: number;
@@ -777,6 +804,7 @@ export interface GameState {
   recentTrackDiscount?: { x: number; y: number; w: number; h: number; pct: number; expiresDay: number } | null;
   neighbourhoods?: Neighbourhood[];
   neighbourhoodArr?: number[];
+  districtScale?: DistrictScaleMode;
   lastWardRedrawYear?: number;
   lastWardRedrawRedevCount?: number;
   pendingWardRedraw?: boolean;

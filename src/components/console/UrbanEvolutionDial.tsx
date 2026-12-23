@@ -199,9 +199,14 @@ export const UrbanEvolutionDial: React.FC<UrbanEvolutionDialProps> = ({
         />
 
         {showInfo && (
-          <div className="absolute left-0 bottom-full mb-2 z-30 w-[228px] sm:w-[272px] rounded-lg bg-zinc-900 border border-zinc-400/60 px-3 py-2.5 shadow-2xl text-[11px] leading-relaxed text-zinc-100 text-left">
-            Controls whether neighbourhoods periodically launch construction redevelopments that
-            alter local streets, or remain permanently fixed. Cannot be changed after launch.
+          <div className="absolute -left-2 sm:left-0 bottom-full mb-2 z-30 w-[238px] sm:w-[278px] rounded-lg bg-zinc-900 border border-zinc-400/60 px-3 py-2.5 shadow-2xl text-[11px] leading-relaxed text-zinc-100 text-left">
+            Controls whether neighbourhoods periodically redevelop over time, reshaping local
+            streets and density, or stay permanently fixed. When Active, the{' '}
+            <span className="font-bold text-amber-200">District Size</span> switch (SM · MD · LG)
+            sets how compact or sprawling your districts start out, and boundaries are gently
+            redrawn on January 1 after every third redevelopment cycle—or every five years—as the
+            city grows. When Dormant, the map stays fixed and the switch locks off. Cannot be
+            changed after launch.
           </div>
         )}
       </div>

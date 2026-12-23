@@ -11,6 +11,7 @@ import {
 import { BFS_DIRS, idxOf, inBounds, mulberry32 } from './genHelpers';
 import {
   DistrictScaleMode,
+  RegionalLineGeom,
   buildWardAdjacency,
   computePoleAndSegments,
   getTargetPopulation,
@@ -23,8 +24,10 @@ import {
   alignDividedRoadBorders,
   buildMainlandAtomicBlocks,
   extractIslandComponents,
+  getTargetFootprint,
   mergeBlocksIntoWards,
   splitLargeParcel,
+  tileFootprintWeight,
 } from './neighbourhoodPartition';
 
 export { type DistrictScaleMode, tilePopulation } from './neighbourhoodHelpers';
@@ -38,9 +41,12 @@ export interface GenerateNeighbourhoodsInput {
   roadTierArr: number[];
   roadAxisArr?: string[];
   regionalRowArr: number[];
+  regionalLines?: RegionalLineGeom[];
   portComplex?: PortComplex;
   ferryTerminals?: { x: number; y: number; name: string }[];
   pois?: POI[];
+  majorParks?: { rect?: { x: number; y: number; w: number; h: number } }[];
+  universityComplex?: { tiles?: { x: number; y: number }[] };
   scale?: DistrictScaleMode;
 }
 
@@ -57,9 +63,12 @@ export function generateCityNeighbourhoods(input: GenerateNeighbourhoodsInput): 
     roadTierArr,
     roadAxisArr,
     regionalRowArr,
+    regionalLines,
     portComplex,
     ferryTerminals,
     pois,
+    majorParks,
+    universityComplex,
     scale = 'standard',
   } = input;
 
@@ -88,7 +97,8 @@ export function generateCityNeighbourhoods(input: GenerateNeighbourhoodsInput): 
     regionalRowArr,
     mainlandMask,
     portTileSet,
-    targetPop
+    targetPop,
+    { pois, majorParks, universityTiles: universityComplex?.tiles }
   );
 
   const mergedMainland = mergeBlocksIntoWards(
@@ -126,20 +136,290 @@ export function generateCityNeighbourhoods(input: GenerateNeighbourhoodsInput): 
 
   if (portTileSet.size > 0) {
     let pop = 0;
-    const wIdx = wardMetas.length;
+    const portWardIdx = wardMetas.length;
+    let pMinX = GRID_W;
+    let pMaxX = 0;
+    let pMinY = GRID_H;
+    let pMaxY = 0;
     for (const ti of portTileSet) {
-      wardArr[ti] = wIdx;
+      wardArr[ti] = portWardIdx;
       pop += tilePopulation(zoneArr[ti], densityArr[ti]);
+      const tx = ti % GRID_W;
+      const ty = Math.floor(ti / GRID_W);
+      if (tx < pMinX) pMinX = tx;
+      if (tx > pMaxX) pMaxX = tx;
+      if (ty < pMinY) pMinY = ty;
+      if (ty > pMaxY) pMaxY = ty;
     }
+
+    // Collect whole road-bounded atomic blocks wrapping the Portlands dock apron so borders
+    // snap to straight streets instead of tracing jagged pixel-by-pixel developed edges.
+    const touchBlocks = new Set<number>();
+    for (const ti of portTileSet) {
+      const cx = ti % GRID_W;
+      const cy = Math.floor(ti / GRID_W);
+      for (const [dx, dy] of BFS_DIRS) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (!inBounds(nx, ny)) continue;
+        const ni = idxOf(nx, ny);
+        const bid = blockArr[ni];
+        if (bid >= 0) touchBlocks.add(bid);
+      }
+    }
+
+    const candidateByDonor = new Map<number, number[]>();
+    const addCandidate = (ti: number) => {
+      const owner = wardArr[ti];
+      if (owner < 0 || owner === portWardIdx) return;
+      const list = candidateByDonor.get(owner) || [];
+      list.push(ti);
+      candidateByDonor.set(owner, list);
+    };
+
+    const claimedTiles = new Set<number>();
+    const queueApronTile = (ti: number) => {
+      if (claimedTiles.has(ti) || portTileSet.has(ti) || zoneArr[ti] === 0) return;
+      claimedTiles.add(ti);
+      addCandidate(ti);
+    };
+
+    // Expand across whole blocks containing waterfront residential/commercial/civic apron
+    // (one ring touching the docks, plus small adjacent developed apron blocks flanking the dock width).
+    const approvedBlocks = new Set<number>();
+    for (const bid of touchBlocks) {
+      const blk = blocks[bid];
+      if (!blk) continue;
+      let hasDev = false;
+      let devMinY = GRID_H;
+      let devMaxY = 0;
+      let devMinX = GRID_W;
+      let devMaxX = 0;
+      for (const ti of blk.tiles) {
+        const z = zoneArr[ti];
+        if (z === 2 || z === 3 || z === 6) {
+          hasDev = true;
+          const tx = ti % GRID_W;
+          const ty = Math.floor(ti / GRID_W);
+          if (ty < devMinY) devMinY = ty;
+          if (ty > devMaxY) devMaxY = ty;
+          if (tx < devMinX) devMinX = tx;
+          if (tx > devMaxX) devMaxX = tx;
+        }
+      }
+      if (!hasDev) continue;
+
+      if (blk.tiles.length <= 260 || blk.urbanTiles >= blk.tiles.length * 0.25) {
+        // Normal street-bounded block: claim the whole block for dead-straight road edges
+        approvedBlocks.add(bid);
+        for (const ti of blk.tiles) queueApronTile(ti);
+      } else {
+        // Large mostly-empty rural concession touching the docks: square off cleanly
+        // along the bounding road row just above the waterfront apron strip
+        let cutTopY = Math.max(0, devMinY - 1);
+        for (let y = Math.max(0, devMinY - 3); y <= devMinY; y++) {
+          let roadHits = 0;
+          let spanHits = 0;
+          for (let x = Math.max(pMinX - 4, devMinX); x <= Math.min(pMaxX + 4, devMaxX); x++) {
+            if (!inBounds(x, y)) continue;
+            spanHits++;
+            if (roadTierArr[idxOf(x, y)] > 0) roadHits++;
+          }
+          if (spanHits > 0 && roadHits >= spanHits * 0.6) {
+            cutTopY = y;
+            break;
+          }
+        }
+        const cutMinX = Math.min(pMinX, devMinX);
+        const cutMaxX = Math.max(pMaxX, devMaxX);
+        for (const ti of blk.tiles) {
+          const tx = ti % GRID_W;
+          const ty = Math.floor(ti / GRID_W);
+          if (ty >= cutTopY && tx >= cutMinX && tx <= cutMaxX) {
+            queueApronTile(ti);
+          }
+        }
+      }
+    }
+
+    // Apply apron transfer per donor ward; if a small donor is left empty or fragmented,
+    // absorb its remaining components into their best shared-border mainland neighbour.
+    const portTileList = Array.from(portTileSet);
+    const emptiedWards = new Set<number>();
+    for (const [donorW, tiles] of candidateByDonor.entries()) {
+      const meta = wardMetas[donorW];
+      if (!meta || meta.kind === 'port' || meta.kind === 'island' || emptiedWards.has(donorW)) continue;
+      let movePop = 0;
+      for (const ti of tiles) movePop += tilePopulation(zoneArr[ti], densityArr[ti]);
+      const moveSet = new Set(tiles);
+      const remainingDonorTiles: number[] = [];
+      for (let ti = 0; ti < TOTAL_TILES; ti++) {
+        if (wardArr[ti] === donorW && !moveSet.has(ti)) remainingDonorTiles.push(ti);
+      }
+      const nextPortTiles = portTileList.concat(tiles);
+      for (const ti of tiles) wardArr[ti] = portWardIdx;
+      const portStillOk = isWardContiguous(portWardIdx, wardArr, nextPortTiles);
+      if (!portStillOk) {
+        for (const ti of tiles) wardArr[ti] = donorW;
+        continue;
+      }
+
+      if (remainingDonorTiles.length === 0) {
+        meta.pop = 0;
+        emptiedWards.add(donorW);
+        pop += movePop;
+        for (const ti of tiles) portTileList.push(ti);
+        continue;
+      }
+
+      if (remainingDonorTiles.length >= 90 && isWardContiguous(donorW, wardArr, remainingDonorTiles)) {
+        meta.pop = Math.max(0, meta.pop - movePop);
+        pop += movePop;
+        for (const ti of tiles) portTileList.push(ti);
+        continue;
+      }
+
+      const visited = new Set<number>();
+      const compAssignments: { comp: number[]; compPop: number; targetW: number }[] = [];
+      for (const startTi of remainingDonorTiles) {
+        if (visited.has(startTi)) continue;
+        const comp: number[] = [startTi];
+        const q: number[] = [startTi];
+        visited.add(startTi);
+        let compPop = 0;
+        const adjCounts = new Map<number, number>();
+        let qHead = 0;
+        while (qHead < q.length) {
+          const ci = q[qHead++];
+          compPop += tilePopulation(zoneArr[ci], densityArr[ci]);
+          const cx = ci % GRID_W;
+          const cy = Math.floor(ci / GRID_W);
+          for (const [dx, dy] of BFS_DIRS) {
+            const nx = cx + dx;
+            const ny = cy + dy;
+            if (!inBounds(nx, ny)) continue;
+            const ni = idxOf(nx, ny);
+            const nw = wardArr[ni];
+            if (nw === donorW && !visited.has(ni)) {
+              visited.add(ni);
+              q.push(ni);
+              comp.push(ni);
+            } else if (
+              nw >= 0 &&
+              nw !== donorW &&
+              nw !== portWardIdx &&
+              !emptiedWards.has(nw) &&
+              wardMetas[nw]?.kind !== 'island'
+            ) {
+              adjCounts.set(nw, (adjCounts.get(nw) || 0) + 1);
+            }
+          }
+        }
+        let bestW = -1;
+        let bestShared = 0;
+        for (const [candW, shared] of adjCounts.entries()) {
+          if (shared > bestShared) {
+            bestShared = shared;
+            bestW = candW;
+          }
+        }
+        compAssignments.push({
+          comp,
+          compPop,
+          targetW: bestW >= 0 ? bestW : portWardIdx,
+        });
+      }
+
+      for (const { comp, compPop, targetW } of compAssignments) {
+        for (const ci of comp) {
+          wardArr[ci] = targetW;
+          if (targetW === portWardIdx) portTileList.push(ci);
+        }
+        if (targetW === portWardIdx) {
+          pop += compPop;
+        } else {
+          wardMetas[targetW].pop += compPop;
+        }
+      }
+      meta.pop = 0;
+      emptiedWards.add(donorW);
+      pop += movePop;
+      for (const ti of tiles) portTileList.push(ti);
+    }
+
+    // Fill any single enclosed empty notch inside the squared Portlands bounding rectangle
+    // directly adjacent to Portlands on 3+ sides so its outer edge stays crisp and flat.
+    const portFillPass: { ti: number; fromW: number }[] = [];
+    for (let y = Math.max(1, pMinY - 12); y <= Math.min(GRID_H - 2, pMaxY + 2); y++) {
+      for (let x = Math.max(1, pMinX - 4); x <= Math.min(GRID_W - 2, pMaxX + 4); x++) {
+        const ti = idxOf(x, y);
+        const curW = wardArr[ti];
+        if (curW < 0 || curW === portWardIdx || emptiedWards.has(curW) || zoneArr[ti] === 0) continue;
+        let portSides = 0;
+        for (const [dx, dy] of BFS_DIRS) {
+          if (wardArr[idxOf(x + dx, y + dy)] === portWardIdx) portSides++;
+        }
+        if (portSides >= 3) portFillPass.push({ ti, fromW: curW });
+      }
+    }
+    for (const { ti, fromW } of portFillPass) {
+      const p = tilePopulation(zoneArr[ti], densityArr[ti]);
+      wardArr[ti] = portWardIdx;
+      pop += p;
+      if (wardMetas[fromW]) wardMetas[fromW].pop = Math.max(0, wardMetas[fromW].pop - p);
+    }
+
     wardMetas.push({ kind: 'port', pop });
+
+    // Compact any emptied donor wards so every ward index stays valid and populated
+    if (emptiedWards.size > 0) {
+      const remap = new Int32Array(wardMetas.length).fill(-1);
+      const compacted: WardMeta[] = [];
+      for (let w = 0; w < wardMetas.length; w++) {
+        if (emptiedWards.has(w)) continue;
+        remap[w] = compacted.length;
+        compacted.push(wardMetas[w]);
+      }
+      for (let ti = 0; ti < TOTAL_TILES; ti++) {
+        const w = wardArr[ti];
+        if (w >= 0 && w < remap.length) wardArr[ti] = remap[w];
+      }
+      wardMetas.length = 0;
+      wardMetas.push(...compacted);
+    }
   }
 
+  // Separate real island neighbourhoods (>= 40 tiles) from tiny islets/sandbars (< 40 tiles)
+  const MIN_ISLAND_WARD_TILES = 40;
+  const filteredIslands: { tiles: number[]; meanX: number; meanY: number }[] = [];
   for (const rawIslTiles of islandComponents) {
     const islTiles = rawIslTiles.filter((ti) => !portTileSet.has(ti));
     if (islTiles.length === 0) continue;
-    const islSet = new Set(islTiles);
+    let sx = 0;
+    let sy = 0;
+    for (const ti of islTiles) {
+      sx += ti % GRID_W;
+      sy += Math.floor(ti / GRID_W);
+    }
+    filteredIslands.push({
+      tiles: islTiles,
+      meanX: sx / islTiles.length,
+      meanY: sy / islTiles.length,
+    });
+  }
+
+  const largeIslands = filteredIslands
+    .filter((isl) => isl.tiles.length >= MIN_ISLAND_WARD_TILES)
+    .sort((a, b) => a.meanX - b.meanX);
+  const tinyIslets = filteredIslands.filter((isl) => isl.tiles.length < MIN_ISLAND_WARD_TILES);
+
+  // Assign real islands west-to-east so cardinal names always match geographic order
+  const cardinalOrder = ['West Island', 'Centre Island', 'East Island', 'Harbour Island'];
+  for (let i = 0; i < largeIslands.length; i++) {
+    const isl = largeIslands[i];
+    const islSet = new Set(isl.tiles);
     let pop = 0;
-    for (const ti of islTiles) pop += tilePopulation(zoneArr[ti], densityArr[ti]);
+    for (const ti of isl.tiles) pop += tilePopulation(zoneArr[ti], densityArr[ti]);
     let hint: string | undefined;
     for (const ft of ferryTerminals || []) {
       if (inBounds(ft.x, ft.y) && islSet.has(idxOf(ft.x, ft.y))) {
@@ -157,9 +437,51 @@ export function generateCityNeighbourhoods(input: GenerateNeighbourhoodsInput): 
         }
       }
     }
+    // Enforce geographic west-to-east consistency whenever a dock hint uses a cardinal name
+    if (largeIslands.length >= 2 && hint && /^(west|centre|center|east)\s+island$/i.test(hint)) {
+      hint =
+        largeIslands.length === 2
+          ? i === 0
+            ? 'West Island'
+            : 'East Island'
+          : cardinalOrder[Math.min(i, cardinalOrder.length - 1)];
+    }
     const wIdx = wardMetas.length;
     wardMetas.push({ kind: 'island', pop, islandHint: hint });
-    for (const ti of islTiles) wardArr[ti] = wIdx;
+    for (const ti of isl.tiles) wardArr[ti] = wIdx;
+  }
+
+  // Merge tiny islets (< 40 tiles) into whichever larger island or mainland neighbourhood is closest
+  for (const islet of tinyIslets) {
+    let bestW = -1;
+    let bestDistSq = Infinity;
+    for (let ti = 0; ti < TOTAL_TILES; ti++) {
+      const w = wardArr[ti];
+      if (w < 0) continue;
+      const tx = ti % GRID_W;
+      const ty = Math.floor(ti / GRID_W);
+      const dx = tx - islet.meanX;
+      const dy = ty - islet.meanY;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < bestDistSq) {
+        bestDistSq = d2;
+        bestW = w;
+      }
+    }
+    if (bestW >= 0) {
+      let isletPop = 0;
+      for (const ti of islet.tiles) {
+        wardArr[ti] = bestW;
+        isletPop += tilePopulation(zoneArr[ti], densityArr[ti]);
+      }
+      wardMetas[bestW].pop += isletPop;
+    } else {
+      let pop = 0;
+      for (const ti of islet.tiles) pop += tilePopulation(zoneArr[ti], densityArr[ti]);
+      const wIdx = wardMetas.length;
+      wardMetas.push({ kind: 'island', pop });
+      for (const ti of islet.tiles) wardArr[ti] = wIdx;
+    }
   }
 
   alignDividedRoadBorders(wardArr, zoneArr, roadTierArr);
@@ -167,7 +489,14 @@ export function generateCityNeighbourhoods(input: GenerateNeighbourhoodsInput): 
   const totalWards = wardMetas.length;
   const adj = buildWardAdjacency(totalWards, wardArr);
   const colors = solveFourColorGraph(totalWards, adj);
-  const geom = computePoleAndSegments(totalWards, wardArr, roadTierArr, roadAxisArr);
+  const geom = computePoleAndSegments(
+    totalWards,
+    wardArr,
+    roadTierArr,
+    roadAxisArr,
+    regionalRowArr,
+    regionalLines
+  );
 
   const usedNames = new Set<string>();
   const neighbourhoods: Neighbourhood[] = wardMetas.map((meta, idx) => {
@@ -215,54 +544,102 @@ export function rebalanceNeighbourhoodsJan1(
   }
 
   const targetPop = getTargetPopulation(scale);
+  const targetFp = getTargetFootprint(targetPop);
   const wardArr = Int32Array.from(rawArr);
   const wards = existing.map((w) => ({ ...w }));
   const rng = mulberry32((gameState.seed ^ (currentYear * 4099)) >>> 0);
 
+  // Build simple landmark group lookup so Jan 1 redraws never bisect multi-tile landmarks
+  const landmarkGroupArr = new Int32Array(TOTAL_TILES).fill(-1);
+  let nextGid = 0;
+  const markL = (x: number, y: number, gid: number) => {
+    if (!inBounds(x, y)) return;
+    const ti = idxOf(x, y);
+    if (gameState.zoneArr[ti] !== 0 && landmarkGroupArr[ti] < 0) landmarkGroupArr[ti] = gid;
+  };
+  for (const poi of gameState.pois || []) {
+    if (poi.type === 'airport' || poi.type === 'ferry_terminal' || poi.type === 'lighthouse') continue;
+    const hasTiles = poi.tiles && poi.tiles.length >= 2;
+    const hasRect = poi.rect && poi.rect.w * poi.rect.h >= 2;
+    if (!hasTiles && !hasRect && !poi.secondaryRect) continue;
+    const gid = nextGid++;
+    for (const t of poi.tiles || []) markL(t.x, t.y, gid);
+    for (const r of [poi.rect, poi.secondaryRect]) {
+      if (!r) continue;
+      for (let dy = 0; dy < r.h; dy++) for (let dx = 0; dx < r.w; dx++) markL(r.x + dx, r.y + dy, gid);
+    }
+    if (poi.rect && poi.secondaryRect) {
+      const lx0 = Math.min(poi.rect.x, poi.secondaryRect.x);
+      const lx1 = Math.max(poi.rect.x + poi.rect.w - 1, poi.secondaryRect.x + poi.secondaryRect.w - 1);
+      const ly0 = Math.min(poi.rect.y, poi.secondaryRect.y);
+      const ly1 = Math.max(poi.rect.y + poi.rect.h - 1, poi.secondaryRect.y + poi.secondaryRect.h - 1);
+      if (lx1 - lx0 <= 16 && ly1 - ly0 <= 16) {
+        for (let y = ly0; y <= ly1; y++) for (let x = lx0; x <= lx1; x++) markL(x, y, gid);
+      }
+    }
+  }
+  for (const park of gameState.majorParks || []) {
+    if (park.rect && park.rect.w * park.rect.h >= 4) {
+      const gid = nextGid++;
+      for (let dy = 0; dy < park.rect.h; dy++) {
+        for (let dx = 0; dx < park.rect.w; dx++) markL(park.rect.x + dx, park.rect.y + dy, gid);
+      }
+    }
+  }
+  if (gameState.universityComplex?.tiles?.length) {
+    const gid = nextGid++;
+    for (const t of gameState.universityComplex.tiles) markL(t.x, t.y, gid);
+  }
+
   const recomputePopAndTiles = () => {
     const lists: number[][] = Array.from({ length: wards.length }, () => []);
     const pops = new Array<number>(wards.length).fill(0);
+    const fps = new Array<number>(wards.length).fill(0);
     for (let i = 0; i < TOTAL_TILES; i++) {
       const w = wardArr[i];
       if (w >= 0 && w < wards.length) {
         lists[w].push(i);
         pops[w] += tilePopulation(gameState.zoneArr[i], gameState.densityArr[i]);
+        fps[w] += tileFootprintWeight(gameState.zoneArr[i]);
       }
     }
     for (let w = 0; w < wards.length; w++) {
       wards[w].population = pops[w];
       wards[w].tileCount = lists[w].length;
     }
-    return { lists, pops };
+    return { lists, pops, fps };
   };
 
-  let { lists, pops } = recomputePopAndTiles();
+  let { lists, pops, fps } = recomputePopAndTiles();
   const touchedWardIdx = new Set<number>();
 
-  // Step 1: Localized border-block nudge from overgrown (>1.40x) into adjacent under-target (<0.90x) wards
+  // Step 1: Localized border-block nudge from overgrown (>1.50x footprint) into adjacent smaller (<0.85x) wards
   for (let u = 0; u < wards.length; u++) {
     if (wards[u].kind === 'port' || wards[u].kind === 'island') continue;
-    if (pops[u] <= targetPop * 1.4 || lists[u].length < 80) continue;
+    if (fps[u] <= targetFp * 1.5 || lists[u].length < 90) continue;
 
-    // Partition ward u into street/arterial-aligned sub-blocks
+    // Partition ward u into street/arterial-aligned sub-blocks (keeping landmarks whole)
     const uSet = new Set(lists[u]);
     const subPieces = splitLargeParcel(
       lists[u],
       gameState.zoneArr,
       gameState.densityArr,
       gameState.roadTierArr,
-      targetPop * 0.45
+      targetPop * 0.5,
+      landmarkGroupArr
     );
     if (subPieces.length < 2) continue;
 
     // Try transferring up to 2 compact border pieces touching an under-target neighbour
     let transfers = 0;
     for (const piece of subPieces) {
-      if (transfers >= 2 || pops[u] <= targetPop * 1.2) break;
+      if (transfers >= 2 || fps[u] <= targetFp * 1.35) break;
       let piecePop = 0;
+      let pieceFp = 0;
       const touchingWards = new Map<number, number>();
       for (const ti of piece) {
         piecePop += tilePopulation(gameState.zoneArr[ti], gameState.densityArr[ti]);
+        pieceFp += tileFootprintWeight(gameState.zoneArr[ti]);
         const cx = ti % GRID_W;
         const cy = Math.floor(ti / GRID_W);
         for (const [dx, dy] of BFS_DIRS) {
@@ -275,14 +652,14 @@ export function rebalanceNeighbourhoodsJan1(
           }
         }
       }
-      if (piecePop <= 0 || piece.length >= lists[u].length * 0.45) continue;
+      if (pieceFp <= 0 || piece.length >= lists[u].length * 0.45) continue;
 
       let bestTarget = -1;
       let bestBorder = 0;
       for (const [v, shared] of touchingWards.entries()) {
         if (wards[v].kind === 'port' || wards[v].kind === 'island') continue;
-        if (pops[v] >= targetPop * 0.9) continue;
-        if (pops[v] + piecePop > targetPop * 1.28) continue;
+        if (fps[v] >= targetFp * 0.85) continue;
+        if (fps[v] + pieceFp > targetFp * 1.5) continue;
         if (shared > bestBorder) {
           bestBorder = shared;
           bestTarget = v;
@@ -295,6 +672,8 @@ export function rebalanceNeighbourhoodsJan1(
       if (isWardContiguous(u, wardArr, remainingU)) {
         pops[u] -= piecePop;
         pops[bestTarget] += piecePop;
+        fps[u] -= pieceFp;
+        fps[bestTarget] += pieceFp;
         lists[u] = remainingU;
         lists[bestTarget].push(...piece);
         touchedWardIdx.add(u);
@@ -306,16 +685,16 @@ export function rebalanceNeighbourhoodsJan1(
     }
   }
 
-  ({ lists, pops } = recomputePopAndTiles());
+  ({ lists, pops, fps } = recomputePopAndTiles());
 
-  // Step 2: Split severely overgrown booming wards (> 1.85x target) cleanly in two
+  // Step 2: Split severely overgrown booming wards (> 1.90x footprint) cleanly in two
   let splitCount = 0;
   const usedNames = new Set(wards.map((w) => w.name.toLowerCase()));
   const originalCount = wards.length;
 
   for (let u = 0; u < originalCount; u++) {
     if (wards[u].kind === 'port' || wards[u].kind === 'island') continue;
-    if (pops[u] <= targetPop * 1.85 || lists[u].length < 80) continue;
+    if (fps[u] <= targetFp * 1.9 || lists[u].length < 90) continue;
 
     const tiles = lists[u];
     const uSet = new Set(tiles);
@@ -382,6 +761,23 @@ export function rebalanceNeighbourhoodsJan1(
       }
     }
 
+    // Snap any multi-tile landmark fully onto the side holding the majority of its tiles
+    const gSide = new Map<number, [number, number]>();
+    for (const ti of tiles) {
+      const g = landmarkGroupArr[ti];
+      if (g < 0) continue;
+      const pair = gSide.get(g) || [0, 0];
+      pair[owner.get(ti) ?? 0]++;
+      gSide.set(g, pair);
+    }
+    for (const [ti, side] of owner.entries()) {
+      const g = landmarkGroupArr[ti];
+      if (g < 0) continue;
+      const pair = gSide.get(g)!;
+      const win: 0 | 1 = pair[0] >= pair[1] ? 0 : 1;
+      if (side !== win) owner.set(ti, win);
+    }
+
     const side0 = tiles.filter((ti) => owner.get(ti) === 0);
     const side1 = tiles.filter((ti) => owner.get(ti) === 1);
     if (side0.length < 20 || side1.length < 20) continue;
@@ -419,7 +815,7 @@ export function rebalanceNeighbourhoodsJan1(
     splitCount++;
   }
 
-  ({ lists, pops } = recomputePopAndTiles());
+  ({ lists, pops, fps } = recomputePopAndTiles());
 
   alignDividedRoadBorders(wardArr, gameState.zoneArr, gameState.roadTierArr);
 
@@ -428,11 +824,18 @@ export function rebalanceNeighbourhoodsJan1(
     idx < originalCount ? w.colorIndex : null
   );
   const resolvedColors = solveFourColorGraph(wards.length, adj, fixedColors);
+  const regLinesForSnap: RegionalLineGeom[] | undefined = gameState.regionalLines?.length
+    ? gameState.regionalLines
+    : gameState.regionalPath?.length >= 2
+    ? [{ path: gameState.regionalPath, stations: gameState.regionalStations || [] }]
+    : undefined;
   const geom = computePoleAndSegments(
     wards.length,
     wardArr,
     gameState.roadTierArr,
-    gameState.roadAxisArr
+    gameState.roadAxisArr,
+    gameState.regionalRowArr,
+    regLinesForSnap
   );
 
   for (let w = 0; w < wards.length; w++) {

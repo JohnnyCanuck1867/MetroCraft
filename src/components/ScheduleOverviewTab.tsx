@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  DEFAULT_SCHEDULE_DAY_COLORS,
   DayScheduleBlock,
   DayType,
   GameState,
@@ -8,7 +9,12 @@ import {
   TransitRoute,
   isInfraOperational,
 } from '../types/game';
-import { ensureRouteSchedule, formatHourClock } from '../engine/schedule';
+import {
+  ensureRouteSchedule,
+  formatHourClock,
+  getDayType,
+  getServiceWindowForDay,
+} from '../engine/schedule';
 import { HardSwitchKey, LcdWell } from './console/ConsolePrimitives';
 import { GUNMETAL_PLATE_BG } from './console/consoleTokens';
 
@@ -122,14 +128,19 @@ export const ScheduleOverviewTab: React.FC<ScheduleOverviewTabProps> = ({
       })
     );
 
-  const amPeakLabel = `${formatHourClock(gameState.amPeakStartHour ?? 7, clockFmt)}–${formatHourClock(
-    gameState.amPeakEndHour ?? 9.5,
+  const activeDayType = getDayType(gameState.day);
+  const activeWin = getServiceWindowForDay(gameState, activeDayType);
+  const peaksDiffer = !(gameState.masterSyncPeaks ?? true);
+  const dayLabel =
+    activeDayType === 'saturday' ? 'SAT' : activeDayType === 'sunday' ? 'SUN' : 'WK';
+  const amPeakLabel = `${formatHourClock(activeWin.amPeakStartHour, clockFmt)}–${formatHourClock(
+    activeWin.amPeakEndHour,
     clockFmt
   )}`;
   const pmPeakLabel = `${formatHourClock(
-    gameState.pmPeakStartHour ?? 15.5,
+    activeWin.pmPeakStartHour,
     clockFmt
-  )}–${formatHourClock(gameState.pmPeakEndHour ?? 18.5, clockFmt)}`;
+  )}–${formatHourClock(activeWin.pmPeakEndHour, clockFmt)}`;
 
   const handlePatchDayBlock = (
     route: TransitRoute,
@@ -172,9 +183,10 @@ export const ScheduleOverviewTab: React.FC<ScheduleOverviewTabProps> = ({
     const isNight = route.serviceType === 'Night';
 
     if (isNight) {
+      const dayWin = getServiceWindowForDay(gameState, dayType);
       const nightOn = sched.runsPeak || sched.runsOffPeak;
-      const startH = sched.nightStartHour ?? gameState.serviceDayEndHour ?? 1.5;
-      const endH = sched.nightEndHour ?? gameState.serviceDayStartHour ?? 5.5;
+      const startH = sched.nightStartHour ?? dayWin.nightStartHour;
+      const endH = sched.nightEndHour ?? dayWin.nightEndHour;
       const nightHw = sched.offPeakHeadway ?? route.nightHeadway ?? 30;
 
       return (
@@ -323,7 +335,7 @@ export const ScheduleOverviewTab: React.FC<ScheduleOverviewTabProps> = ({
 
         <div className="text-[10.5px] sm:text-[11px] text-slate-300 flex flex-wrap items-center gap-2">
           <LcdWell className="px-2 py-0.5 text-[10.5px] font-bold">
-            PEAK {amPeakLabel} &amp; {pmPeakLabel}
+            {peaksDiffer ? `${dayLabel} PEAK` : 'PEAK'} {amPeakLabel} &amp; {pmPeakLabel}
           </LcdWell>
           <span className="text-slate-400">P = Peak · O = Off-Peak · min</span>
         </div>
@@ -340,15 +352,36 @@ export const ScheduleOverviewTab: React.FC<ScheduleOverviewTabProps> = ({
               <th className="px-1.5 sm:px-3 py-2 text-slate-200 w-[26%]">
                 Route
               </th>
-              <th className="px-1 sm:px-2 py-2 text-amber-300 bg-amber-950/35 border-l border-zinc-950/90 text-center sm:text-left">
+              <th
+                className="px-1 sm:px-2 py-2 text-amber-200 bg-amber-950/35 border-l border-zinc-950/90 border-t-[3px] text-center sm:text-left"
+                style={{
+                  borderTopColor:
+                    gameState.settings?.scheduleDayColors?.sunday ||
+                    DEFAULT_SCHEDULE_DAY_COLORS.sunday,
+                }}
+              >
                 <span className="sm:hidden">Sun</span>
                 <span className="hidden sm:inline">Sunday</span>
               </th>
-              <th className="px-1 sm:px-2 py-2 text-slate-100 bg-black/20 border-l border-zinc-950/90 text-center sm:text-left">
+              <th
+                className="px-1 sm:px-2 py-2 text-slate-100 bg-black/20 border-l border-zinc-950/90 border-t-[3px] text-center sm:text-left"
+                style={{
+                  borderTopColor:
+                    gameState.settings?.scheduleDayColors?.weekday ||
+                    DEFAULT_SCHEDULE_DAY_COLORS.weekday,
+                }}
+              >
                 <span className="sm:hidden">Wkdy</span>
                 <span className="hidden sm:inline">Weekdays</span>
               </th>
-              <th className="px-1 sm:px-2 py-2 text-emerald-300 bg-emerald-950/35 border-l border-zinc-950/90 text-center sm:text-left">
+              <th
+                className="px-1 sm:px-2 py-2 text-emerald-200 bg-emerald-950/35 border-l border-zinc-950/90 border-t-[3px] text-center sm:text-left"
+                style={{
+                  borderTopColor:
+                    gameState.settings?.scheduleDayColors?.saturday ||
+                    DEFAULT_SCHEDULE_DAY_COLORS.saturday,
+                }}
+              >
                 <span className="sm:hidden">Sat</span>
                 <span className="hidden sm:inline">Saturday</span>
               </th>

@@ -109,7 +109,7 @@ export const LcdTickerInput: React.FC<LcdTickerInputProps> = ({
       <span
         ref={measureRef}
         aria-hidden="true"
-        className="font-lcd pointer-events-none invisible absolute left-0 top-0 whitespace-pre text-[15px] sm:text-base tracking-wider"
+        className="font-lcd pointer-events-none invisible absolute left-0 top-0 whitespace-pre text-[13px] sm:text-[14.5px] tracking-[0.02em] sm:tracking-wide"
       >
         {value}
       </span>
@@ -125,7 +125,7 @@ export const LcdTickerInput: React.FC<LcdTickerInputProps> = ({
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         onChange={(e) => onChange(e.target.value)}
-        className={`font-lcd w-full min-w-0 bg-transparent text-[15px] sm:text-base font-normal tracking-wider focus:outline-none placeholder:text-[var(--mc-lcd-placeholder)] disabled:cursor-not-allowed disabled:opacity-90 ${
+        className={`font-lcd w-full min-w-0 bg-transparent text-[13px] sm:text-[14.5px] font-normal tracking-[0.02em] sm:tracking-wide focus:outline-none placeholder:text-[var(--mc-lcd-placeholder)] disabled:cursor-not-allowed disabled:opacity-90 ${
           tickerActive
             ? 'text-transparent caret-transparent select-none'
             : !focused && reducedMotion && overflowPx > 1
@@ -141,7 +141,7 @@ export const LcdTickerInput: React.FC<LcdTickerInputProps> = ({
         >
           <span
             ref={tickerSpanRef}
-            className="font-lcd whitespace-pre text-[15px] sm:text-base font-normal tracking-wider text-[var(--mc-lcd-text)] will-change-transform"
+            className="font-lcd whitespace-pre text-[13px] sm:text-[14.5px] font-normal tracking-[0.02em] sm:tracking-wide text-[var(--mc-lcd-text)] will-change-transform"
           >
             {value}
           </span>
@@ -234,7 +234,7 @@ export const LcdSeedInput: React.FC<LcdSeedInputProps> = ({
           e.currentTarget.blur();
         }
       }}
-      className="font-lcd w-full min-w-0 min-h-[44px] px-1 sm:px-1.5 bg-transparent text-center text-[14px] sm:text-base font-normal tracking-[0.02em] sm:tracking-wider text-[var(--mc-lcd-text)] focus:outline-none tabular-nums disabled:cursor-not-allowed disabled:opacity-90"
+      className="font-lcd w-full min-w-0 min-h-[44px] px-1 sm:px-1.5 bg-transparent text-center text-[13px] sm:text-[14.5px] font-normal tracking-[0.02em] sm:tracking-wide text-[var(--mc-lcd-text)] focus:outline-none tabular-nums disabled:cursor-not-allowed disabled:opacity-90"
     />
   );
 };

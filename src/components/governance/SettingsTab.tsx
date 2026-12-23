@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Hammer, Keyboard, RotateCcw } from 'lucide-react';
+import { ChevronDown, Hammer, Keyboard, RotateCcw } from 'lucide-react';
 import {
   AgencySettings,
   DEFAULT_NEIGHBOURHOOD_PALETTE,
   DEFAULT_NEIGHBOURHOOD_SINGLE_COLOR,
   DEFAULT_ROUTE_COLORS,
+  DEFAULT_SCHEDULE_DAY_COLORS,
   DefaultRouteColors,
   GameState,
+  ScheduleDayColors,
 } from '../../types/game';
 import {
   CONSOLE_MODULE_CLASS,
@@ -47,6 +49,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   onToast,
 }) => {
   const [nameDraft, setNameDraft] = useState(gameState.agencyName);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const showDesktopControls = useHasDesktopOrKeyboardControls();
   const { bindings, updateBinding, resetAllBindings } = useKeybindings();
   const [capturingAction, setCapturingAction] = useState<KeybindingAction | null>(null);
@@ -172,64 +175,255 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         </div>
       )}
 
-      {/* Default Route Colours by Modality */}
+      {/* Collapsible Colour Palette Drawer (Route / Neighbourhood / Schedule Card) */}
       <div className={`${CONSOLE_MODULE_CLASS} space-y-2.5`} style={CONSOLE_MODULE_STYLE}>
-        <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setPaletteOpen((v) => !v)}
+          aria-expanded={paletteOpen}
+          className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+        >
           <div
             className="text-[11px] font-extrabold uppercase tracking-wider"
             style={CONSOLE_SECTION_HEADER_STYLE}
           >
-            Default Route Colours by Modality
+            Colour Palette
           </div>
-          <HardSwitchKey
-            tone="dark"
-            compact
-            onClick={onResetDefaultRouteColors}
-            className="text-[10px]"
-          >
-            <RotateCcw className="w-3 h-3" />
-            <span>Reset Defaults</span>
-          </HardSwitchKey>
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          {MODALITY_COLOR_FIELDS.map(({ key, label }) => {
-            const colorVal =
-              settings?.defaultRouteColors?.[key] || DEFAULT_ROUTE_COLORS[key];
-            return (
-              <label
-                key={key}
-                className={`${CONSOLE_SUBWELL_CLASS} flex items-center gap-2 !py-1.5 cursor-pointer hover:border-slate-600 transition min-w-0`}
-              >
-                <input
-                  type="color"
-                  value={colorVal}
-                  onChange={(e) => onUpdateDefaultRouteColor(key, e.target.value)}
-                  aria-label={`${label} default colour`}
-                  className="w-6 h-6 rounded bg-transparent border border-slate-600 cursor-pointer shrink-0"
+          <span className="inline-flex items-center gap-2">
+            {/* Compact swatch preview strip */}
+            <span className="inline-flex items-center gap-1" aria-hidden="true">
+              {[
+                settings?.scheduleDayColors?.weekday || DEFAULT_SCHEDULE_DAY_COLORS.weekday,
+                settings?.scheduleDayColors?.saturday || DEFAULT_SCHEDULE_DAY_COLORS.saturday,
+                settings?.scheduleDayColors?.sunday || DEFAULT_SCHEDULE_DAY_COLORS.sunday,
+              ].map((hex, i) => (
+                <span
+                  key={i}
+                  className="w-3 h-3 rounded-sm border border-zinc-950/90 shadow-inner"
+                  style={{ backgroundColor: hex }}
                 />
-                <span className="text-[11px] sm:text-xs font-semibold text-slate-200 leading-tight truncate">
-                  {label}
-                </span>
-              </label>
-            );
-          })}
-          <label
-            className={`${CONSOLE_SUBWELL_CLASS} col-span-2 flex items-center gap-2.5 !py-1.5 cursor-pointer hover:border-slate-600 transition`}
-          >
-            <input
-              type="color"
-              value={regColor}
-              onChange={(e) =>
-                onUpdateDefaultRouteColor('regionalRail', e.target.value)
-              }
-              aria-label="Regional Rail default colour"
-              className="w-6 h-6 rounded bg-transparent border border-slate-600 cursor-pointer shrink-0"
-            />
-            <span className="text-[11px] sm:text-xs font-semibold text-slate-200 leading-tight">
-              Regional Rail
+              ))}
             </span>
-          </label>
-        </div>
+            <ChevronDown
+              className={`w-4 h-4 text-slate-300 transition-transform duration-150 ${
+                paletteOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </span>
+        </button>
+
+        {paletteOpen && (
+          <div className="space-y-3 pt-1 border-t border-white/[0.06]">
+            {/* Default Route Colours by Modality */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-300">
+                  Route Defaults
+                </span>
+                <HardSwitchKey
+                  tone="dark"
+                  compact
+                  onClick={onResetDefaultRouteColors}
+                  className="text-[10px]"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Reset</span>
+                </HardSwitchKey>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {MODALITY_COLOR_FIELDS.map(({ key, label }) => {
+                  const colorVal =
+                    settings?.defaultRouteColors?.[key] || DEFAULT_ROUTE_COLORS[key];
+                  return (
+                    <label
+                      key={key}
+                      className={`${CONSOLE_SUBWELL_CLASS} flex items-center gap-2 !py-1.5 cursor-pointer hover:border-slate-600 transition min-w-0`}
+                    >
+                      <input
+                        type="color"
+                        value={colorVal}
+                        onChange={(e) => onUpdateDefaultRouteColor(key, e.target.value)}
+                        aria-label={`${label} default colour`}
+                        className="w-6 h-6 rounded bg-transparent border border-slate-600 cursor-pointer shrink-0"
+                      />
+                      <span className="text-[11px] sm:text-xs font-semibold text-slate-200 leading-tight truncate">
+                        {label}
+                      </span>
+                    </label>
+                  );
+                })}
+                <label
+                  className={`${CONSOLE_SUBWELL_CLASS} col-span-2 flex items-center gap-2.5 !py-1.5 cursor-pointer hover:border-slate-600 transition`}
+                >
+                  <input
+                    type="color"
+                    value={regColor}
+                    onChange={(e) =>
+                      onUpdateDefaultRouteColor('regionalRail', e.target.value)
+                    }
+                    aria-label="Regional Rail default colour"
+                    className="w-6 h-6 rounded bg-transparent border border-slate-600 cursor-pointer shrink-0"
+                  />
+                  <span className="text-[11px] sm:text-xs font-semibold text-slate-200 leading-tight">
+                    Regional Rail
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            {/* Neighbourhood Overlay Colours */}
+            <div className={`${CONSOLE_SUBWELL_CLASS} space-y-2`}>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-300">
+                  Neighbourhood Borders
+                </span>
+                <HardSwitchKey
+                  tone="dark"
+                  compact
+                  onClick={() => {
+                    onUpdateSettings({
+                      neighbourhoodColorMode: 'four_color',
+                      neighbourhoodSingleColor: DEFAULT_NEIGHBOURHOOD_SINGLE_COLOR,
+                      neighbourhoodPalette: [...DEFAULT_NEIGHBOURHOOD_PALETTE],
+                    });
+                    onToast('Reset neighbourhood overlay colours.');
+                  }}
+                  className="text-[10px]"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Reset</span>
+                </HardSwitchKey>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                {(
+                  [
+                    { key: 'four_color', label: '4-Colour' },
+                    { key: 'single_color', label: 'Single-Colour' },
+                  ] as const
+                ).map((opt) => (
+                  <HardSwitchKey
+                    key={opt.key}
+                    compact
+                    tone="frost"
+                    active={wardColorMode === opt.key}
+                    onClick={() => onUpdateSettings({ neighbourhoodColorMode: opt.key })}
+                    className="text-[11px]"
+                  >
+                    {opt.label}
+                  </HardSwitchKey>
+                ))}
+              </div>
+
+              {wardColorMode === 'four_color' ? (
+                <div className="grid grid-cols-2 gap-1.5">
+                  {wardPalette.map((hex, idx) => (
+                    <label
+                      key={idx}
+                      className="flex items-center gap-2 px-2 py-1 rounded bg-slate-950/65 border border-slate-800/90 cursor-pointer hover:border-slate-600 transition min-w-0"
+                    >
+                      <input
+                        type="color"
+                        value={hex}
+                        onChange={(e) => {
+                          const next: [string, string, string, string] = [...wardPalette] as [
+                            string,
+                            string,
+                            string,
+                            string,
+                          ];
+                          next[idx] = e.target.value;
+                          onUpdateSettings({ neighbourhoodPalette: next });
+                        }}
+                        aria-label={`Neighbourhood Palette ${idx + 1}`}
+                        className="w-5 h-5 rounded bg-transparent border border-slate-600 cursor-pointer shrink-0"
+                      />
+                      <span className="text-[11px] font-semibold text-slate-200 truncate">
+                        Ward Tone {idx + 1}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                <label className="flex items-center gap-2.5 px-2.5 py-1.5 rounded bg-slate-950/65 border border-slate-800/90 cursor-pointer hover:border-slate-600 transition">
+                  <input
+                    type="color"
+                    value={wardSingleColor}
+                    onChange={(e) =>
+                      onUpdateSettings({ neighbourhoodSingleColor: e.target.value })
+                    }
+                    aria-label="Single-colour neighbourhood glow"
+                    className="w-6 h-6 rounded bg-transparent border border-slate-600 cursor-pointer shrink-0"
+                  />
+                  <span className="text-[11px] font-semibold text-slate-200">
+                    Single Border &amp; Label Glow
+                  </span>
+                </label>
+              )}
+            </div>
+
+            {/* Schedule Card Colours (Weekdays / Saturday / Sunday) */}
+            <div className={`${CONSOLE_SUBWELL_CLASS} space-y-2`}>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-300">
+                  Schedule Cardstock
+                </span>
+                <HardSwitchKey
+                  tone="dark"
+                  compact
+                  onClick={() => {
+                    onUpdateSettings({
+                      scheduleDayColors: { ...DEFAULT_SCHEDULE_DAY_COLORS },
+                    });
+                    onToast('Reset schedule cardstock colours.');
+                  }}
+                  className="text-[10px]"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Reset</span>
+                </HardSwitchKey>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { key: 'weekday', label: 'Weekdays' },
+                    { key: 'saturday', label: 'Saturday' },
+                    { key: 'sunday', label: 'Sunday' },
+                  ] as const
+                ).map(({ key, label }) => {
+                  const curr: ScheduleDayColors = {
+                    ...DEFAULT_SCHEDULE_DAY_COLORS,
+                    ...(settings?.scheduleDayColors || {}),
+                  };
+                  return (
+                    <label
+                      key={key}
+                      className="flex flex-col items-center gap-1 px-1.5 py-1.5 rounded bg-slate-950/65 border border-slate-800/90 cursor-pointer hover:border-slate-600 transition min-w-0"
+                    >
+                      <input
+                        type="color"
+                        value={curr[key]}
+                        onChange={(e) =>
+                          onUpdateSettings({
+                            scheduleDayColors: {
+                              ...curr,
+                              [key]: e.target.value,
+                            },
+                          })
+                        }
+                        aria-label={`${label} schedule colour`}
+                        className="w-6 h-6 rounded bg-transparent border border-slate-600 cursor-pointer shrink-0"
+                      />
+                      <span className="text-[10px] font-semibold text-slate-200 truncate">
+                        {label}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Map & Display */}
@@ -263,95 +457,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           />
         </div>
 
-        <div className={`${CONSOLE_SUBWELL_CLASS} space-y-2`}>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-200">
-              Neighbourhood Overlay Colours
-            </span>
-            <HardSwitchKey
-              tone="dark"
-              compact
-              onClick={() => {
-                onUpdateSettings({
-                  neighbourhoodColorMode: 'four_color',
-                  neighbourhoodSingleColor: DEFAULT_NEIGHBOURHOOD_SINGLE_COLOR,
-                  neighbourhoodPalette: [...DEFAULT_NEIGHBOURHOOD_PALETTE],
-                });
-                onToast('Reset neighbourhood overlay colours.');
-              }}
-              className="text-[10px]"
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>Reset Defaults</span>
-            </HardSwitchKey>
-          </div>
 
-          <div className="grid grid-cols-2 gap-1.5">
-            {(
-              [
-                { key: 'four_color', label: '4-Colour' },
-                { key: 'single_color', label: 'Single-Colour' },
-              ] as const
-            ).map((opt) => (
-              <HardSwitchKey
-                key={opt.key}
-                compact
-                tone="frost"
-                active={wardColorMode === opt.key}
-                onClick={() => onUpdateSettings({ neighbourhoodColorMode: opt.key })}
-                className="text-[11px]"
-              >
-                {opt.label}
-              </HardSwitchKey>
-            ))}
-          </div>
-
-          {wardColorMode === 'four_color' ? (
-            <div className="grid grid-cols-2 gap-1.5">
-              {wardPalette.map((hex, idx) => (
-                <label
-                  key={idx}
-                  className="flex items-center gap-2 px-2 py-1 rounded bg-slate-950/65 border border-slate-800/90 cursor-pointer hover:border-slate-600 transition min-w-0"
-                >
-                  <input
-                    type="color"
-                    value={hex}
-                    onChange={(e) => {
-                      const next: [string, string, string, string] = [...wardPalette] as [
-                        string,
-                        string,
-                        string,
-                        string,
-                      ];
-                      next[idx] = e.target.value;
-                      onUpdateSettings({ neighbourhoodPalette: next });
-                    }}
-                    aria-label={`Neighbourhood Palette ${idx + 1}`}
-                    className="w-5 h-5 rounded bg-transparent border border-slate-600 cursor-pointer shrink-0"
-                  />
-                  <span className="text-[11px] font-semibold text-slate-200 truncate">
-                    Ward Tone {idx + 1}
-                  </span>
-                </label>
-              ))}
-            </div>
-          ) : (
-            <label className="flex items-center gap-2.5 px-2.5 py-1.5 rounded bg-slate-950/65 border border-slate-800/90 cursor-pointer hover:border-slate-600 transition">
-              <input
-                type="color"
-                value={wardSingleColor}
-                onChange={(e) =>
-                  onUpdateSettings({ neighbourhoodSingleColor: e.target.value })
-                }
-                aria-label="Single-colour neighbourhood glow"
-                className="w-6 h-6 rounded bg-transparent border border-slate-600 cursor-pointer shrink-0"
-              />
-              <span className="text-[11px] font-semibold text-slate-200">
-                Single Border &amp; Label Glow
-              </span>
-            </label>
-          )}
-        </div>
 
         <div className="grid grid-cols-2 gap-2 pt-1">
           <div className={CONSOLE_SUBWELL_CLASS}>

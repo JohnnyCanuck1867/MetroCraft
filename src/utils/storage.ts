@@ -12,7 +12,7 @@ import { classifyRegionalCrossings } from '../engine/city/genHelpers';
 import { generateCityNeighbourhoods } from '../engine/city/neighbourhoodGen';
 import { buildSyncedDepotsForSimTime, getRouteAllocations } from '../engine/fleetMix';
 import { recomputeAccessibilityAndDemand } from '../engine/simulation';
-import { ensureRouteSchedule } from '../engine/schedule';
+import { createDefaultServiceScheduleByDay, ensureRouteSchedule } from '../engine/schedule';
 import { buildRouteStopsList } from '../engine/stopPlacement';
 import { mergeAgencySettings } from './format';
 import { APP_VERSION } from '../version';
@@ -223,6 +223,69 @@ export function normalizeLoadedState(raw: Partial<GameState>): GameState {
       typeof raw.pmPeakStartHour === 'number' ? raw.pmPeakStartHour : 15.5,
     pmPeakEndHour:
       typeof raw.pmPeakEndHour === 'number' ? raw.pmPeakEndHour : 18.5,
+    serviceScheduleByDay: (() => {
+      const legacyStart =
+        typeof raw.serviceDayStartHour === 'number' ? raw.serviceDayStartHour : 5.5;
+      const legacyEnd =
+        typeof raw.serviceDayEndHour === 'number' ? raw.serviceDayEndHour : 1.5;
+      const legacyAmStart =
+        typeof raw.amPeakStartHour === 'number' ? raw.amPeakStartHour : 7.0;
+      const legacyAmEnd =
+        typeof raw.amPeakEndHour === 'number' ? raw.amPeakEndHour : 9.5;
+      const legacyPmStart =
+        typeof raw.pmPeakStartHour === 'number' ? raw.pmPeakStartHour : 15.5;
+      const legacyPmEnd =
+        typeof raw.pmPeakEndHour === 'number' ? raw.pmPeakEndHour : 18.5;
+      const defaults = createDefaultServiceScheduleByDay({
+        dayStartHour: legacyStart,
+        dayEndHour: legacyEnd,
+        amPeakStartHour: legacyAmStart,
+        amPeakEndHour: legacyAmEnd,
+        pmPeakStartHour: legacyPmStart,
+        pmPeakEndHour: legacyPmEnd,
+        nightStartHour: legacyEnd,
+        nightEndHour: legacyStart,
+      });
+      const rbd = raw.serviceScheduleByDay;
+      if (!rbd) return defaults;
+      const normDay = (d: 'weekday' | 'saturday' | 'sunday') => {
+        const src = rbd[d];
+        const base = defaults[d];
+        return {
+          dayStartHour:
+            typeof src?.dayStartHour === 'number' ? src.dayStartHour : base.dayStartHour,
+          dayEndHour: typeof src?.dayEndHour === 'number' ? src.dayEndHour : base.dayEndHour,
+          amPeakStartHour:
+            typeof src?.amPeakStartHour === 'number'
+              ? src.amPeakStartHour
+              : base.amPeakStartHour,
+          amPeakEndHour:
+            typeof src?.amPeakEndHour === 'number' ? src.amPeakEndHour : base.amPeakEndHour,
+          pmPeakStartHour:
+            typeof src?.pmPeakStartHour === 'number'
+              ? src.pmPeakStartHour
+              : base.pmPeakStartHour,
+          pmPeakEndHour:
+            typeof src?.pmPeakEndHour === 'number' ? src.pmPeakEndHour : base.pmPeakEndHour,
+          nightStartHour:
+            typeof src?.nightStartHour === 'number'
+              ? src.nightStartHour
+              : base.nightStartHour,
+          nightEndHour:
+            typeof src?.nightEndHour === 'number' ? src.nightEndHour : base.nightEndHour,
+        };
+      };
+      return {
+        weekday: normDay('weekday'),
+        saturday: normDay('saturday'),
+        sunday: normDay('sunday'),
+      };
+    })(),
+    masterSyncDayService:
+      typeof raw.masterSyncDayService === 'boolean' ? raw.masterSyncDayService : true,
+    masterSyncPeaks: typeof raw.masterSyncPeaks === 'boolean' ? raw.masterSyncPeaks : true,
+    masterSyncNightService:
+      typeof raw.masterSyncNightService === 'boolean' ? raw.masterSyncNightService : true,
     maintenanceSpendPct:
       typeof raw.maintenanceSpendPct === 'number' ? raw.maintenanceSpendPct : 100,
     layoverMinutes:
@@ -476,6 +539,12 @@ export function normalizeLoadedState(raw: Partial<GameState>): GameState {
       Array.isArray(raw.neighbourhoodArr) && raw.neighbourhoodArr.length === TOTAL_TILES
         ? raw.neighbourhoodArr
         : undefined,
+    districtScale:
+      raw.districtScale === 'low' ||
+      raw.districtScale === 'standard' ||
+      raw.districtScale === 'high'
+        ? raw.districtScale
+        : 'standard',
     lastWardRedrawYear:
       typeof raw.lastWardRedrawYear === 'number'
         ? raw.lastWardRedrawYear
@@ -550,10 +619,17 @@ export function normalizeLoadedState(raw: Partial<GameState>): GameState {
       roadTierArr: normalized.roadTierArr,
       roadAxisArr: normalized.roadAxisArr,
       regionalRowArr: normalized.regionalRowArr,
+      regionalLines: normalized.regionalLines?.length
+        ? normalized.regionalLines
+        : normalized.regionalPath?.length >= 2
+        ? [{ path: normalized.regionalPath, stations: normalized.regionalStations || [] }]
+        : undefined,
       portComplex: normalized.portComplex,
       ferryTerminals: normalized.ferryTerminals,
       pois: normalized.pois,
-      scale: 'standard',
+      majorParks: normalized.majorParks,
+      universityComplex: normalized.universityComplex,
+      scale: normalized.districtScale ?? 'standard',
     });
     normalized.neighbourhoods = wardData.neighbourhoods;
     normalized.neighbourhoodArr = wardData.neighbourhoodArr;

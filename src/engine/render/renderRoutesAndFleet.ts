@@ -193,13 +193,14 @@ export function renderRoutesAndFleet(
         category: 'Local' | 'Express' | 'Night',
         color: string,
         isManual: boolean,
-        size: number
+        size: number,
+        isTerminus = false
       ) => {
         ctx.save();
         ctx.translate(wx, wy);
         ctx.fillStyle = color;
-        ctx.strokeStyle = isManual ? '#fde047' : '#ffffff';
-        ctx.lineWidth = 1.25;
+        ctx.strokeStyle = isTerminus ? '#e879f9' : isManual ? '#fde047' : '#ffffff';
+        ctx.lineWidth = isTerminus ? 2.2 : 1.25;
 
         if (category === 'Express') {
           ctx.rotate(Math.PI / 4);
@@ -237,6 +238,7 @@ export function renderRoutesAndFleet(
         );
         const stopColor = primaryEntry.route.color || '#dc2626';
         const anyManual = cluster.entries.some((e) => e.stop.manual);
+        const anyTerminus = cluster.entries.some((e) => Boolean(e.stop.isTerminus));
 
         if (isSelected || isClusterHovered) {
           ctx.save();
@@ -254,7 +256,8 @@ export function renderRoutesAndFleet(
           cluster.category,
           stopColor,
           anyManual,
-          3.8
+          3.8,
+          anyTerminus
         );
 
         const badgeX = cluster.anchorWx - cluster.curbDx * 5.2;
@@ -300,7 +303,8 @@ export function renderRoutesAndFleet(
             cluster.category,
             stopColor,
             Boolean(ic.entry.stop.manual),
-            iconSize
+            iconSize,
+            Boolean(ic.entry.stop.isTerminus)
           );
         }
       }

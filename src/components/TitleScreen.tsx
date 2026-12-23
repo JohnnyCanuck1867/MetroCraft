@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CANADIAN_CITIES, GameMode, GameState } from '../types/game';
+import { CANADIAN_CITIES, DistrictScaleMode, GameMode, GameState } from '../types/game';
 import { deleteSavedCity, getSavedCities, normalizeLoadedState, SaveSlotSummary } from '../utils/storage';
 import { FolderOpen, BookOpen, GraduationCap, PlusCircle, Upload, Trash2, Mail } from 'lucide-react';
 import { VisualGuideContent } from './VisualGuideContent';
@@ -10,6 +10,7 @@ import { GunmetalPlate, LcdPill, RubberKey } from './console/ConsolePrimitives';
 import { LcdSeedInput, LcdTickerInput } from './console/LcdTickerInput';
 import { OperatingModeSwitches } from './console/OperatingModeSwitches';
 import { UrbanEvolutionDial } from './console/UrbanEvolutionDial';
+import { WardRockerSwitch } from './console/WardRockerSwitch';
 import { PushLever } from './console/PushLever';
 import { InboxConsole } from './console/InboxConsole';
 import { createInitialInboxMessages } from './console/inboxMessages';
@@ -21,6 +22,7 @@ interface TitleScreenProps {
     mode: GameMode;
     seed: number;
     enableRedevelopments: boolean;
+    districtScale: DistrictScaleMode;
   }) => void;
   onLoadCityState: (state: GameState) => void;
   onStartTutorial: (mode: TutorialMode) => void;
@@ -47,6 +49,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const [agencyEdited, setAgencyEdited] = useState(false);
   const [mode, setMode] = useState<GameMode>('budget');
   const [enableRedevelopments, setEnableRedevelopments] = useState<boolean>(true);
+  const [districtScale, setDistrictScale] = useState<DistrictScaleMode>('standard');
   const [showEvolutionInfo, setShowEvolutionInfo] = useState<boolean>(false);
   const [showModeInfo, setShowModeInfo] = useState<boolean>(false);
   const [seed, setSeed] = useState<number>(() => Math.floor(1 + Math.random() * 99999));
@@ -452,74 +455,83 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 </div>
               </div>
 
-              {/* Row 2: Agency Name (full-width LCD pill, no die cap) + Recessed Lock LED */}
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-0.5 sm:mb-1">
-                  <label
-                    htmlFor="mc-agency-name"
-                    className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-950"
-                    style={ENGRAVED_ON_SILVER_STYLE}
-                  >
-                    Agency Name
-                  </label>
+              {/* Row 2: District Size Olive Tilt Rocker (left) + Agency Name LCD Pill (right) + Recessed Lock LED */}
+              <div className="grid grid-cols-[112px_minmax(0,1fr)] sm:grid-cols-[126px_minmax(0,1fr)] gap-2 sm:gap-3 items-end">
+                <WardRockerSwitch
+                  value={districtScale}
+                  onChange={setDistrictScale}
+                  dormant={!enableRedevelopments}
+                  disabled={controlsLocked}
+                />
 
-                  <div
-                    className="inline-flex items-center gap-1.5 select-none pr-0.5"
-                    role="status"
-                    aria-live="polite"
-                    title={
-                      controlsLocked
-                        ? 'Dispatch lever armed — data fields locked'
-                        : 'Data fields unlocked'
-                    }
-                  >
-                    <span
-                      className="text-[10px] font-extrabold uppercase tracking-wider"
+                <div className="min-w-0">
+                  <div className="flex items-center justify-between gap-2 mb-0.5 sm:mb-1">
+                    <label
+                      htmlFor="mc-agency-name"
+                      className="block text-[11px] font-extrabold uppercase tracking-wider text-zinc-950"
                       style={ENGRAVED_ON_SILVER_STYLE}
                     >
-                      LOCK
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className="inline-flex items-center justify-center w-[13px] h-[13px] rounded-full bg-zinc-900/90 border border-zinc-700/85 shadow-[inset_0_1px_2px_rgba(0,0,0,0.95),0_1px_0_rgba(255,255,255,0.45)] p-[2px]"
+                      Agency Name
+                    </label>
+
+                    <div
+                      className="inline-flex items-center gap-1.5 select-none pr-0.5"
+                      role="status"
+                      aria-live="polite"
+                      title={
+                        controlsLocked
+                          ? 'Dispatch lever armed — data fields locked'
+                          : 'Data fields unlocked'
+                      }
                     >
                       <span
-                        className="w-full h-full rounded-full transition-all duration-150 motion-reduce:transition-none"
-                        style={
-                          controlsLocked
-                            ? {
-                                background:
-                                  'radial-gradient(circle at 35% 32%, #fef08a 0%, #f59e0b 52%, #b45309 100%)',
-                                boxShadow:
-                                  '0 0 8px rgba(245,158,11,0.95), 0 0 3px rgba(254,240,138,0.85)',
-                              }
-                            : {
-                                background:
-                                  'radial-gradient(circle at 35% 32%, #4a3019 0%, #2a1a0d 65%, #170d06 100%)',
-                                boxShadow: 'inset 0 1px 1px rgba(0,0,0,0.85)',
-                              }
-                        }
-                      />
-                    </span>
-                    <span className="sr-only">
-                      {controlsLocked ? 'Data fields locked' : 'Data fields unlocked'}
-                    </span>
+                        className="text-[10px] font-extrabold uppercase tracking-wider"
+                        style={ENGRAVED_ON_SILVER_STYLE}
+                      >
+                        LOCK
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        className="inline-flex items-center justify-center w-[13px] h-[13px] rounded-full bg-zinc-900/90 border border-zinc-700/85 shadow-[inset_0_1px_2px_rgba(0,0,0,0.95),0_1px_0_rgba(255,255,255,0.45)] p-[2px]"
+                      >
+                        <span
+                          className="w-full h-full rounded-full transition-all duration-150 motion-reduce:transition-none"
+                          style={
+                            controlsLocked
+                              ? {
+                                  background:
+                                    'radial-gradient(circle at 35% 32%, #fef08a 0%, #f59e0b 52%, #b45309 100%)',
+                                  boxShadow:
+                                    '0 0 8px rgba(245,158,11,0.95), 0 0 3px rgba(254,240,138,0.85)',
+                                }
+                              : {
+                                  background:
+                                    'radial-gradient(circle at 35% 32%, #4a3019 0%, #2a1a0d 65%, #170d06 100%)',
+                                  boxShadow: 'inset 0 1px 1px rgba(0,0,0,0.85)',
+                                }
+                          }
+                        />
+                      </span>
+                      <span className="sr-only">
+                        {controlsLocked ? 'Data fields locked' : 'Data fields unlocked'}
+                      </span>
+                    </div>
                   </div>
+                  <LcdPill disabled={controlsLocked}>
+                    <LcdTickerInput
+                      id="mc-agency-name"
+                      value={agencyName}
+                      onChange={(next) => {
+                        setAgencyEdited(true);
+                        setAgencyName(next);
+                      }}
+                      maxLength={48}
+                      placeholder="e.g. Port Elgin Transit"
+                      ariaLabel="Agency name"
+                      disabled={controlsLocked}
+                    />
+                  </LcdPill>
                 </div>
-                <LcdPill disabled={controlsLocked}>
-                  <LcdTickerInput
-                    id="mc-agency-name"
-                    value={agencyName}
-                    onChange={(next) => {
-                      setAgencyEdited(true);
-                      setAgencyName(next);
-                    }}
-                    maxLength={48}
-                    placeholder="e.g. Port Elgin Transit"
-                    ariaLabel="Agency name"
-                    disabled={controlsLocked}
-                  />
-                </LcdPill>
               </div>
 
               {/* Lower Gunmetal Control Plate: Operating Mode Stacked Above Urban Evolution + Full-Height Push Lever */}
@@ -562,6 +574,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                         mode,
                         seed,
                         enableRedevelopments,
+                        districtScale,
                       })
                     }
                   />

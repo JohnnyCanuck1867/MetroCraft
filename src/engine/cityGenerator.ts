@@ -3,6 +3,7 @@ import {
   DEFAULT_AGENCY_SETTINGS,
   DEFAULT_NEIGHBOURHOOD_PALETTE,
   DEFAULT_ROUTE_COLORS,
+  DistrictScaleMode,
   GameMode,
   GameState,
   GRID_H,
@@ -11,6 +12,7 @@ import {
   TOTAL_TILES,
 } from '../types/game';
 import { APP_VERSION } from '../version';
+import { createDefaultServiceScheduleByDay } from './schedule';
 import {
   placeAirportComplex,
   placeAirportConventionCentreOnParkway,
@@ -58,10 +60,11 @@ export function generateNewCity(
   agencyName: string,
   gameMode: GameMode,
   seed: number,
-  options?: { enableRedevelopments?: boolean }
+  options?: { enableRedevelopments?: boolean; districtScale?: DistrictScaleMode }
 ): GameState {
   const rng = mulberry32(Number(seed) || 195403);
   const enableRedevelopments = options?.enableRedevelopments ?? true;
+  const districtScale: DistrictScaleMode = options?.districtScale ?? 'standard';
 
   const zoneArr = new Array<number>(TOTAL_TILES).fill(1);
   const densityArr = new Array<number>(TOTAL_TILES).fill(0);
@@ -315,10 +318,15 @@ export function generateNewCity(
     roadTierArr,
     roadAxisArr,
     regionalRowArr,
+    regionalLines,
     portComplex,
     ferryTerminals,
     pois,
-    scale: 'standard',
+    majorParks: anchorParks.map((ap) => ({
+      rect: { x: ap.x, y: ap.y, w: ap.w, h: ap.h },
+    })),
+    universityComplex,
+    scale: districtScale,
   });
 
   // Prioritize the enclosing neighbourhood name (normal regional name) for any secondary separate airfield
@@ -377,6 +385,10 @@ export function generateNewCity(
     amPeakEndHour: 9.5,
     pmPeakStartHour: 15.5,
     pmPeakEndHour: 18.5,
+    serviceScheduleByDay: createDefaultServiceScheduleByDay(),
+    masterSyncDayService: true,
+    masterSyncPeaks: true,
+    masterSyncNightService: true,
     maintenanceSpendPct: 100,
     layoverMinutes: 6,
     busTerminalSpeedLimit: 15,
@@ -486,6 +498,7 @@ export function generateNewCity(
     recentTrackDiscount: null,
     neighbourhoods,
     neighbourhoodArr,
+    districtScale,
     lastWardRedrawYear: 1,
     lastWardRedrawRedevCount: 0,
     pendingWardRedraw: false,
