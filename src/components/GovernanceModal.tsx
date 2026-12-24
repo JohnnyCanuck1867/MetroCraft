@@ -9,6 +9,7 @@ import {
 import {
   BookOpen,
   CalendarClock,
+  ChevronLeft,
   CreditCard,
   GraduationCap,
   GripHorizontal,
@@ -76,8 +77,30 @@ export const GovernanceModal: React.FC<GovernanceModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<GovernanceTab>(initialTab);
   const [openHelpKey, setOpenHelpKey] = useState<string | null>(null);
+  const [fareDraftDirty, setFareDraftDirty] = useState(false);
+  const [showSandboxFareTabs, setShowSandboxFareTabs] = useState(false);
+  const [pendingNavAction, setPendingNavAction] = useState<'close' | GovernanceTab | null>(null);
   const modalRef = useRef<HTMLDivElement | null>(null);
   const { dragStyle, dragHandleProps } = useDraggableWindow(modalRef, true);
+  const isCompactSandboxFares = activeTab === 'fares' && gameState.gameMode === 'sandbox';
+
+  const requestClose = () => {
+    if (activeTab === 'fares' && fareDraftDirty && gameState.gameMode === 'sandbox') {
+      setPendingNavAction('close');
+      return;
+    }
+    onClose();
+  };
+
+  const requestTabChange = (next: GovernanceTab) => {
+    if (next === activeTab) return;
+    if (activeTab === 'fares' && fareDraftDirty && gameState.gameMode === 'sandbox') {
+      setPendingNavAction(next);
+      return;
+    }
+    setShowSandboxFareTabs(false);
+    setActiveTab(next);
+  };
 
   const units = gameState.settings?.units || 'metric';
   const clockFmt = gameState.settings?.clockFormat || '24h';
@@ -96,7 +119,7 @@ export const GovernanceModal: React.FC<GovernanceModalProps> = ({
       shortLabel: 'General Ops',
       icon: <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />,
     },
-    { id: 'fares', label: 'Fares', icon: <CreditCard className="w-3.5 h-3.5 shrink-0" /> },
+    { id: 'fares', label: 'Fare Policy', icon: <CreditCard className="w-3.5 h-3.5 shrink-0" /> },
     {
       id: 'schedule',
       label: 'Schedule Overview',
@@ -121,68 +144,94 @@ export const GovernanceModal: React.FC<GovernanceModalProps> = ({
           surface="gunmetal"
           className="overflow-hidden flex flex-col max-h-[92vh] shadow-[0_24px_60px_rgba(0,0,0,0.78),inset_0_1px_0_var(--mc-gunmetal-bevel)]"
         >
-          {/* Draggable Bolted Header */}
-          <div
-            {...dragHandleProps}
-            className="relative px-3.5 sm:px-5 py-2.5 sm:py-3 border-b border-zinc-950 flex items-center justify-between gap-2 cursor-move touch-none select-none shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-            style={{ backgroundImage: GUNMETAL_PLATE_BG }}
-            title="Drag header to move window"
-          >
-            <Screw angleDeg={14} size="sm" className="hidden sm:inline-flex" />
-            <div className="flex items-center gap-2 min-w-0 flex-1">
-              <GripHorizontal className="w-4 h-4 text-slate-400 shrink-0" />
-              <div className="min-w-0 flex-1">
-                <h3
-                  className="text-sm sm:text-base font-extrabold tracking-tight truncate"
-                  style={ENGRAVED_ON_GUNMETAL_STYLE}
-                >
-                  Agency Operations &amp; Schedule
-                </h3>
-                <div className="mt-0.5 flex items-center gap-2 min-w-0">
-                  <LcdWell className="px-2 py-0.5 text-[10.5px] font-bold truncate max-w-full">
-                    {gameState.agencyName}
-                  </LcdWell>
+          {/* Draggable Bolted Header (hidden in Sandbox Fares when tab bar collapsed so tool bezel + notebook fill screen) */}
+          {(!isCompactSandboxFares || showSandboxFareTabs) && (
+            <div
+              {...dragHandleProps}
+              className="relative px-3.5 sm:px-5 py-2.5 sm:py-3 border-b border-zinc-950 flex items-center justify-between gap-2 cursor-move touch-none select-none shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+              style={{ backgroundImage: GUNMETAL_PLATE_BG }}
+              title="Drag header to move window"
+            >
+              <Screw angleDeg={14} size="sm" className="hidden sm:inline-flex" />
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <GripHorizontal className="w-4 h-4 text-slate-400 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <h3
+                    className="text-sm sm:text-base font-extrabold tracking-tight truncate"
+                    style={ENGRAVED_ON_GUNMETAL_STYLE}
+                  >
+                    Agency Operations &amp; Schedule
+                  </h3>
+                  <div className="mt-0.5 flex items-center gap-2 min-w-0">
+                    <LcdWell className="px-2 py-0.5 text-[10.5px] font-bold truncate max-w-full">
+                      {gameState.agencyName}
+                    </LcdWell>
+                  </div>
                 </div>
               </div>
-            </div>
-            <HardSwitchKey
-              tone="dark"
-              compact
-              onClick={onClose}
-              className="min-w-[36px] min-h-[36px] !px-2 shrink-0"
-              aria-label="Close"
-            >
-              <X className="w-4 h-4" />
-            </HardSwitchKey>
-          </div>
-
-          {/* 6-Tab Switcher Recessed Bay */}
-          <div className="px-2.5 sm:px-4 py-2 bg-[#0d1218] border-b border-zinc-950 shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)] grid grid-cols-3 sm:grid-cols-6 gap-1.5 shrink-0">
-            {tabs.map((t) => (
-              <HardSwitchKey
-                key={t.id}
-                compact
-                tone="frost"
-                active={activeTab === t.id}
-                onClick={() => setActiveTab(t.id)}
-                className="min-h-[34px] !px-1.5 sm:!px-2 text-[10.5px] sm:text-[11px] truncate"
-                title={t.label}
-              >
-                {t.icon}
-                {t.shortLabel ? (
-                  <>
-                    <span className="sm:hidden truncate">{t.shortLabel}</span>
-                    <span className="hidden sm:inline truncate">{t.label}</span>
-                  </>
-                ) : (
-                  <span className="truncate">{t.label}</span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {isCompactSandboxFares && (
+                  <HardSwitchKey
+                    tone="dark"
+                    compact
+                    active={showSandboxFareTabs}
+                    onClick={() => setShowSandboxFareTabs((v) => !v)}
+                    className="min-h-[34px] !px-2 text-[10.5px] whitespace-nowrap"
+                    aria-label="Hide modal tabs"
+                    title="Hide modal tabs"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <span>Tabs</span>
+                  </HardSwitchKey>
                 )}
-              </HardSwitchKey>
-            ))}
-          </div>
+                <HardSwitchKey
+                  tone="dark"
+                  compact
+                  onClick={requestClose}
+                  className="min-w-[36px] min-h-[36px] !px-2 shrink-0"
+                  aria-label="Close"
+                >
+                  <X className="w-4 h-4" />
+                </HardSwitchKey>
+              </div>
+            </div>
+          )}
+
+          {/* 6-Tab Switcher Recessed Bay (collapsed by default in Sandbox Fares for full-height notebook) */}
+          {(!isCompactSandboxFares || showSandboxFareTabs) && (
+            <div className="px-2.5 sm:px-4 py-2 bg-[#0d1218] border-b border-zinc-950 shadow-[inset_0_2px_6px_rgba(0,0,0,0.85)] grid grid-cols-3 sm:grid-cols-6 gap-1.5 shrink-0">
+              {tabs.map((t) => (
+                <HardSwitchKey
+                  key={t.id}
+                  compact
+                  tone="frost"
+                  active={activeTab === t.id}
+                  onClick={() => requestTabChange(t.id)}
+                  className="min-h-[34px] !px-1.5 sm:!px-2 text-[10.5px] sm:text-[11px] truncate"
+                  title={t.label}
+                >
+                  {t.icon}
+                  {t.shortLabel ? (
+                    <>
+                      <span className="sm:hidden truncate">{t.shortLabel}</span>
+                      <span className="hidden sm:inline truncate">{t.label}</span>
+                    </>
+                  ) : (
+                    <span className="truncate">{t.label}</span>
+                  )}
+                </HardSwitchKey>
+              ))}
+            </div>
+          )}
 
           {/* Tab Body */}
-          <div className="p-3.5 sm:p-4 overflow-y-auto space-y-3.5 bg-[#151a22]">
+          <div
+            className={`${
+              isCompactSandboxFares
+                ? 'p-2 sm:p-2.5 overflow-y-auto space-y-2'
+                : 'p-3.5 sm:p-4 overflow-y-auto space-y-3.5'
+            } bg-[#151a22]`}
+          >
             {activeTab === 'operations' && (
               <OperationsTab
                 gameState={gameState}
@@ -195,7 +244,15 @@ export const GovernanceModal: React.FC<GovernanceModalProps> = ({
             )}
 
             {activeTab === 'fares' && (
-              <FaresTab gameState={gameState} onUpdatePolicies={onUpdatePolicies} />
+              <FaresTab
+                gameState={gameState}
+                onUpdatePolicies={onUpdatePolicies}
+                onDirtyChange={setFareDraftDirty}
+                onToast={onToast}
+                showSandboxTabs={showSandboxFareTabs}
+                onToggleSandboxTabs={() => setShowSandboxFareTabs((v) => !v)}
+                onCloseModal={requestClose}
+              />
             )}
 
             {activeTab === 'schedule' && (
@@ -267,6 +324,43 @@ export const GovernanceModal: React.FC<GovernanceModalProps> = ({
           </div>
         </ConsolePlate>
       </div>
+
+      {/* Unsaved Sandbox Fare Draft confirmation slip */}
+      {pendingNavAction && (
+        <div className="fixed inset-0 z-[70] bg-black/55 flex items-center justify-center p-4">
+          <div className="w-full max-w-[300px] bg-[#faf6ed] border-2 border-stone-900 shadow-[0_18px_40px_rgba(0,0,0,0.65)] p-4 space-y-3 text-stone-900">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider border-b border-stone-700 pb-1">
+              Unsaved Fare Amendments
+            </div>
+            <p className="text-[12px] leading-snug text-stone-700">
+              You have unstamped blue-ink edits in the Fare Tariff Guide. Leave and discard them?
+            </p>
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPendingNavAction(null)}
+                className="py-1.5 border border-stone-800 bg-white text-[11px] font-extrabold uppercase cursor-pointer hover:bg-stone-100"
+              >
+                Keep Editing
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = pendingNavAction;
+                  setPendingNavAction(null);
+                  setFareDraftDirty(false);
+                  setShowSandboxFareTabs(false);
+                  if (target === 'close') onClose();
+                  else setActiveTab(target);
+                }}
+                className="py-1.5 border border-[#b91c1c] bg-[#b91c1c] text-white text-[11px] font-extrabold uppercase cursor-pointer hover:bg-[#991b1b]"
+              >
+                Discard
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -122,6 +122,11 @@
     font-family: 'Share Tech Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-numeric: tabular-nums;
   }
+
+  .font-handwriting {
+    font-family: 'Patrick Hand', 'Segoe Print', 'Bradley Hand', cursive;
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 /* Custom thin dark scrollbar for drawers and modals */

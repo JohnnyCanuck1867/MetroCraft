@@ -211,6 +211,19 @@ export function normalizeLoadedState(raw: Partial<GameState>): GameState {
     monthlyPassPrice: typeof raw.monthlyPassPrice === 'number' ? raw.monthlyPassPrice : 148,
     fareCapMode: raw.fareCapMode || 'none',
     fareCapValue: typeof raw.fareCapValue === 'number' ? raw.fareCapValue : 40,
+    activeFareModel: raw.activeFareModel || 'toronto',
+    smartcardName:
+      typeof raw.smartcardName === 'string' && raw.smartcardName.trim()
+        ? raw.smartcardName.trim().slice(0, 18)
+        : 'Smartcard',
+    dayPassEnabled: typeof raw.dayPassEnabled === 'boolean' ? raw.dayPassEnabled : false,
+    dayPassPrice: typeof raw.dayPassPrice === 'number' ? raw.dayPassPrice : 13.5,
+    fareTransitionNotice: raw.fareTransitionNotice || '2m',
+    fareModelPricing:
+      raw.fareModelPricing && typeof raw.fareModelPricing === 'object' ? raw.fareModelPricing : undefined,
+    pendingFareChange:
+      raw.pendingFareChange && typeof raw.pendingFareChange === 'object' ? raw.pendingFareChange : null,
+    fareChangeLog: Array.isArray(raw.fareChangeLog) ? raw.fareChangeLog.slice(-30) : [],
     serviceDayStartHour:
       typeof raw.serviceDayStartHour === 'number' ? raw.serviceDayStartHour : 5.5,
     serviceDayEndHour:

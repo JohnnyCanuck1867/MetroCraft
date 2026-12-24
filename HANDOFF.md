@@ -150,3 +150,111 @@ From: AISTUDIO_MOBILE
 - **Verification:** `compile_applet` and `lint_applet` (`tsc --noEmit`) passed cleanly. `npx tsx -e` assertions passed: smart terminus priority order, directional NB-vs-SB same-tile matching, overrun boundary checks (`leg=20 → 10m`, `leg=40 → 15m`), transition minutes, and `stepSimulationTick` exiting only the retiring NB vehicle while the SB vehicle continues on tile `(10,18)`.
 - **Watchlist:** `src/engine/city/neighbourhoodPartition.ts` (`1,182`), `src/App.tsx` (`1,157`), `src/engine/city/neighbourhoodHelpers.ts` (`1,094`).
 - **Immediate Next Step:** Visual check of the magenta terminus stroke and `Term` curb popover toggle on desktop/mobile; ready for next batch/task upon user `"Go"`.
+
+---
+
+## Appended Batch — 3/4-Ward Overpass Seams, Diagonal RR Smoothing, 10% Min-Pop Villages & Saved Fare Notes (`Beta 1.13.8`, `AISTUDIO_MOBILE`)
+
+- **Modified Files & Line Counts:**
+  - `src/engine/city/neighbourhoodPartition.ts` (`1,226` lines — **> 1,000 watch**, approaching `1,250` mandatory split trigger!): Extended `isCrossH` / `isCrossV` inside `alignDividedRoadBorders` to cleanly align **3-ward T-junctions** and **4-ward crosshairs** across `Tier 5` highway overpass decks along the arterial median and highway centerline (fixing the 1-tile U-bumps when 3+ wards meet at a highway crossing).
+  - `src/engine/city/neighbourhoodHelpers.ts` (`1,117` lines — **> 1,000 watch**, under `1,250` trigger): Tightened `shiftedNonRRTouch` to only dampen snapping when distance `> 0.72` (instead of skipping entirely), widened RR snap distance `1.0 -> 1.25` (`1.3` dominant line pin), and added a bridge pass pinning unsnapped active vertices sitting between `>= 2` snapped RR vertices within `1.35` tiles to eliminate sawtooth spikes along diagonal rail corridors.
+  - `src/engine/city/neighbourhoodGen.ts` (`1,029` lines — **> 1,000 watch**, under `1,250` trigger): Added optional `protectedTileSet` and a post-partition **10%-of-target-population village top-up pass** for mainland wards (`SM = 2,000`, `MD = 3,000`, `LG = 4,500`), placing a compact road-adjacent Residential/Commercial/Industrial crossroads cluster on empty `zone 1` tiles while skipping islands, landmarks, rail ROW, and airport clearways/approaches.
+  - `src/engine/cityGenerator.ts` (`532` lines): Built `protectedTileSet` from `airportClearwaySet`, `airportApproachSet`, `airportComplex.runwayRect(s)`/`terminalRect(s)`/`tiles`, and passed it into `generateCityNeighbourhoods` (existing `computeCityPopulation` automatically syncs totals).
+  - `PROJECT_STATE.md`: Saved the city-based **Manila-folder fare model** design notes (top `"Fare model currently in use:"` LCD, pros/cons table, curated city presets + `Custom` hybrid folder, `fareModels.ts` + `components/governance/fares/` architecture) under Future Plans.
+- **Verification:** `compile_applet` and `lint_applet` (`tsc --noEmit`) passed cleanly. Seed `1001` scale checks: `high` (`SM`, `2k` min) = `61` wards (`minMainlandPop: 2,000`, `underMin: 0`, `cityPop: 1,376,300`); `standard` (`MD`, `3k` min) = `45` wards (`minMainlandPop: 3,015`, `underMin: 0`, `cityPop: 1,377,915`); `low` (`LG`, `4.5k` min) = `34` wards (`minMainlandPop: 4,520`, `underMin: 0`, `cityPop: 1,373,950`). `30`-seed suite (`1001 + i * 7919`, `standard`): `avgWards: 45.3`, **`zeroPop: 0`**, **`underMin: 0`**, **`minMainlandPop: 3,000`**, `emptyGeom: 0`, `adjConflicts: 0`, `hwyJogH: 1` (single `span: 8` edge case at seed `135624`), `hwyJogV: 0`, `innerRRSawtooths30Seeds: 36` (~1.2/city).
+- **Watchlist:** **`src/engine/city/neighbourhoodPartition.ts` (`1,226` — next edit should split)**, `src/App.tsx` (`1,157`), `src/engine/city/neighbourhoodHelpers.ts` (`1,117`), `src/engine/city/neighbourhoodGen.ts` (`1,029`).
+- **Immediate Next Step:** Visual check of highway overpass seams, diagonal RR borders, and new outlying village clusters; consider splitting `neighbourhoodPartition.ts` before its next major change.
+
+---
+
+## Appended Polish — Highway Median Snapping & Contiguous Buffered Village Industry (`Beta 1.13.8`, `AISTUDIO_MOBILE`)
+
+- **Modified Files & Line Counts:**
+  - `src/engine/city/neighbourhoodHelpers.ts` (`1,134` lines — **> 1,000 watch**, under `1,250` trigger): Added `isHwyCenterForAxis` detecting 3-tile-wide `Tier 5` highway ribbons and included it in `hShiftArr` / `vShiftArr` inside `computePoleAndSegments` so land-to-land ward borders running down a highway shift `±0.5` tiles directly onto the **yellow highway median** (both horizontal and vertical).
+  - `src/engine/city/neighbourhoodGen.ts` (`1,085` lines — **> 1,000 watch**, under `1,250` trigger): Replaced the scattered single-tile industrial ring inside the 10% min-pop village top-up pass with at most **one contiguous road-adjacent light-Industrial block** (`2×2` for `SM`/`MD`, `3×2`–`2×3`–`2×2` for `LG`) strictly buffered away from all Residential (`zone === 2`) tiles across the 8-neighbor ring (skipping industrial if no clean separated block exists), and removed unused `targetInd`.
+- **Verification:** `compile_applet` and `lint_applet` (`tsc --noEmit`) passed cleanly. Across `30` seeds (`1001 + i * 7919`, `standard`): `hwyMedian: 531`, `hwyOffCenter: 54` (`90.8%` overall; seed `1001` had **`0` off-center land-to-land highway seams** — the lone `1` edge was a river `-1` edge), `zeroPop: 0`, `underMin: 0`, `emptyGeom: 0`, `adjConflicts: 0`.
+- **Watchlist:** `src/engine/city/neighbourhoodPartition.ts` (`1,226` — near `1,250` split trigger), `src/App.tsx` (`1,157`), `src/engine/city/neighbourhoodHelpers.ts` (`1,134`), `src/engine/city/neighbourhoodGen.ts` (`1,085`).
+- **Immediate Next Step:** Visual check of highway median borders and village R/C/I layout on new seeds; ready for next batch upon user `"Go"`.
+
+---
+
+## Appended Batch 1 — Sandbox 3D Coiled Fare-Policy Notebook (`Beta 1.13.8`, `AISTUDIO_MOBILE`)
+
+- **Scope:** Strictly gated behind `gameState.gameMode === 'sandbox'` — **Budget mode stays untouched** on the existing `FaresTab.tsx` console UI. `Luxembourg` moved to Batch 2 per user request.
+- **New Files & Line Counts:**
+  - `src/engine/fareModels.ts` (`642` lines): Pure preset registry (`toronto`, `sydney`, `dc`), transition calendar math (`Instant`, `2w`, `1m`, `2m`, `3m`, `6m` aligned to `1st of month` with rushed rep penalty), `computeEffectiveFareMetrics` (single source of truth for live sim & LCD), `projectFareImpact`, comparable-fare sync on save, `summarizeDraftChanges`, and `applyFareSnapshotToGameState`.
+  - `src/components/governance/fares/FareInkFields.tsx` (`327` lines): B&W printed-paper controls (`FarePaperNumberField` with black view ink → faded red edit ghost → handwritten blue ink + floated struck-through red original + yellow label highlight; `FareInkCheckbox` with black/red `✓`, blue `✓`, thick blue `X` over red `✓`; `FarePageFooter`).
+  - `src/components/governance/fares/FareGeneralPage.tsx` (`395` lines): Structural rules (`p. 1 / 2`: payments, **Day Pass** + Weekly/Monthly, transfers, regional co-fare, cap type, transition notice) and Policy Change History ledger (`p. 2 / 2`, pending change `Void` button).
+  - `src/components/governance/fares/FareCityPage.tsx` (`487` lines): `Toronto`, `Sydney`, and `Washington DC` dossiers (`p. 1 / 2`: summary, Pros/Cons table, explicit activation checkbox; `p. 2 / 2`: pricing schedule, Sydney mode multipliers / DC distance+peak modifiers, `Stamp Here to Approve` target box with tilted green `MC` imprint).
+  - `src/components/governance/fares/FareNotebook.tsx` (`973` lines — under `1,000` watch): Top gunmetal bezel (`[3D Pink Eraser | Stacked Current Fare Model + Staff Projects LCDs | 3D Green MC Stamp]`), standby cool-white `--% REV | --% PAX` transitioning to mint `#7dff9b` / amber `#fbbf24`, embossed placeholder cover, 1-page inside-cover guide, left spiral coil with clickable blue ballpoint pen (`EDIT`), East-up vertical right-edge tabs with unsaved blue dots, pointer-following 3D eraser (scrub single field or drop to cancel draft) & 3D stamp (drag to approve + tap/keyboard fallbacks), and cancel-draft confirmation slip.
+- **Modified Files & Line Counts:**
+  - `index.html`, `src/index.css`: Added `Patrick Hand` Google Font and `.font-handwriting` utility class.
+  - `src/types/game.ts` (`989` lines): Added optional `FareModelId`, `FareTransitionNotice`, `FareModelPricing`, `FareNotebookSnapshot`, `PendingFareChange`, `FareChangeLogEntry` and optional `GameState` fields.
+  - `src/components/governance/FaresTab.tsx` (`362` lines): Renders `FareNotebook` only in `sandbox` mode; Budget mode untouched.
+  - `src/components/GovernanceModal.tsx` (`332` lines): Added unsaved blue-ink draft warning slip (`Keep Editing` / `Discard`) on close or tab switch when in Sandbox `Fares`.
+  - `src/engine/sim/simEconomyAndReputation.ts` (`723` lines): Routed Sandbox ridership/yield calculations through `computeEffectiveFareMetrics`; Budget mode path untouched.
+  - `src/engine/simulation.ts` (`886` lines): Applied `pendingFareChange` on effective day rollover with notification toast, rushed rep hit, and demand recompute.
+  - `src/utils/storage.ts` (`753` lines): Persisted/normalized optional fare notebook fields safely.
+  - `src/components/RidershipChart.tsx` (`295` lines) & `src/components/TopHeader.tsx` (`358` lines): Added optional `eventBadge` showing today's active fare change on the Operational Day chart.
+  - `PROJECT_STATE.md`: Updated fare backlog note to reflect Batch 1 shipped + Batches 2 & 3 queued.
+- **Verification:** `compile_applet`, `lint_applet` (`tsc --noEmit`), and `npx tsx -e` assertions all passed cleanly (`formatGameDateShort`, notice math, comparable-fare sync on save, `tabDirty`, `projectFareImpact`, Sydney bus vs subway fare scaling).
+- **Watchlist:** `src/engine/city/neighbourhoodPartition.ts` (`1,226` — near `1,250` split trigger), `src/App.tsx` (`1,157`), `src/engine/city/neighbourhoodHelpers.ts` (`1,134`), `src/engine/city/neighbourhoodGen.ts` (`1,085`), `src/types/game.ts` (`989`), `src/components/governance/fares/FareNotebook.tsx` (`973`).
+- **Immediate Next Step:** User visual & tactile test in **Sandbox** mode (mobile & desktop: cover/tab open, coil blue pen, ink transitions, 3D pink eraser scrub/cancel, 3D green `MC` stamp approval, stacked LCDs, `General` Day Pass & ledger, `Toronto`/`Sydney`/`DC`); then await `"Go"` for **Batch 2 (`Luxembourg`, `London` smooth concentric rings, `Zurich` ward-hop + in-tab map overlays)**.
+
+---
+
+## Appended Polish — Sandbox Fare Notebook Physicality, 3/4 Tools & Single-Screen Fit (`Beta 1.13.8`, `AISTUDIO_MOBILE`)
+
+- **New File:** `src/components/governance/fares/FareToolArt.tsx` (`118` lines): Added 3/4-perspective SVG artwork `Eraser3DSvg` (beveled pink rubber block with plain blue sleeve) and `WoodStamp3DSvg` (turned walnut wooden handle, brass ferrule, rectangular hardwood block, forest-green rubber pad).
+- **Modified Files & Line Counts:**
+  - `src/components/governance/fares/FareInkFields.tsx` (`341` lines): Snugged currency prefix right beside digits (no stretched gap, prevented `Light Rail` wrap), added `inlineSublabel` option, moved section notes directly beneath headings, and simplified `FarePageFooter` to single-line book-wide `Page XX` (`whitespace-nowrap`, no section name or total count).
+  - `src/components/governance/fares/FareGeneralPage.tsx` (`382` lines): Removed grey eyebrow headers & intro blurb, put payment media sublabels inline, renamed `PASSES OFFERED` with `Prices set in city tab` underneath, updated transfer sublabel to `Pay per boarding if left unchecked`, tightened height, and wired continuous `Page 02`/`Page 03`.
+  - `src/components/governance/fares/FareCityPage.tsx` (`430` lines): Removed grey eyebrows, renamed `MODE MULTIPLIERS` with `Multiplies Base Fare` beneath, compacted rows & Pros/Cons, simplified p. 1 hint (`See Page XX for prices.`), replaced circular seal imprint with rectangular tilted `MC · Approved · Y_ M_ D_` (`renderRectangularStampImprint`), and wired continuous `Page 04`–`Page 09`.
+  - `src/components/governance/fares/FareNotebook.tsx` (`914` lines — under `1,000` watch): Removed `ERASER`/`STAMP`/`SOFT` text labels and bottom status strip; sleeker gunmetal bezel using 3/4 `Eraser3DSvg` & `WoodStamp3DSvg`; dynamic left open-book page-back stack growing thicker deeper in book (`2px -> 14px`); blue BIC pen slid cleanly **behind** coil rings with top clip (disappears while in edit mode, tap empty clip slot to return); renamed cover link to `Close Book`; renamed Quick Guide to `FareCraft Quick Guide` with matching 3/4 mini-icons & single-line `Open General →`; blended active right-edge tab flush into paper; and kept rectangular `Stamp Here` box always reachable above the fold on every page when edits exist (fixing the drag-to-stamp scroll deadlock).
+  - `src/components/GovernanceModal.tsx` (`338` lines): Trimmed body padding for Sandbox `fares` tab to reduce/eliminate mobile vertical scrolling.
+- **Verification:** `compile_applet` and `lint_applet` (`tsc --noEmit`) passed cleanly.
+- **Watchlist:** `src/engine/city/neighbourhoodPartition.ts` (`1,226` — near `1,250` split trigger), `src/App.tsx` (`1,157`), `src/engine/city/neighbourhoodHelpers.ts` (`1,134`), `src/engine/city/neighbourhoodGen.ts` (`1,085`), `src/types/game.ts` (`989`), `src/components/governance/fares/FareNotebook.tsx` (`914`).
+- **Immediate Next Step:** User visual check on phone/desktop of 3/4 tools, rectangular stamp box, coil pen hide/return, dynamic left page stack, single-screen fit, and `Page XX` flow; ready for `"Go"` on **Batch 2 (`Luxembourg`, `London` concentric rings, `Zurich` ward-hop + map overlays)**.
+
+---
+
+## Appended Polish — Fixed 364px Notebook Height, Red/`X` Radio Principle & Smart Footer Labels (`Beta 1.13.8`, `AISTUDIO_MOBILE`)
+
+- **Modified Files & Line Counts:**
+  - `src/components/governance/fares/FareNotebook.tsx` (`907` lines — under `1,000` watch): Locked both the closed cover and every open page to a strict fixed `h-[364px]` (`overflow-hidden`, zero dynamic resizing); expanded `BOOK_PAGES` to `10` pages (`Guide` `01`, `General` `02`–`04`, `Toronto` `05`–`06`, `Sydney` `07`–`08`, `DC` `09`–`10`); placed the fixed-height rectangular `Stamp Approval Box` **above** `<FarePageFooter />` on every page; wired dynamic `nextLabel` (`Cont.` inside a section, `Next – General` / `Next – Toronto` / `Next – Sydney` / `Next – DC` between sections).
+  - `src/components/governance/fares/FareGeneralPage.tsx` (`416` lines): Split `General` into 3 balanced pages (`General Fare Rules`, `Caps & Notice Period`, `Policy Change History`); moved `Reduced transfer link` underneath `Regional Rail Co-Fare`; enforced strict red/blue-`X` ink states on `Fare Cap Type` radio buttons (black view dot → red edit dot → faded red dot + thick blue `X` when superseded, blue dot when newly chosen) and `Transition Notice` buttons.
+  - `src/components/governance/fares/FareCityPage.tsx` (`394` lines): Moved activation checkbox sublabel cleanly underneath (`Use [City] Fare Model`), replaced `See Page XX for prices.` + `General →` with `Continue for prices` across all cities, removed duplicate footer rendering (now owned by `FareNotebook.tsx`).
+  - `src/components/governance/fares/FareInkFields.tsx` (`342` lines): Added optional `nextLabel` prop on `FarePageFooter` (`whitespace-nowrap shrink-0`).
+  - `src/engine/fareModels.ts` (`642` lines): Dropped `(set in General)` from Toronto bullet 2 and changed `calculating` → `additional charges for` in Toronto bullet 3.
+- **Verification:** `compile_applet` and `lint_applet` (`tsc --noEmit`) passed cleanly.
+- **Watchlist:** `src/engine/city/neighbourhoodPartition.ts` (`1,226` — near `1,250` split trigger), `src/App.tsx` (`1,157`), `src/engine/city/neighbourhoodHelpers.ts` (`1,134`), `src/engine/city/neighbourhoodGen.ts` (`1,085`), `src/types/game.ts` (`989`), `src/components/governance/fares/FareNotebook.tsx` (`907`).
+- **Immediate Next Step:** User visual check of fixed `364px` height, `General` 3-page split, red/blue-`X` radio & notice transitions, `Cont.` / `Next – City` footer flow, and stamp box placement above the footer; ready for `"Go"` on **Batch 2 (`Luxembourg`, `London` concentric rings, `Zurich` ward-hop + map overlays)**.
+
+
+### Session Update — Polish Pass 3: Expanded `456px` Sandbox View, Side-by-Side Caps/Notice, Monthly Ride Cap, Smartcard Name, Bright `#1d4ed8` Ink & Scribbly `X` (`Beta 1.13.8`)
+- **Modified Files & Line Counts:**
+  - `src/components/GovernanceModal.tsx` (`361` lines): Added compact `← Tabs` header toggle in Sandbox Fares (`showSandboxFareTabs`) and collapsed the 6-tab recessed bay by default so the gunmetal tool bezel + taller notebook fit cleanly on one screen; close `X` unchanged.
+  - `src/types/game.ts` (`996` lines — near `1,000` watch): Added `'monthly_rides'` to `FareCapMode`; added optional `smartcardName?: string` to `FareNotebookSnapshot` and `GameState`.
+  - `src/engine/fareModels.ts` (`648` lines): Added `smartcardName` snapshot/apply/diff (`smartcard_name` on `general` tab) with 18-char cap and `'Smartcard'` fallback; handled `'monthly_rides'` in `capYieldMult` (`0.92`).
+  - `src/engine/sim/simEconomyAndReputation.ts` (`723` lines): Included `'monthly_rides'` alongside `'monthly_spend'` (`0.92`).
+  - `src/utils/storage.ts` (`757` lines): Normalized/persisted optional `smartcardName` (18-char max, `'Smartcard'` default).
+  - `src/components/governance/fares/FareInkFields.tsx` (`449` lines): Switched ballpoint blue from `#1e3a8a` to brighter royal blue `#1d4ed8`; added exported `FarePaperTextField` (same black → faded red → blue handwriting + yellow highlight + eraser scrub lifecycle) and `ScribblyBlueX` (thick, crooked, hand-sketched blue `X` extending past box edges).
+  - `src/components/governance/fares/FareNotebook.tsx` (`899` lines): Bumped fixed closed-cover and open-sheet height from `h-[364px]` to `h-[456px]`, removed redundant `Open General →` button from `Page 01`, switched ink accents to `#1d4ed8`, added `smartcardName` to sync effect and `revertSingleField`.
+  - `src/components/governance/fares/FareGeneralPage.tsx` (`439` lines): Kept all 3 whole sections on `Page 02` with new `Card Name` field tucked under `Smartcard`; arranged `Page 03` (`Caps & Notice Period`) side-by-side with 5-option `Fare Cap Type` (`Weekly Ride Cap`, `Monthly Ride Cap`, `#` placeholders, `"in a week"` / `"in a month"` subtext on own line) next to all 6 stacked `Notice Period` buttons; wired `ScribblyBlueX` and `#1d4ed8` on superseded radios/notice buttons.
+  - `src/components/governance/fares/FareCityPage.tsx` (`422` lines): Added `'monthly_rides'` cap input handling (`Monthly Free-After`, `rides` suffix, integer bounds `10–120`; `'weekly_rides'` max `40`).
+- **Verification:** `compile_applet` and `lint_applet` (`tsc --noEmit`) passed cleanly.
+- **Watchlist:** `src/engine/city/neighbourhoodPartition.ts` (`1,226` — near `1,250` split trigger), `src/App.tsx` (`1,157`), `src/engine/city/neighbourhoodHelpers.ts` (`1,134`), `src/engine/city/neighbourhoodGen.ts` (`1,085`), `src/types/game.ts` (`996`), `src/components/governance/fares/FareNotebook.tsx` (`899`).
+- **Immediate Next Step:** User visual check on mobile of the taller `456px` Sandbox view (`← Tabs` toggle), `Page 02` `Card Name` + unclipped `Transfers & Regional Link`, `Page 03` side-by-side 5-option Caps & 6-option Notice Period, brighter `#1d4ed8` ink & overflowing scribbly `X`; ready for `"Go"` on **Batch 2 (`Luxembourg`, `London` concentric rings, `Zurich` ward-hop + map overlays)**.
+
+
+### Session Update — Polish Pass 4: Full-Screen Bezel Takeover, Dark-Teal `Tabs`, Cleaner LCDs, `Card Name` Backspace Fix & Steeper Rushed Rep Penalties (`Beta 1.13.8`)
+- **Modified Files & Line Counts:**
+  - `src/components/GovernanceModal.tsx` (`366` lines): Renamed `Fares` tab label → `Fare Policy`; hid the bolted top modal header (`Agency Operations & Schedule`) alongside the 6-tab bay when collapsed in Sandbox Fares; forwarded `showSandboxTabs`, `onToggleSandboxTabs`, and `onCloseModal` to `FaresTab`.
+  - `src/components/governance/FaresTab.tsx` (`371` lines): Forwarded optional header control props to `<FareNotebook />` in Sandbox mode (Budget mode untouched).
+  - `src/components/governance/fares/FareNotebook.tsx` (`922` lines): Placed dark-teal `Tabs` button (`bg-[#115e59]`) on the left and compact `×` close button on the right of the `CURRENT FARE MODEL:` bezel row when collapsed; removed `LIVE`, `Draft·n`, and `Editing` from the top LCD (leaving only model name + optional pending switch date); updated lower LCD labels `REV` → `Revenue` and `PAX` → `Riders` with tighter mobile sizing.
+  - `src/components/governance/fares/FareInkFields.tsx` (`474` lines): Fixed `FarePaperTextField` backspace-snap bug using dedicated local `text` state synced from props only when unfocused (empty clears cleanly while typing; restores `originalValue` only on blur if left blank).
+  - `src/components/governance/fares/FareGeneralPage.tsx` (`444` lines): Moved effective date off `NOTICE PERIOD` heading to bottom of `Page 03` (`New policies will be effective as of [date]`); passed `smartcardName` with `??` instead of `||`.
+  - `src/engine/fareModels.ts` (`648` lines): Updated rushed rollout reputation penalties from `−2.0%` → **`−7.5%`** (`2 wks`) and `−1.0%` → **`−4.0%`** (`1 mo`) in `TRANSITION_NOTICE_OPTIONS`, `computeEffectiveFareDay`, and `applyFareSnapshotToGameState`.
+- **Verification:** `compile_applet` and `lint_applet` (`tsc --noEmit`) passed cleanly.
+- **Watchlist:** `src/engine/city/neighbourhoodPartition.ts` (`1,226` — near `1,250` split trigger), `src/App.tsx` (`1,157`), `src/engine/city/neighbourhoodHelpers.ts` (`1,134`), `src/engine/city/neighbourhoodGen.ts` (`1,085`), `src/types/game.ts` (`996`), `src/components/governance/fares/FareNotebook.tsx` (`922`).
+- **Immediate Next Step:** User visual check on mobile of the full-screen bezel takeover (`Tabs` dark-teal button + `×`, clean top LCD, `Revenue`/`Riders` fit, `Fare Policy` tab width, `Card Name` backspace, `Page 03` bottom effective-date line + new rep hits); ready for `"Go"` on **Batch 2 (`Luxembourg`, `London` concentric rings, `Zurich` ward-hop + map overlays)**.

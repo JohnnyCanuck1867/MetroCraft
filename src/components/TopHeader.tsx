@@ -341,6 +341,13 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               currentHour={gameState.hour}
               clockFormat={gameState.settings?.clockFormat}
               title={`Operational Day (${formatSimClock(gameState.day, gameState.serviceDayStartHour ?? 5.5, gameState.settings?.clockFormat).split('•').pop()?.trim() || 'Start'} →)`}
+              eventBadge={
+                gameState.gameMode === 'sandbox'
+                  ? gameState.fareChangeLog?.find((e) => e.day === Math.floor(gameState.day))
+                    ? `Fare: ${gameState.fareChangeLog.find((e) => e.day === Math.floor(gameState.day))!.label}`
+                    : undefined
+                  : undefined
+              }
             />
           </ConsolePlate>
         )}

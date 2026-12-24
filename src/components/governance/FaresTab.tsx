@@ -14,6 +14,8 @@ import {
   CONSOLE_SUBWELL_CLASS,
 } from './governanceShared';
 
+import { FareNotebook } from './fares/FareNotebook';
+
 export interface FaresPolicyPatch {
   baseFare?: number;
   transferPolicy?: 'timed2h' | 'per_board';
@@ -29,9 +31,36 @@ export interface FaresPolicyPatch {
 interface FaresTabProps {
   gameState: GameState;
   onUpdatePolicies: (patch: FaresPolicyPatch) => void;
+  onDirtyChange?: (dirty: boolean) => void;
+  onToast?: (msg: string) => void;
+  showSandboxTabs?: boolean;
+  onToggleSandboxTabs?: () => void;
+  onCloseModal?: () => void;
 }
 
-export const FaresTab: React.FC<FaresTabProps> = ({ gameState, onUpdatePolicies }) => {
+export const FaresTab: React.FC<FaresTabProps> = ({
+  gameState,
+  onUpdatePolicies,
+  onDirtyChange,
+  onToast,
+  showSandboxTabs,
+  onToggleSandboxTabs,
+  onCloseModal,
+}) => {
+  if (gameState.gameMode === 'sandbox') {
+    return (
+      <FareNotebook
+        gameState={gameState}
+        onUpdatePolicies={onUpdatePolicies}
+        onDirtyChange={onDirtyChange}
+        onToast={onToast}
+        showSandboxTabs={showSandboxTabs}
+        onToggleSandboxTabs={onToggleSandboxTabs}
+        onCloseModal={onCloseModal}
+      />
+    );
+  }
+
   const paymentMethods: PaymentMethodsPolicy = gameState.paymentMethods || {
     cash: true,
     smartcard: true,

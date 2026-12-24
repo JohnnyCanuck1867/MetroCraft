@@ -47,6 +47,7 @@ export interface GenerateNeighbourhoodsInput {
   pois?: POI[];
   majorParks?: { rect?: { x: number; y: number; w: number; h: number } }[];
   universityComplex?: { tiles?: { x: number; y: number }[] };
+  protectedTileSet?: Set<number>;
   scale?: DistrictScaleMode;
 }
 
@@ -69,6 +70,7 @@ export function generateCityNeighbourhoods(input: GenerateNeighbourhoodsInput): 
     pois,
     majorParks,
     universityComplex,
+    protectedTileSet,
     scale = 'standard',
   } = input;
 
@@ -485,6 +487,216 @@ export function generateCityNeighbourhoods(input: GenerateNeighbourhoodsInput): 
   }
 
   alignDividedRoadBorders(wardArr, zoneArr, roadTierArr);
+
+  // Top up any mainland ward below 10% of the active scale target population (SM=2k, MD=3k, LG=4.5k)
+  // with a compact road-adjacent village cluster (mix of Residential, Commercial, and Industrial).
+  const minMainlandWardPop = Math.round(getTargetPopulation(scale) * 0.1);
+  if (minMainlandWardPop > 0) {
+    const landmarkBlockSet = new Set<number>();
+    for (const p of pois || []) {
+      if (p.tiles) {
+        for (const t of p.tiles) {
+          if (inBounds(t.x, t.y)) landmarkBlockSet.add(idxOf(t.x, t.y));
+        }
+      }
+      if (p.rect) {
+        for (let py = p.rect.y; py < p.rect.y + p.rect.h; py++) {
+          for (let px = p.rect.x; px < p.rect.x + p.rect.w; px++) {
+            if (inBounds(px, py)) landmarkBlockSet.add(idxOf(px, py));
+          }
+        }
+      }
+    }
+    for (const mp of majorParks || []) {
+      if (!mp?.rect) continue;
+      for (let py = mp.rect.y; py < mp.rect.y + mp.rect.h; py++) {
+        for (let px = mp.rect.x; px < mp.rect.x + mp.rect.w; px++) {
+          if (inBounds(px, py)) landmarkBlockSet.add(idxOf(px, py));
+        }
+      }
+    }
+    if (universityComplex?.tiles) {
+      for (const t of universityComplex.tiles) {
+        if (inBounds(t.x, t.y)) landmarkBlockSet.add(idxOf(t.x, t.y));
+      }
+    }
+
+    const wardTileBuckets: number[][] = Array.from({ length: wardMetas.length }, () => []);
+    for (let ti = 0; ti < GRID_W * GRID_H; ti++) {
+      const w = wardArr[ti];
+      if (w >= 0 && w < wardMetas.length) wardTileBuckets[w].push(ti);
+    }
+
+    const isEligibleEmpty = (ti: number, wIdx: number): boolean => {
+      if (wardArr[ti] !== wIdx) return false;
+      if (zoneArr[ti] !== 1) return false;
+      if (roadTierArr[ti] > 0) return false;
+      if (regionalRowArr && regionalRowArr[ti] > 0) return false;
+      if (landmarkBlockSet.has(ti)) return false;
+      if (protectedTileSet && protectedTileSet.has(ti)) return false;
+      return true;
+    };
+
+    const getMaxAdjRoadTier = (ti: number): number => {
+      const x = ti % GRID_W;
+      const y = Math.floor(ti / GRID_W);
+      let best = 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (!inBounds(nx, ny)) continue;
+        const rt = roadTierArr[idxOf(nx, ny)];
+        if (rt >= 1 && rt <= 4 && rt > best) best = rt;
+      }
+      return best;
+    };
+
+    for (let wIdx = 0; wIdx < wardMetas.length; wIdx++) {
+      const meta = wardMetas[wIdx];
+      if (meta.kind === 'island' || meta.pop >= minMainlandWardPop) continue;
+      const wTiles = wardTileBuckets[wIdx];
+      if (wTiles.length === 0) continue;
+
+      let sumX = 0;
+      let sumY = 0;
+      for (const ti of wTiles) {
+        sumX += ti % GRID_W;
+        sumY += Math.floor(ti / GRID_W);
+      }
+      const cx = sumX / wTiles.length;
+      const cy = sumY / wTiles.length;
+
+      // Pick village seed: highest-tier road-adjacent empty tile closest to ward center
+      let seedTi = -1;
+      let bestSeedScore = -Infinity;
+      for (const ti of wTiles) {
+        if (!isEligibleEmpty(ti, wIdx)) continue;
+        const adjRt = getMaxAdjRoadTier(ti);
+        if (adjRt <= 0) continue;
+        const dist = Math.hypot((ti % GRID_W) - cx, Math.floor(ti / GRID_W) - cy);
+        const score = adjRt * 14 - dist;
+        if (score > bestSeedScore) {
+          bestSeedScore = score;
+          seedTi = ti;
+        }
+      }
+      if (seedTi < 0) continue;
+
+      const sx = seedTi % GRID_W;
+      const sy = Math.floor(seedTi / GRID_W);
+      const candidates: { ti: number; dist: number; adjRt: number }[] = [];
+      for (const ti of wTiles) {
+        if (!isEligibleEmpty(ti, wIdx)) continue;
+        const dist = Math.hypot((ti % GRID_W) - sx, Math.floor(ti / GRID_W) - sy);
+        if (dist > 18) continue;
+        candidates.push({ ti, dist, adjRt: getMaxAdjRoadTier(ti) });
+      }
+      // Prefer road-adjacent tiles tightly clustered around the crossroads seed
+      candidates.sort((a, b) => {
+        const scoreA = a.dist - (a.adjRt > 0 ? 1.8 + a.adjRt * 0.25 : 0);
+        const scoreB = b.dist - (b.adjRt > 0 ? 1.8 + b.adjRt * 0.25 : 0);
+        return scoreA - scoreB;
+      });
+
+      const placedIndices: number[] = [];
+      let placedComm = 0;
+      const targetComm = Math.max(4, Math.min(9, Math.round(minMainlandWardPop / 550)));
+
+      // Place Commercial strip along the central main road first
+      for (const c of candidates) {
+        if (placedComm >= targetComm || meta.pop >= minMainlandWardPop) break;
+        if (c.adjRt <= 0) continue;
+        zoneArr[c.ti] = 3;
+        densityArr[c.ti] = 1;
+        meta.pop += tilePopulation(3, 1);
+        placedIndices.push(c.ti);
+        placedComm++;
+      }
+
+      const placedSet = new Set(placedIndices);
+      // Fill Residential core until reaching 10% target pop
+      for (const c of candidates) {
+        if (meta.pop >= minMainlandWardPop) break;
+        if (placedSet.has(c.ti)) continue;
+        const isCore = c.dist <= 3.5 && c.adjRt >= 2 && minMainlandWardPop >= 3000;
+        const d = isCore ? 2 : 1;
+        zoneArr[c.ti] = 2;
+        densityArr[c.ti] = d;
+        meta.pop += tilePopulation(2, d);
+        placedSet.add(c.ti);
+        placedIndices.push(c.ti);
+      }
+
+      // Place at most ONE contiguous road-adjacent light-Industrial block (2x2 or 3x2/2x3)
+      // strictly separated from Residential tiles (no adjacent single-tile industrial speckles).
+      const hasAdjacentResidential = (tx: number, ty: number): boolean => {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = tx + dx;
+            const ny = ty + dy;
+            if (!inBounds(nx, ny)) continue;
+            if (zoneArr[idxOf(nx, ny)] === 2) return true;
+          }
+        }
+        return false;
+      };
+      const shapes: [number, number][] =
+        minMainlandWardPop >= 4500
+          ? [[3, 2], [2, 3], [2, 2]]
+          : [[2, 2]];
+      let bestIndBlock: { x: number; y: number; w: number; h: number; score: number } | null = null;
+      for (const ti of wTiles) {
+        const bx = ti % GRID_W;
+        const by = Math.floor(ti / GRID_W);
+        const dSeed = Math.hypot(bx - sx, by - sy);
+        if (dSeed < 3 || dSeed > 24) continue;
+        for (const [bw, bh] of shapes) {
+          let valid = true;
+          let maxRoadScore = 0;
+          for (let dy = 0; dy < bh && valid; dy++) {
+            for (let dx = 0; dx < bw && valid; dx++) {
+              const px = bx + dx;
+              const py = by + dy;
+              if (!inBounds(px, py)) {
+                valid = false;
+                break;
+              }
+              const pi = idxOf(px, py);
+              if (!isEligibleEmpty(pi, wIdx) || placedSet.has(pi) || hasAdjacentResidential(px, py)) {
+                valid = false;
+                break;
+              }
+              for (const [rx, ry] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+                const rnx = px + rx;
+                const rny = py + ry;
+                if (!inBounds(rnx, rny)) continue;
+                const rt = roadTierArr[idxOf(rnx, rny)];
+                if (rt === 5) maxRoadScore = Math.max(maxRoadScore, 6);
+                else if (rt >= 3 && rt <= 4) maxRoadScore = Math.max(maxRoadScore, 5);
+                else if (rt === 2) maxRoadScore = Math.max(maxRoadScore, 4);
+                else if (rt === 1) maxRoadScore = Math.max(maxRoadScore, 2);
+              }
+            }
+          }
+          if (!valid || maxRoadScore === 0) continue;
+          const score = maxRoadScore * 10 + bw * bh * 2 - Math.abs(dSeed - 8);
+          if (!bestIndBlock || score > bestIndBlock.score) {
+            bestIndBlock = { x: bx, y: by, w: bw, h: bh, score };
+          }
+        }
+      }
+      if (bestIndBlock) {
+        for (let dy = 0; dy < bestIndBlock.h; dy++) {
+          for (let dx = 0; dx < bestIndBlock.w; dx++) {
+            const pi = idxOf(bestIndBlock.x + dx, bestIndBlock.y + dy);
+            zoneArr[pi] = 4;
+            densityArr[pi] = 1;
+            placedSet.add(pi);
+          }
+        }
+      }
+    }
+  }
 
   const totalWards = wardMetas.length;
   const adj = buildWardAdjacency(totalWards, wardArr);

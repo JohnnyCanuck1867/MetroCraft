@@ -309,6 +309,31 @@ export function generateNewCity(
 
   applyAirportDistrictApron(buf, airportComplex, pois, terrainCtx.fbm2, terrainCtx.noiseSeedB);
 
+  const protectedTileSet = new Set<number>();
+  if (buf.airportClearwaySet) {
+    for (const ti of buf.airportClearwaySet) protectedTileSet.add(ti);
+  }
+  if (buf.airportApproachSet) {
+    for (const ti of buf.airportApproachSet) protectedTileSet.add(ti);
+  }
+  if (airportComplex) {
+    const addRectPad = (r?: { x: number; y: number; w: number; h: number }) => {
+      if (!r) return;
+      for (let py = r.y - 1; py <= r.y + r.h; py++) {
+        for (let px = r.x - 1; px <= r.x + r.w; px++) {
+          if (inBounds(px, py)) protectedTileSet.add(idxOf(px, py));
+        }
+      }
+    };
+    addRectPad(airportComplex.runwayRect);
+    addRectPad(airportComplex.terminalRect);
+    for (const r of airportComplex.runwayRects || []) addRectPad(r);
+    for (const r of airportComplex.terminalRects || []) addRectPad(r);
+    for (const t of airportComplex.tiles || []) {
+      if (inBounds(t.x, t.y)) protectedTileSet.add(idxOf(t.x, t.y));
+    }
+  }
+
   const { neighbourhoods, neighbourhoodArr } = generateCityNeighbourhoods({
     seed,
     dtX,
@@ -326,6 +351,7 @@ export function generateNewCity(
       rect: { x: ap.x, y: ap.y, w: ap.w, h: ap.h },
     })),
     universityComplex,
+    protectedTileSet,
     scale: districtScale,
   });
 

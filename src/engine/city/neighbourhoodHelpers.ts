@@ -474,6 +474,23 @@ export function computePoleAndSegments(
   const hasRR = (tx: number, ty: number): boolean =>
     Boolean(regionalRowArr && inBounds(tx, ty) && regionalRowArr[idxOf(tx, ty)] > 0);
 
+  const isHwyCenterForAxis = (cx: number, cy: number, axis: 'H' | 'V'): boolean => {
+    if (!roadTierArr || !inBounds(cx, cy)) return false;
+    if (roadTierArr[idxOf(cx, cy)] !== 5) return false;
+    if (axis === 'H') {
+      if (cy < 1 || cy >= GRID_H - 1) return false;
+      if (roadTierArr[idxOf(cx, cy - 1)] !== 5 || roadTierArr[idxOf(cx, cy + 1)] !== 5) return false;
+      if (cy >= 2 && roadTierArr[idxOf(cx, cy - 2)] === 5) return false;
+      if (cy + 2 < GRID_H && roadTierArr[idxOf(cx, cy + 2)] === 5) return false;
+      return true;
+    }
+    if (cx < 1 || cx >= GRID_W - 1) return false;
+    if (roadTierArr[idxOf(cx - 1, cy)] !== 5 || roadTierArr[idxOf(cx + 1, cy)] !== 5) return false;
+    if (cx >= 2 && roadTierArr[idxOf(cx - 2, cy)] === 5) return false;
+    if (cx + 2 < GRID_W && roadTierArr[idxOf(cx + 2, cy)] === 5) return false;
+    return true;
+  };
+
   // Precompute horizontal (GRID_W x (GRID_H+1)) and vertical ((GRID_W+1) x GRID_H) edge ownership & centerline shifts
   const hStride = GRID_W;
   const hTopW = new Int32Array(GRID_W * (GRID_H + 1)).fill(-1);
@@ -491,12 +508,12 @@ export function computePoleAndSegments(
       if (wT >= 0 && wB >= 0) {
         const bRoad =
           !hasRR(x, y) &&
-          isSingleTileRoadForAxis(x, y, 'H') &&
+          (isSingleTileRoadForAxis(x, y, 'H') || isHwyCenterForAxis(x, y, 'H')) &&
           y + 1 < GRID_H &&
           wardArr[idxOf(x, y + 1)] === wB;
         const tRoad =
           !hasRR(x, y - 1) &&
-          isSingleTileRoadForAxis(x, y - 1, 'H') &&
+          (isSingleTileRoadForAxis(x, y - 1, 'H') || isHwyCenterForAxis(x, y - 1, 'H')) &&
           y >= 2 &&
           wardArr[idxOf(x, y - 2)] === wT;
         if (bRoad && !tRoad) hShiftArr[eIdx] = 0.5;
@@ -521,12 +538,12 @@ export function computePoleAndSegments(
       if (wL >= 0 && wR >= 0) {
         const rRoad =
           !hasRR(x, y) &&
-          isSingleTileRoadForAxis(x, y, 'V') &&
+          (isSingleTileRoadForAxis(x, y, 'V') || isHwyCenterForAxis(x, y, 'V')) &&
           x + 1 < GRID_W &&
           wardArr[idxOf(x + 1, y)] === wR;
         const lRoad =
           !hasRR(x - 1, y) &&
-          isSingleTileRoadForAxis(x - 1, y, 'V') &&
+          (isSingleTileRoadForAxis(x - 1, y, 'V') || isHwyCenterForAxis(x - 1, y, 'V')) &&
           x >= 2 &&
           wardArr[idxOf(x - 2, y)] === wL;
         if (rRoad && !lRoad) vShiftArr[eIdx] = 0.5;
@@ -741,15 +758,15 @@ export function computePoleAndSegments(
         const rrEdgeCount = (hL ? 1 : 0) + (hR ? 1 : 0) + (vT ? 1 : 0) + (vB ? 1 : 0);
         if (rrEdgeCount < 2) continue;
 
-        // Only yield to a shifted road border when a non-rail road border actively turns onto this vertex
+        // Only skip when a shifted non-rail road runs straight across AND this vertex is far from the rail spline
         const shiftedNonRRTouch =
           (!hL && isHActiveAny(vx - 1, vy) && hShiftArr[vy * hStride + (vx - 1)] !== 0) ||
           (!hR && isHActiveAny(vx, vy) && hShiftArr[vy * hStride + vx] !== 0) ||
           (!vT && isVActiveAny(vx, vy - 1) && vShiftArr[(vy - 1) * vStride + vx] !== 0) ||
           (!vB && isVActiveAny(vx, vy) && vShiftArr[vy * vStride + vx] !== 0);
-        if (shiftedNonRRTouch) continue;
+        const maxSnapDist = shiftedNonRRTouch ? 0.72 : 1.25;
 
-        const pt = nearestOnRR(vx, vy, 1.0);
+        const pt = nearestOnRR(vx, vy, maxSnapDist);
         if (pt) {
           rawRR.set(vy * (GRID_W + 1) + vx, { vx, vy, x: pt.x, y: pt.y, lineIdx: pt.lineIdx });
         }
@@ -773,13 +790,36 @@ export function computePoleAndSegments(
         }
       }
       if (domLine !== entry.lineIdx && domCount >= 2) {
-        const pinned = nearestOnRR(entry.vx, entry.vy, 1.05, domLine);
+        const pinned = nearestOnRR(entry.vx, entry.vy, 1.3, domLine);
         if (pinned) {
           rrSnapMap.set(key, { x: pinned.x, y: pinned.y });
           continue;
         }
       }
       rrSnapMap.set(key, { x: entry.x, y: entry.y });
+    }
+
+    // Bridge pass: if an unsnapped active vertex sits directly between >=2 snapped RR vertices
+    // along active border edges and touches RR within 1.35 tiles, pin it to the same spline to kill sawtooth spikes.
+    const bridgeAdds: { key: number; x: number; y: number }[] = [];
+    for (let vy = 1; vy < GRID_H; vy++) {
+      for (let vx = 1; vx < GRID_W; vx++) {
+        const vKey = vy * (GRID_W + 1) + vx;
+        if (rrSnapMap.has(vKey)) continue;
+        if (!hasRR(vx - 1, vy - 1) && !hasRR(vx, vy - 1) && !hasRR(vx - 1, vy) && !hasRR(vx, vy)) continue;
+        let snappedNeighbors = 0;
+        if (isHActiveAny(vx - 1, vy) && rawRR.has(vy * (GRID_W + 1) + (vx - 1))) snappedNeighbors++;
+        if (isHActiveAny(vx, vy) && rawRR.has(vy * (GRID_W + 1) + (vx + 1))) snappedNeighbors++;
+        if (isVActiveAny(vx, vy - 1) && rawRR.has((vy - 1) * (GRID_W + 1) + vx)) snappedNeighbors++;
+        if (isVActiveAny(vx, vy) && rawRR.has((vy + 1) * (GRID_W + 1) + vx)) snappedNeighbors++;
+        if (snappedNeighbors >= 2) {
+          const pt = nearestOnRR(vx, vy, 1.35);
+          if (pt) bridgeAdds.push({ key: vKey, x: pt.x, y: pt.y });
+        }
+      }
+    }
+    for (const b of bridgeAdds) {
+      rrSnapMap.set(b.key, { x: b.x, y: b.y });
     }
   }
 

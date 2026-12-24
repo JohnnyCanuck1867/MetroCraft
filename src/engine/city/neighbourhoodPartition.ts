@@ -1117,16 +1117,38 @@ export function alignDividedRoadBorders(
         const wSLeft = wardArr[idxOf(x - 1, y + 1)];
         const wNRight = wardArr[idxOf(end, y)];
         const wSRight = wardArr[idxOf(end, y + 1)];
-        if (
-          wNLeft >= 0 &&
-          wSLeft >= 0 &&
-          wNLeft !== wSLeft &&
-          wNLeft === wNRight &&
-          wSLeft === wSRight
-        ) {
-          for (let cx = x; cx < end; cx++) {
-            wardArr[idxOf(cx, y)] = wNLeft;
-            wardArr[idxOf(cx, y + 1)] = wSLeft;
+        if (wNLeft >= 0 && wSLeft >= 0 && wNRight >= 0 && wSRight >= 0) {
+          const mid = x + Math.floor(span / 2);
+          if (wNLeft !== wSLeft && wNLeft === wNRight && wSLeft === wSRight) {
+            for (let cx = x; cx < end; cx++) {
+              wardArr[idxOf(cx, y)] = wNLeft;
+              wardArr[idxOf(cx, y + 1)] = wSLeft;
+            }
+          } else if (
+            wSLeft === wSRight &&
+            wNLeft !== wNRight &&
+            wNLeft !== wSLeft &&
+            wNRight !== wSLeft
+          ) {
+            for (let cx = x; cx < end; cx++) {
+              wardArr[idxOf(cx, y)] = cx < mid ? wNLeft : wNRight;
+              wardArr[idxOf(cx, y + 1)] = wSLeft;
+            }
+          } else if (
+            wNLeft === wNRight &&
+            wSLeft !== wSRight &&
+            wSLeft !== wNLeft &&
+            wSRight !== wNLeft
+          ) {
+            for (let cx = x; cx < end; cx++) {
+              wardArr[idxOf(cx, y)] = wNLeft;
+              wardArr[idxOf(cx, y + 1)] = cx < mid ? wSLeft : wSRight;
+            }
+          } else if (wNLeft !== wSLeft && wNRight !== wSRight) {
+            for (let cx = x; cx < end; cx++) {
+              wardArr[idxOf(cx, y)] = cx < mid ? wNLeft : wNRight;
+              wardArr[idxOf(cx, y + 1)] = cx < mid ? wSLeft : wSRight;
+            }
           }
         }
       }
@@ -1163,16 +1185,38 @@ export function alignDividedRoadBorders(
         const wETop = wardArr[idxOf(x + 1, y - 1)];
         const wWBot = wardArr[idxOf(x, end)];
         const wEBot = wardArr[idxOf(x + 1, end)];
-        if (
-          wWTop >= 0 &&
-          wETop >= 0 &&
-          wWTop !== wETop &&
-          wWTop === wWBot &&
-          wETop === wEBot
-        ) {
-          for (let cy = y; cy < end; cy++) {
-            wardArr[idxOf(x, cy)] = wWTop;
-            wardArr[idxOf(x + 1, cy)] = wETop;
+        if (wWTop >= 0 && wETop >= 0 && wWBot >= 0 && wEBot >= 0) {
+          const mid = y + Math.floor(span / 2);
+          if (wWTop !== wETop && wWTop === wWBot && wETop === wEBot) {
+            for (let cy = y; cy < end; cy++) {
+              wardArr[idxOf(x, cy)] = wWTop;
+              wardArr[idxOf(x + 1, cy)] = wETop;
+            }
+          } else if (
+            wETop === wEBot &&
+            wWTop !== wWBot &&
+            wWTop !== wETop &&
+            wWBot !== wETop
+          ) {
+            for (let cy = y; cy < end; cy++) {
+              wardArr[idxOf(x, cy)] = cy < mid ? wWTop : wWBot;
+              wardArr[idxOf(x + 1, cy)] = wETop;
+            }
+          } else if (
+            wWTop === wWBot &&
+            wETop !== wEBot &&
+            wETop !== wWTop &&
+            wEBot !== wWTop
+          ) {
+            for (let cy = y; cy < end; cy++) {
+              wardArr[idxOf(x, cy)] = wWTop;
+              wardArr[idxOf(x + 1, cy)] = cy < mid ? wETop : wEBot;
+            }
+          } else if (wWTop !== wETop && wWBot !== wEBot) {
+            for (let cy = y; cy < end; cy++) {
+              wardArr[idxOf(x, cy)] = cy < mid ? wWTop : wWBot;
+              wardArr[idxOf(x + 1, cy)] = cy < mid ? wETop : wEBot;
+            }
           }
         }
       }

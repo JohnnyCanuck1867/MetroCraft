@@ -1,0 +1,648 @@
+import {
+  FareChangeLogEntry,
+  FareModelId,
+  FareModelPricing,
+  FareNotebookSnapshot,
+  FareTransitionNotice,
+  GameState,
+  PassPolicy,
+  PaymentMethodsPolicy,
+  PendingFareChange,
+} from '../types/game';
+
+export type Batch1FareModelId = 'toronto' | 'sydney' | 'dc';
+
+export interface FareModelPreset {
+  id: Batch1FareModelId;
+  tabLabel: string;
+  shortName: string;
+  title: string;
+  subtitle: string;
+  tabTint: string;
+  summary: string;
+  howItWorks: string[];
+  pros: string[];
+  cons: string[];
+  defaultPricing: FareModelPricing;
+  recommendedTransfer: 'timed2h' | 'per_board';
+  recommendedCapMode: GameState['fareCapMode'];
+}
+
+export const DEFAULT_TRANSITION_NOTICE: FareTransitionNotice = '2m';
+
+export const TRANSITION_NOTICE_OPTIONS: {
+  id: FareTransitionNotice;
+  label: string;
+  shortLabel: string;
+  hint: string;
+  repPenalty: number;
+}[] = [
+  { id: 'instant', label: 'Instant (Sandbox)', shortLabel: 'Instant', hint: 'Immediate rollout · no notice penalty', repPenalty: 0 },
+  { id: '2w', label: '2 Weeks', shortLabel: '2 wks', hint: 'Rushed rollout · −7.5% rep hit', repPenalty: 7.5 },
+  { id: '1m', label: '1 Month', shortLabel: '1 mo', hint: 'Short notice · −4.0% rep hit', repPenalty: 4.0 },
+  { id: '2m', label: '2 Months', shortLabel: '2 mos', hint: 'Standard notice · no penalty', repPenalty: 0 },
+  { id: '3m', label: '3 Months', shortLabel: '3 mos', hint: 'Generous notice · smooth switch', repPenalty: 0 },
+  { id: '6m', label: '6 Months', shortLabel: '6 mos', hint: 'Long transition · maximum stability', repPenalty: 0 },
+];
+
+export const FARE_MODEL_PRESETS: Record<Batch1FareModelId, FareModelPreset> = {
+  toronto: {
+    id: 'toronto',
+    tabLabel: 'Toronto',
+    shortName: 'TORONTO',
+    title: 'Toronto Flat Fare',
+    subtitle: 'Single flat tariff across every mode with timed transfer window',
+    tabTint: '#dbeafe',
+    summary:
+      'One straightforward fare gets riders anywhere on the network within the transfer window. Simple for locals and visitors alike, though short trips subsidize long cross-city commutes.',
+    howItWorks: [
+      'Every rider pays the same adult base fare regardless of trip length or vehicle mode.',
+      'Pairs naturally with a 2-hour timed unlimited transfer window.',
+      'Pass holders and capped riders tap without additional charges for zones or distance.',
+    ],
+    pros: [
+      'Easiest system for riders to understand',
+      'Fastest boarding & lowest dispute rate',
+      'Predictable revenue per boarding',
+    ],
+    cons: [
+      'Short hop riders pay the same as long trips',
+      'Less revenue upside from express/subway speed',
+      'Peak crowding is not price-managed',
+    ],
+    defaultPricing: {
+      baseFare: 3.35,
+      dayPassPrice: 13.5,
+      weeklyPassPrice: 36.0,
+      monthlyPassPrice: 148.0,
+      fareCapValue: 40.0,
+    },
+    recommendedTransfer: 'timed2h',
+    recommendedCapMode: 'none',
+  },
+  sydney: {
+    id: 'sydney',
+    tabLabel: 'Sydney',
+    shortName: 'SYDNEY',
+    title: 'Sydney Mode-Tiered',
+    subtitle: 'Different base multipliers for Bus, Streetcar, Light Rail & Subway',
+    tabTint: '#fef3c7',
+    summary:
+      'Prices each ride according to the grade of transit used. Local buses stay affordable while faster grade-separated rail and subway lines carry a modest premium reflecting higher operating cost.',
+    howItWorks: [
+      'Adult base fare applies to standard bus routes (1.00× default).',
+      'Streetcar, Light Rail, and Subway scale via editable mode multipliers.',
+      'Transfers charge the highest tier ridden during an active transfer window.',
+    ],
+    pros: [
+      'Matches pricing to infrastructure & operating cost',
+      'Keeps local bus access affordable for equity',
+      'Stronger farebox yield on high-speed corridors',
+    ],
+    cons: [
+      'Can deter riders from transferring onto rail',
+      'More pricing levers to keep balanced',
+      'Slightly lower ridership on premium tiers',
+    ],
+    defaultPricing: {
+      baseFare: 3.0,
+      dayPassPrice: 15.0,
+      weeklyPassPrice: 44.0,
+      monthlyPassPrice: 162.0,
+      fareCapValue: 45.0,
+      busMultiplier: 1.0,
+      streetcarMultiplier: 1.05,
+      lrtMultiplier: 1.25,
+      subwayMultiplier: 1.45,
+    },
+    recommendedTransfer: 'timed2h',
+    recommendedCapMode: 'weekly_spend',
+  },
+  dc: {
+    id: 'dc',
+    tabLabel: 'Washington DC',
+    shortName: 'WASH. DC',
+    title: 'DC Distance & Peak',
+    subtitle: 'Base boarding fare plus per-distance rate & peak/off-peak pricing',
+    tabTint: '#e2e8f0',
+    summary:
+      'Reflects real trip length and rush-hour demand. Riders pay a lower entry fare plus a small per-tile distance charge, with rush-hour surcharges and midday/evening discounts smoothing crowding.',
+    howItWorks: [
+      'Riders tap on and off so fares combine Base Fare + Distance Rate × trip tiles.',
+      'AM/PM Peak trips add a Peak Surcharge % to manage crush loads.',
+      'Off-Peak & Night trips apply a discount % to win discretionary riders.',
+    ],
+    pros: [
+      'Fairer pricing for short 1–2 km hops',
+      'Shifts flexible trips out of rush-hour peaks',
+      'Captures high revenue from long suburban rides',
+    ],
+    cons: [
+      'Harder for casual riders to guess exact trip cost',
+      'Requires smartcard or contactless tap to feel smooth',
+      'Steeper rush-hour prices can pinch commuters',
+    ],
+    defaultPricing: {
+      baseFare: 2.25,
+      dayPassPrice: 13.0,
+      weeklyPassPrice: 40.0,
+      monthlyPassPrice: 156.0,
+      fareCapValue: 42.0,
+      perTileRate: 0.08,
+      peakSurchargePct: 20,
+      offPeakDiscountPct: 15,
+    },
+    recommendedTransfer: 'per_board',
+    recommendedCapMode: 'none',
+  },
+};
+
+export const BATCH1_CITY_IDS: Batch1FareModelId[] = ['toronto', 'sydney', 'dc'];
+
+export function roundToNickel(val: number): number {
+  return Math.max(0.05, Math.round(val * 20) / 20);
+}
+
+export function formatGameDateShort(day: number): string {
+  const safeDay = Math.max(1, Math.floor(day));
+  const year = Math.floor((safeDay - 1) / 365) + 1;
+  const dayInYear = ((safeDay - 1) % 365) + 1;
+  const month = Math.min(12, Math.floor((dayInYear - 1) / 30) + 1);
+  const dom = ((dayInYear - 1) % 30) + 1;
+  return `Y${year} M${month} D${dom}`;
+}
+
+export function getNextFirstOfMonthDay(currentDay: number, monthsAhead: number): number {
+  const safeDay = Math.max(1, Math.floor(currentDay));
+  const yearIdx = Math.floor((safeDay - 1) / 365);
+  const dayInYear = (safeDay - 1) % 365;
+  const currentMonthIdx = Math.min(11, Math.floor(dayInYear / 30));
+  const totalMonths = yearIdx * 12 + currentMonthIdx + Math.max(1, monthsAhead);
+  const targetYearIdx = Math.floor(totalMonths / 12);
+  const targetMonthIdx = totalMonths % 12;
+  return targetYearIdx * 365 + targetMonthIdx * 30 + 1;
+}
+
+export function computeEffectiveFareDay(
+  currentDay: number,
+  notice: FareTransitionNotice
+): { effectiveDay: number; rushed: boolean; repPenalty: number } {
+  if (notice === 'instant') {
+    return { effectiveDay: Math.max(1, Math.floor(currentDay)), rushed: false, repPenalty: 0 };
+  }
+  if (notice === '2w') {
+    return { effectiveDay: Math.max(1, Math.floor(currentDay) + 14), rushed: true, repPenalty: 7.5 };
+  }
+  const months = notice === '1m' ? 1 : notice === '2m' ? 2 : notice === '3m' ? 3 : 6;
+  const target = getNextFirstOfMonthDay(currentDay, months);
+  const rushed = notice === '1m';
+  return {
+    effectiveDay: target,
+    rushed,
+    repPenalty: rushed ? 4.0 : 0,
+  };
+}
+
+export function getModelLabel(id?: FareModelId): string {
+  if (id === 'sydney') return 'SYDNEY';
+  if (id === 'dc') return 'WASH. DC';
+  if (id === 'london') return 'LONDON';
+  if (id === 'zurich') return 'ZURICH';
+  if (id === 'custom') return 'CUSTOM';
+  return 'TORONTO';
+}
+
+export function getDefaultPricingForModel(id: FareModelId): FareModelPricing {
+  if (id === 'sydney') return { ...FARE_MODEL_PRESETS.sydney.defaultPricing };
+  if (id === 'dc') return { ...FARE_MODEL_PRESETS.dc.defaultPricing };
+  return { ...FARE_MODEL_PRESETS.toronto.defaultPricing };
+}
+
+export function resolveModelPricing(
+  snap: Pick<FareNotebookSnapshot, 'fareModelPricing' | 'baseFare' | 'dayPassPrice' | 'weeklyPassPrice' | 'monthlyPassPrice' | 'fareCapValue' | 'activeFareModel'>,
+  id: Batch1FareModelId
+): FareModelPricing {
+  const base = FARE_MODEL_PRESETS[id].defaultPricing;
+  const stored = snap.fareModelPricing?.[id] || {};
+  const isActive = snap.activeFareModel === id;
+  return {
+    ...base,
+    ...stored,
+    baseFare: stored.baseFare ?? (isActive ? snap.baseFare : base.baseFare),
+    dayPassPrice: stored.dayPassPrice ?? (isActive ? snap.dayPassPrice : base.dayPassPrice),
+    weeklyPassPrice: stored.weeklyPassPrice ?? (isActive ? snap.weeklyPassPrice : base.weeklyPassPrice),
+    monthlyPassPrice: stored.monthlyPassPrice ?? (isActive ? snap.monthlyPassPrice : base.monthlyPassPrice),
+    fareCapValue: stored.fareCapValue ?? (isActive ? snap.fareCapValue : base.fareCapValue),
+  };
+}
+
+export function snapshotFromGameState(gs: GameState): FareNotebookSnapshot {
+  const activeFareModel: FareModelId =
+    gs.activeFareModel === 'sydney' || gs.activeFareModel === 'dc' ? gs.activeFareModel : 'toronto';
+  const passPolicy: PassPolicy = gs.passPolicy || 'both';
+  const paymentMethods: PaymentMethodsPolicy = {
+    cash: gs.paymentMethods?.cash ?? true,
+    smartcard: gs.paymentMethods?.smartcard ?? true,
+    tapCard: gs.paymentMethods?.tapCard ?? true,
+  };
+  const pricing: Partial<Record<FareModelId, Partial<FareModelPricing>>> = {
+    toronto: { ...FARE_MODEL_PRESETS.toronto.defaultPricing, ...(gs.fareModelPricing?.toronto || {}) },
+    sydney: { ...FARE_MODEL_PRESETS.sydney.defaultPricing, ...(gs.fareModelPricing?.sydney || {}) },
+    dc: { ...FARE_MODEL_PRESETS.dc.defaultPricing, ...(gs.fareModelPricing?.dc || {}) },
+  };
+  // Keep active model's live pricing aligned with top-level GameState fields
+  pricing[activeFareModel] = {
+    ...pricing[activeFareModel],
+    baseFare: gs.baseFare,
+    dayPassPrice: gs.dayPassPrice ?? pricing[activeFareModel]?.dayPassPrice ?? 13.5,
+    weeklyPassPrice: gs.weeklyPassPrice ?? pricing[activeFareModel]?.weeklyPassPrice ?? 36,
+    monthlyPassPrice: gs.monthlyPassPrice ?? pricing[activeFareModel]?.monthlyPassPrice ?? 148,
+    fareCapValue: gs.fareCapValue ?? pricing[activeFareModel]?.fareCapValue ?? 40,
+  };
+
+  return {
+    activeFareModel,
+    baseFare: gs.baseFare,
+    transferPolicy: gs.transferPolicy || 'timed2h',
+    regionalCoFare: gs.regionalCoFare ?? true,
+    paymentMethods,
+    smartcardName: (gs.smartcardName || '').trim().slice(0, 18) || 'Smartcard',
+    passPolicy,
+    dayPassEnabled: gs.dayPassEnabled ?? false,
+    dayPassPrice: gs.dayPassPrice ?? 13.5,
+    weeklyPassPrice: gs.weeklyPassPrice ?? 36,
+    monthlyPassPrice: gs.monthlyPassPrice ?? 148,
+    fareCapMode: gs.fareCapMode || 'none',
+    fareCapValue: gs.fareCapValue ?? 40,
+    fareTransitionNotice: gs.fareTransitionNotice ?? DEFAULT_TRANSITION_NOTICE,
+    fareModelPricing: pricing,
+  };
+}
+
+export function cloneSnapshot(s: FareNotebookSnapshot): FareNotebookSnapshot {
+  return {
+    ...s,
+    paymentMethods: { ...s.paymentMethods },
+    fareModelPricing: {
+      toronto: s.fareModelPricing.toronto ? { ...s.fareModelPricing.toronto } : undefined,
+      sydney: s.fareModelPricing.sydney ? { ...s.fareModelPricing.sydney } : undefined,
+      dc: s.fareModelPricing.dc ? { ...s.fareModelPricing.dc } : undefined,
+    },
+  };
+}
+
+export function syncComparableFaresOnSave(snap: FareNotebookSnapshot): FareNotebookSnapshot {
+  const next = cloneSnapshot(snap);
+  const ratio = Math.max(0.4, Math.min(2.6, next.baseFare / FARE_MODEL_PRESETS.toronto.defaultPricing.baseFare));
+  for (const id of BATCH1_CITY_IDS) {
+    if (id === next.activeFareModel) continue;
+    const preset = FARE_MODEL_PRESETS[id].defaultPricing;
+    next.fareModelPricing[id] = {
+      ...preset,
+      ...(next.fareModelPricing[id] || {}),
+      baseFare: roundToNickel(preset.baseFare * ratio),
+      dayPassPrice: roundToNickel(preset.dayPassPrice * ratio),
+      weeklyPassPrice: roundToNickel(preset.weeklyPassPrice * ratio * 2) / 2,
+      monthlyPassPrice: Math.round(preset.monthlyPassPrice * ratio),
+      fareCapValue: Math.round(preset.fareCapValue * ratio),
+    };
+  }
+  return next;
+}
+
+export interface EffectiveFareMetrics {
+  ridershipMult: number;
+  effectiveFarePerRide: number;
+  transferDiscount: number;
+  cardFeeDrag: number;
+  capYieldMult: number;
+  passYieldMult: number;
+  avgPassPerRide: number;
+  modelLabel: string;
+}
+
+/**
+ * Single source of truth used by both simEconomyAndReputation.ts and the
+ * gunmetal "Staff Projects:" LCD so forecasted deltas match live simulation.
+ */
+export function computeEffectiveFareMetrics(
+  src: Pick<
+    GameState,
+    | 'baseFare'
+    | 'transferPolicy'
+    | 'regionalCoFare'
+    | 'paymentMethods'
+    | 'passPolicy'
+    | 'weeklyPassPrice'
+    | 'monthlyPassPrice'
+    | 'fareCapMode'
+    | 'fareCapValue'
+    | 'activeFareModel'
+    | 'dayPassEnabled'
+    | 'dayPassPrice'
+    | 'fareModelPricing'
+  >,
+  opts?: { isSandbox?: boolean; routeMode?: 'bus' | 'streetcar' | 'lrt' | 'subway' }
+): EffectiveFareMetrics {
+  const paymentMethods = src.paymentMethods || {
+    cash: true,
+    smartcard: true,
+    tapCard: true,
+  };
+  const passPolicy = src.passPolicy || 'both';
+  const dayPassOn = Boolean(src.dayPassEnabled);
+  const capMode = src.fareCapMode || 'none';
+  const model: FareModelId = opts?.isSandbox === false ? 'toronto' : src.activeFareModel || 'toronto';
+
+  // Payment & pass ridership multipliers match existing Budget formulas
+  const paymentRidershipMult =
+    (paymentMethods.tapCard ? 1.04 : 0.97) *
+    (paymentMethods.smartcard ? 1.02 : 0.95) *
+    (paymentMethods.cash ? 1.0 : 0.98);
+  const passRidershipMult =
+    (passPolicy === 'both' ? 1.05 : passPolicy === 'monthly' || passPolicy === 'weekly' ? 1.025 : 1.0) *
+    (dayPassOn ? 1.018 : 1.0);
+  const capRidershipMult = capMode === 'none' ? 1.0 : 1.03;
+
+  const cardFeeDrag = paymentMethods.tapCard ? 0.978 : 1.0;
+  const capYieldMult =
+    capMode === 'weekly_rides' || capMode === 'weekly_spend'
+      ? 0.94
+      : capMode === 'monthly_spend' || capMode === 'monthly_rides'
+      ? 0.92
+      : 1.0;
+  const passYieldMult =
+    (passPolicy === 'both' ? 0.93 : passPolicy === 'none' ? 1.0 : 0.96) *
+    (dayPassOn ? 0.978 : 1.0);
+
+  const avgPassPerRide =
+    (passPolicy === 'none'
+      ? 0
+      : (passPolicy === 'weekly' || passPolicy === 'both' ? 0.08 : 0) *
+          ((src.weeklyPassPrice ?? 42) / 14) +
+        (passPolicy === 'monthly' || passPolicy === 'both' ? 0.14 : 0) *
+          ((src.monthlyPassPrice ?? 148) / 52)) +
+    (dayPassOn ? 0.045 * ((src.dayPassPrice ?? 13.5) / 3.4) : 0);
+
+  const transferDiscount = src.transferPolicy === 'timed2h' ? 0.78 : 1.0;
+  const regionalBonus = src.regionalCoFare ? 1.012 : 1.0;
+
+  // Base fare elasticity when player adjusts prices away from $3.35 baseline
+  const priceDeltaRatio = (src.baseFare - 3.35) / 3.35;
+  const priceElasticityMult =
+    model === 'toronto' && Math.abs(priceDeltaRatio) < 0.005
+      ? 1.0
+      : Math.max(0.68, Math.min(1.26, 1 - priceDeltaRatio * 0.24));
+
+  // Model-specific adjustments (active in Sandbox; Budget defaults cleanly to 'toronto')
+  let modelFare = src.baseFare;
+  let modelRidershipMult = 1.0;
+  if (model === 'sydney') {
+    const p = src.fareModelPricing?.sydney || FARE_MODEL_PRESETS.sydney.defaultPricing;
+    const busM = p.busMultiplier ?? 1.0;
+    const scM = p.streetcarMultiplier ?? 1.05;
+    const lrtM = p.lrtMultiplier ?? 1.25;
+    const subM = p.subwayMultiplier ?? 1.45;
+    const modeMult =
+      opts?.routeMode === 'subway'
+        ? subM
+        : opts?.routeMode === 'lrt'
+        ? lrtM
+        : opts?.routeMode === 'streetcar'
+        ? scM
+        : opts?.routeMode === 'bus'
+        ? busM
+        : busM * 0.42 + scM * 0.18 + lrtM * 0.18 + subM * 0.22;
+    modelFare = src.baseFare * modeMult;
+    modelRidershipMult = 1.03 - Math.max(0, modeMult - 1.15) * 0.11;
+  } else if (model === 'dc') {
+    const p = src.fareModelPricing?.dc || FARE_MODEL_PRESETS.dc.defaultPricing;
+    const perTile = p.perTileRate ?? 0.08;
+    const peakPct = p.peakSurchargePct ?? 20;
+    const offPeakPct = p.offPeakDiscountPct ?? 15;
+    // Assume average trip ~18 tiles (~1.5 km in game scale) with ~42% peak share
+    const avgDist = 18 * perTile;
+    const avgTodFactor = 0.42 * (1 + peakPct / 100) + 0.58 * (1 - offPeakPct / 100);
+    modelFare = (src.baseFare + avgDist) * avgTodFactor;
+    const tapPenalty = !paymentMethods.smartcard && !paymentMethods.tapCard ? 0.88 : 1.0;
+    modelRidershipMult =
+      tapPenalty * (1.02 + Math.min(0.08, offPeakPct * 0.0025) - Math.max(0, peakPct - 15) * 0.0025);
+  }
+
+  const ridershipMult =
+    paymentRidershipMult *
+    passRidershipMult *
+    capRidershipMult *
+    regionalBonus *
+    priceElasticityMult *
+    modelRidershipMult;
+
+  const fareboxPerRide =
+    modelFare * transferDiscount * cardFeeDrag * capYieldMult * passYieldMult;
+  const passPerRide = avgPassPerRide * cardFeeDrag;
+  const effectiveFarePerRide = fareboxPerRide + passPerRide;
+
+  return {
+    ridershipMult,
+    effectiveFarePerRide,
+    transferDiscount,
+    cardFeeDrag,
+    capYieldMult,
+    passYieldMult,
+    avgPassPerRide,
+    modelLabel: getModelLabel(model),
+  };
+}
+
+export interface FareImpactProjection {
+  revDeltaPct: number;
+  paxDeltaPct: number;
+  avgFareCurrent: number;
+  avgFareDraft: number;
+}
+
+export function projectFareImpact(
+  current: FareNotebookSnapshot,
+  draft: FareNotebookSnapshot
+): FareImpactProjection {
+  const cur = computeEffectiveFareMetrics(current, { isSandbox: true });
+  const nxt = computeEffectiveFareMetrics(draft, { isSandbox: true });
+  const curRev = cur.ridershipMult * cur.effectiveFarePerRide;
+  const nxtRev = nxt.ridershipMult * nxt.effectiveFarePerRide;
+  const paxDeltaPct = ((nxt.ridershipMult - cur.ridershipMult) / Math.max(0.001, cur.ridershipMult)) * 100;
+  const revDeltaPct = ((nxtRev - curRev) / Math.max(0.001, curRev)) * 100;
+  return {
+    revDeltaPct: Math.round(revDeltaPct * 10) / 10,
+    paxDeltaPct: Math.round(paxDeltaPct * 10) / 10,
+    avgFareCurrent: cur.effectiveFarePerRide,
+    avgFareDraft: nxt.effectiveFarePerRide,
+  };
+}
+
+export function applyFareSnapshotToGameState(
+  gameState: GameState,
+  snap: FareNotebookSnapshot,
+  meta: { label: string; revDeltaPct: number; paxDeltaPct: number; rushed?: boolean; applyRepPenalty?: boolean }
+): void {
+  const synced = syncComparableFaresOnSave(snap);
+  gameState.activeFareModel = synced.activeFareModel;
+  gameState.baseFare = synced.baseFare;
+  gameState.transferPolicy = synced.transferPolicy;
+  gameState.regionalCoFare = synced.regionalCoFare;
+  gameState.paymentMethods = { ...synced.paymentMethods };
+  gameState.smartcardName = (synced.smartcardName || '').trim().slice(0, 18) || 'Smartcard';
+  gameState.passPolicy = synced.passPolicy;
+  gameState.dayPassEnabled = synced.dayPassEnabled;
+  gameState.dayPassPrice = synced.dayPassPrice;
+  gameState.weeklyPassPrice = synced.weeklyPassPrice;
+  gameState.monthlyPassPrice = synced.monthlyPassPrice;
+  gameState.fareCapMode = synced.fareCapMode;
+  gameState.fareCapValue = synced.fareCapValue;
+  gameState.fareTransitionNotice = synced.fareTransitionNotice;
+  gameState.fareModelPricing = synced.fareModelPricing;
+  gameState.pendingFareChange = null;
+
+  if (meta.applyRepPenalty && meta.rushed) {
+    const pen = synced.fareTransitionNotice === '2w' ? 7.5 : synced.fareTransitionNotice === '1m' ? 4.0 : 0;
+    if (pen > 0) {
+      gameState.reputation = Math.max(5, Math.round((gameState.reputation - pen) * 10) / 10);
+    }
+  }
+
+  const entry: FareChangeLogEntry = {
+    day: Math.max(1, Math.floor(gameState.day)),
+    label: meta.label,
+    modelId: synced.activeFareModel,
+    revDeltaPct: meta.revDeltaPct,
+    paxDeltaPct: meta.paxDeltaPct,
+    rushed: meta.rushed,
+  };
+  gameState.fareChangeLog = [...(gameState.fareChangeLog || []), entry].slice(-30);
+}
+
+export function summarizeDraftChanges(
+  orig: FareNotebookSnapshot,
+  draft: FareNotebookSnapshot
+): { changedKeys: string[]; tabDirty: Record<'general' | Batch1FareModelId, boolean>; label: string } {
+  const keys: string[] = [];
+  const general = new Set<string>();
+  const cityDirty: Record<Batch1FareModelId, boolean> = { toronto: false, sydney: false, dc: false };
+
+  if (orig.paymentMethods.cash !== draft.paymentMethods.cash) {
+    keys.push('pay_cash');
+    general.add('pay_cash');
+  }
+  if (orig.paymentMethods.smartcard !== draft.paymentMethods.smartcard) {
+    keys.push('pay_smartcard');
+    general.add('pay_smartcard');
+  }
+  if ((orig.smartcardName || 'Smartcard').trim() !== (draft.smartcardName || 'Smartcard').trim()) {
+    keys.push('smartcard_name');
+    general.add('smartcard_name');
+  }
+  if (orig.paymentMethods.tapCard !== draft.paymentMethods.tapCard) {
+    keys.push('pay_tap');
+    general.add('pay_tap');
+  }
+  if (orig.regionalCoFare !== draft.regionalCoFare) {
+    keys.push('regional_cofare');
+    general.add('regional_cofare');
+  }
+  if (orig.transferPolicy !== draft.transferPolicy) {
+    keys.push('transfer_policy');
+    general.add('transfer_policy');
+  }
+  if (orig.dayPassEnabled !== draft.dayPassEnabled) {
+    keys.push('pass_day');
+    general.add('pass_day');
+  }
+  if (orig.passPolicy !== draft.passPolicy) {
+    keys.push('pass_policy');
+    general.add('pass_policy');
+  }
+  if (orig.fareCapMode !== draft.fareCapMode) {
+    keys.push('cap_mode');
+    general.add('cap_mode');
+  }
+  if (orig.fareTransitionNotice !== draft.fareTransitionNotice) {
+    keys.push('notice_period');
+    general.add('notice_period');
+  }
+
+  const activeId = (draft.activeFareModel === 'sydney' || draft.activeFareModel === 'dc'
+    ? draft.activeFareModel
+    : 'toronto') as Batch1FareModelId;
+  if (orig.activeFareModel !== draft.activeFareModel) {
+    keys.push(`model_${activeId}`);
+    cityDirty[activeId] = true;
+  }
+
+  const pricePairs: [string, number, number][] = [
+    [`${activeId}_base`, orig.baseFare, draft.baseFare],
+    [`${activeId}_day`, orig.dayPassPrice, draft.dayPassPrice],
+    [`${activeId}_weekly`, orig.weeklyPassPrice, draft.weeklyPassPrice],
+    [`${activeId}_monthly`, orig.monthlyPassPrice, draft.monthlyPassPrice],
+    [`${activeId}_cap`, orig.fareCapValue, draft.fareCapValue],
+  ];
+  for (const [k, a, b] of pricePairs) {
+    if (Math.abs(a - b) > 0.001) {
+      keys.push(k);
+      cityDirty[activeId] = true;
+    }
+  }
+
+  // City-specific multipliers / rates
+  const os = orig.fareModelPricing.sydney || FARE_MODEL_PRESETS.sydney.defaultPricing;
+  const ds = draft.fareModelPricing.sydney || FARE_MODEL_PRESETS.sydney.defaultPricing;
+  for (const m of ['busMultiplier', 'streetcarMultiplier', 'lrtMultiplier', 'subwayMultiplier'] as const) {
+    if (Math.abs((os[m] ?? 1) - (ds[m] ?? 1)) > 0.001) {
+      keys.push(`sydney_${m}`);
+      cityDirty.sydney = true;
+    }
+  }
+
+  const odc = orig.fareModelPricing.dc || FARE_MODEL_PRESETS.dc.defaultPricing;
+  const ddc = draft.fareModelPricing.dc || FARE_MODEL_PRESETS.dc.defaultPricing;
+  for (const m of ['perTileRate', 'peakSurchargePct', 'offPeakDiscountPct'] as const) {
+    if (Math.abs((odc[m] ?? 0) - (ddc[m] ?? 0)) > 0.001) {
+      keys.push(`dc_${m}`);
+      cityDirty.dc = true;
+    }
+  }
+
+  const label =
+    orig.activeFareModel !== draft.activeFareModel
+      ? `Switch to ${getModelLabel(draft.activeFareModel)}`
+      : `${getModelLabel(draft.activeFareModel)} (${keys.length} edit${keys.length === 1 ? '' : 's'})`;
+
+  return {
+    changedKeys: keys,
+    tabDirty: {
+      general: general.size > 0,
+      toronto: cityDirty.toronto,
+      sydney: cityDirty.sydney,
+      dc: cityDirty.dc,
+    },
+    label,
+  };
+}
+
+export function buildPendingFareChange(
+  currentDay: number,
+  orig: FareNotebookSnapshot,
+  draft: FareNotebookSnapshot
+): PendingFareChange {
+  const { effectiveDay, rushed } = computeEffectiveFareDay(currentDay, draft.fareTransitionNotice);
+  const proj = projectFareImpact(orig, draft);
+  const summary = summarizeDraftChanges(orig, draft);
+  return {
+    effectiveDay,
+    scheduledOnDay: Math.max(1, Math.floor(currentDay)),
+    noticePeriod: draft.fareTransitionNotice,
+    patch: cloneSnapshot(draft),
+    label: summary.label,
+    projectedRevPct: proj.revDeltaPct,
+    projectedPaxPct: proj.paxDeltaPct,
+    rushed,
+  };
+}

@@ -12,6 +12,7 @@ interface RidershipChartProps {
   title?: string;
   accentColor?: string;
   height?: number;
+  eventBadge?: string;
 }
 
 function getOperationalHourForSlot(serviceStart: number, slot: number, clockFormat: '24h' | '12h'): string {
@@ -30,6 +31,7 @@ export const RidershipChart: React.FC<RidershipChartProps> = ({
   title = '24h Ridership Curve',
   accentColor = '#34d399',
   height = 112,
+  eventBadge,
 }) => {
   const [hoverSlot, setHoverSlot] = useState<number | null>(null);
 
@@ -122,7 +124,14 @@ export const RidershipChart: React.FC<RidershipChartProps> = ({
   return (
     <div className="p-2.5 rounded-xl bg-slate-950/90 border border-slate-800 space-y-1.5 select-none">
       <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
-        <span className="font-bold uppercase tracking-wider text-slate-400">{title}</span>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="font-bold uppercase tracking-wider text-slate-400">{title}</span>
+          {eventBadge && (
+            <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[9px] font-bold uppercase tracking-wide truncate max-w-[140px]">
+              {eventBadge}
+            </span>
+          )}
+        </div>
         <div className="flex items-center gap-2.5 font-mono">
           <span className="inline-flex items-center gap-1 text-slate-200">
             <span className="w-2.5 h-0.5 rounded-full inline-block" style={{ backgroundColor: accentColor }} />

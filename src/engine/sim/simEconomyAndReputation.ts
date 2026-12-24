@@ -19,6 +19,7 @@ import {
 import { getNetTimedReputationDelta } from '../redevelopment';
 import { computeRouteServiceHeadwayMin } from '../routeMetrics';
 import { getActiveHeadwayForRoute, isRouteActiveAtSimTime } from '../schedule';
+import { computeEffectiveFareMetrics } from '../fareModels';
 import {
   TERMINAL_AUX_MAINT_DAILY,
   TERMINAL_BAY_MAINT_DAILY,
@@ -532,7 +533,7 @@ export function settleHourlyOperations(
   const capYieldMult =
     capMode === 'weekly_rides' || capMode === 'weekly_spend'
       ? 0.94
-      : capMode === 'monthly_spend'
+      : capMode === 'monthly_spend' || capMode === 'monthly_rides'
       ? 0.92
       : 1.0;
   const passYieldMult = passPolicy === 'both' ? 0.93 : passPolicy === 'none' ? 1.0 : 0.96;
@@ -601,29 +602,45 @@ export function settleHourlyOperations(
         getSeasonalMarketMultiplier(gameState.day)
       : 1.0;
 
+    const isSandboxFare = gameState.gameMode === 'sandbox';
+    const fareMetrics = isSandboxFare
+      ? computeEffectiveFareMetrics(gameState, {
+          isSandbox: true,
+          routeMode:
+            route.mode === 'bus' ||
+            route.mode === 'streetcar' ||
+            route.mode === 'lrt' ||
+            route.mode === 'subway'
+              ? route.mode
+              : undefined,
+        })
+      : null;
+
     const maxHourlyCap = tripsPerHr * fleetProfile.avgCap * 2;
-    const rawDemand =
-      corridorDemand *
-      1.9 *
-      period.demandMult *
-      repMult *
-      hubMult *
-      marketMult *
-      paymentRidershipMult *
-      passRidershipMult *
-      capRidershipMult;
+    const rawDemand = isSandboxFare && fareMetrics
+      ? corridorDemand * 1.9 * period.demandMult * repMult * hubMult * marketMult * fareMetrics.ridershipMult
+      : corridorDemand *
+        1.9 *
+        period.demandMult *
+        repMult *
+        hubMult *
+        marketMult *
+        paymentRidershipMult *
+        passRidershipMult *
+        capRidershipMult;
     const actualRiders = Math.round(Math.min(maxHourlyCap * 1.15, rawDemand));
 
     const transferDiscount = gameState.transferPolicy === 'timed2h' ? 0.78 : 1.0;
-    const fareboxRev =
-      actualRiders *
-      gameState.baseFare *
-      transferDiscount *
-      cardFeeDrag *
-      capYieldMult *
-      passYieldMult;
-    const passAllocRev = actualRiders * avgPassPerRide * cardFeeDrag;
-    const rev = fareboxRev + passAllocRev;
+    const rev =
+      isSandboxFare && fareMetrics
+        ? actualRiders * fareMetrics.effectiveFarePerRide
+        : actualRiders *
+            gameState.baseFare *
+            transferDiscount *
+            cardFeeDrag *
+            capYieldMult *
+            passYieldMult +
+          actualRiders * avgPassPerRide * cardFeeDrag;
 
     const distanceOpCost = routeOpCostAccumulator.get(route.id) || 0;
     routeOpCostAccumulator.set(route.id, 0);

@@ -498,12 +498,75 @@ export interface RouteScheduleByDay {
 }
 
 export type PassPolicy = 'none' | 'weekly' | 'monthly' | 'both';
-export type FareCapMode = 'none' | 'weekly_rides' | 'weekly_spend' | 'monthly_spend';
+export type FareCapMode =
+  | 'none'
+  | 'weekly_rides'
+  | 'weekly_spend'
+  | 'monthly_rides'
+  | 'monthly_spend';
 
 export interface PaymentMethodsPolicy {
   cash: boolean;
   smartcard: boolean;
   tapCard: boolean;
+}
+
+export type FareModelId = 'toronto' | 'sydney' | 'dc' | 'london' | 'zurich' | 'custom';
+export type FareTransitionNotice = 'instant' | '2w' | '1m' | '2m' | '3m' | '6m';
+
+export interface FareModelPricing {
+  baseFare: number;
+  dayPassPrice: number;
+  weeklyPassPrice: number;
+  monthlyPassPrice: number;
+  fareCapValue: number;
+  // Sydney mode-tiered multipliers relative to baseFare
+  busMultiplier?: number;
+  streetcarMultiplier?: number;
+  lrtMultiplier?: number;
+  subwayMultiplier?: number;
+  // Washington DC distance + peak/off-peak modifiers
+  perTileRate?: number;
+  peakSurchargePct?: number;
+  offPeakDiscountPct?: number;
+}
+
+export interface FareNotebookSnapshot {
+  activeFareModel: FareModelId;
+  baseFare: number;
+  transferPolicy: 'timed2h' | 'per_board';
+  regionalCoFare: boolean;
+  paymentMethods: PaymentMethodsPolicy;
+  smartcardName?: string;
+  passPolicy: PassPolicy;
+  dayPassEnabled: boolean;
+  dayPassPrice: number;
+  weeklyPassPrice: number;
+  monthlyPassPrice: number;
+  fareCapMode: FareCapMode;
+  fareCapValue: number;
+  fareTransitionNotice: FareTransitionNotice;
+  fareModelPricing: Partial<Record<FareModelId, Partial<FareModelPricing>>>;
+}
+
+export interface PendingFareChange {
+  effectiveDay: number;
+  scheduledOnDay: number;
+  noticePeriod: FareTransitionNotice;
+  patch: FareNotebookSnapshot;
+  label: string;
+  projectedRevPct: number;
+  projectedPaxPct: number;
+  rushed?: boolean;
+}
+
+export interface FareChangeLogEntry {
+  day: number;
+  label: string;
+  modelId: FareModelId;
+  revDeltaPct: number;
+  paxDeltaPct: number;
+  rushed?: boolean;
 }
 
 export interface RouteFleetAllocation {
@@ -678,6 +741,14 @@ export interface GameState {
   monthlyPassPrice: number;
   fareCapMode: FareCapMode;
   fareCapValue: number;
+  activeFareModel?: FareModelId;
+  smartcardName?: string;
+  dayPassEnabled?: boolean;
+  dayPassPrice?: number;
+  fareTransitionNotice?: FareTransitionNotice;
+  fareModelPricing?: Partial<Record<FareModelId, Partial<FareModelPricing>>>;
+  pendingFareChange?: PendingFareChange | null;
+  fareChangeLog?: FareChangeLogEntry[];
   serviceDayStartHour: number;
   serviceDayEndHour: number;
   amPeakStartHour: number;
