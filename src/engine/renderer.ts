@@ -9,6 +9,7 @@ import {
   RenderOptions,
   tileToWorldCenter,
 } from './render/renderUtils';
+import { renderLondonRingPreview } from './render/renderLondonRingPreview';
 import { renderNeighbourhoods } from './render/renderNeighbourhoods';
 import { renderWorldBase } from './render/renderWorldBase';
 
@@ -56,6 +57,7 @@ export function renderMapCanvas(
   renderTransitInfra(ctx, gameState, cam, opts, bounds);
   renderRedevelopmentOverlay(ctx, gameState, cam.zoom);
   renderRoutesAndFleet(ctx, gameState, cam, opts, bounds);
+  renderLondonRingPreview(ctx, opts.londonRingPreview, cam.zoom);
 
   ctx.restore();
 }

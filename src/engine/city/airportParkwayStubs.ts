@@ -539,13 +539,95 @@ export function finalizeSingleRunwayServiceFences(
       for (const side of [-1, 1]) {
         const adjLine = lineCoord + side;
         if (axis === 'H' ? adjLine < 0 || adjLine >= GRID_H : adjLine < 0 || adjLine >= GRID_W) continue;
-        // Collect contiguous runs where the parallel neighbor is a non-airport main road (Tier 2..4)
-        let run: number[] = [];
-        const flushRun = () => {
+        // Collect contiguous runs where the parallel neighbor is a non-airport surface road (Tier 1..4)
+        const hasMainPerpAt = (nx: number, ny: number): boolean => {
+          if (!inBounds(nx, ny)) return false;
+          const ni = idxOf(nx, ny);
+          if (roadAxisArr[ni] === 'X') return true;
+          if (axis === 'H') {
+            const awayY = side > 0 ? ny + 1 : ny - 1;
+            return (
+              inBounds(nx, awayY) &&
+              roadTierArr[idxOf(nx, awayY)] >= 1 &&
+              roadTierArr[idxOf(nx, awayY)] <= 4
+            );
+          }
+          const awayX = side > 0 ? nx + 1 : nx - 1;
+          return (
+            inBounds(awayX, ny) &&
+            roadTierArr[idxOf(awayX, ny)] >= 1 &&
+            roadTierArr[idxOf(awayX, ny)] <= 4
+          );
+        };
+        const hasOwnPerpArm = (sx: number, sy: number): boolean => {
+          if (!inBounds(sx, sy)) return false;
+          if (axis === 'H') {
+            const oppY = side > 0 ? sy - 1 : sy + 1;
+            return (
+              inBounds(sx, oppY) &&
+              roadTierArr[idxOf(sx, oppY)] >= 1 &&
+              roadTierArr[idxOf(sx, oppY)] <= 4
+            );
+          }
+          const oppX = side > 0 ? sx - 1 : sx + 1;
+          return (
+            inBounds(oppX, sy) &&
+            roadTierArr[idxOf(oppX, sy)] >= 1 &&
+            roadTierArr[idxOf(oppX, sy)] <= 4
+          );
+        };
+        const hasRoadPast = (p: number, dir: -1 | 1): boolean => {
+          const tx = axis === 'H' ? p + dir : lineCoord;
+          const ty = axis === 'H' ? lineCoord : p + dir;
+          if (!inBounds(tx, ty)) return false;
+          const t = roadTierArr[idxOf(tx, ty)];
+          return t >= 1 && t <= 4;
+        };
+
+        let run: { p: number; sx: number; sy: number; nx: number; ny: number }[] = [];
+        const flushRun = (brokenByStart: boolean, brokenByEnd: boolean) => {
           if (run.length >= 3) {
-            // Leave first and last tiles open as intersections; fence every interior tile seam
-            for (let k = 1; k < run.length - 1; k++) {
-              const p = run[k];
+            const openIdx = new Set<number>();
+            const last = run.length - 1;
+
+            // Leave outermost endpoints open — or snap inward 1 tile if an adjacent X intersection sits right inside a dead-end stub
+            if (!brokenByStart) {
+              if (
+                run.length >= 4 &&
+                !hasOwnPerpArm(run[0].sx, run[0].sy) &&
+                !hasMainPerpAt(run[0].nx, run[0].ny) &&
+                !hasRoadPast(run[0].p, -1) &&
+                hasMainPerpAt(run[1].nx, run[1].ny)
+              ) {
+                openIdx.add(1);
+              } else {
+                openIdx.add(0);
+              }
+            }
+            if (!brokenByEnd) {
+              if (
+                run.length >= 4 &&
+                !hasOwnPerpArm(run[last].sx, run[last].sy) &&
+                !hasMainPerpAt(run[last].nx, run[last].ny) &&
+                !hasRoadPast(run[last].p, 1) &&
+                hasMainPerpAt(run[last - 1].nx, run[last - 1].ny)
+              ) {
+                openIdx.add(last - 1);
+              } else {
+                openIdx.add(last);
+              }
+            }
+
+            // Never place a barrier fence across an interior tile with a perpendicular terminal/street arm
+            for (let k = 0; k <= last; k++) {
+              if (hasOwnPerpArm(run[k].sx, run[k].sy)) {
+                openIdx.add(k);
+              }
+            }
+
+            for (let k = 0; k <= last; k++) {
+              if (openIdx.has(k)) continue;
+              const p = run[k].p;
               if (axis === 'H') {
                 const seamY = side > 0 ? lineCoord + 1 : lineCoord;
                 addFence(p, seamY, p + 1, seamY, 'H');
@@ -558,10 +640,14 @@ export function finalizeSingleRunwayServiceFences(
           run = [];
         };
 
+        let runStartBroken = false;
         for (let i = 0; i < sorted.length; i++) {
           const p = sorted[i];
           const prevP = i > 0 ? sorted[i - 1] : p - 1;
-          if (p - prevP > 1) flushRun();
+          if (p - prevP > 1) {
+            flushRun(runStartBroken, false);
+            runStartBroken = false;
+          }
           const sx = axis === 'H' ? p : lineCoord;
           const sy = axis === 'H' ? lineCoord : p;
           const nx = axis === 'H' ? p : adjLine;
@@ -571,20 +657,21 @@ export function finalizeSingleRunwayServiceFences(
           const nTier = roadTierArr[ni];
           const nAx = roadAxisArr[ni];
           const isParallelMain =
-            nTier >= 2 &&
+            nTier >= 1 &&
             nTier <= 4 &&
             (nAx === axis || nAx === 'X') &&
             !pwSet.has(ni) &&
             airportFrontageSet.has(si) &&
             !airportFrontageSet.has(ni);
-          // Also avoid placing a fence across a perpendicular street touching the same tile
-          if (isParallelMain && roadTierArr[si] <= 2) {
-            run.push(p);
+          if (isParallelMain && roadTierArr[si] >= 1 && roadTierArr[si] <= 4) {
+            run.push({ p, sx, sy, nx, ny });
           } else {
-            flushRun();
+            const isPerpBreak = roadTierArr[si] >= 3 || nAx === 'X';
+            flushRun(runStartBroken, isPerpBreak && run.length > 0);
+            runStartBroken = isPerpBreak;
           }
         }
-        flushRun();
+        flushRun(runStartBroken, false);
       }
     }
   };

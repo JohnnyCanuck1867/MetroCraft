@@ -82,17 +82,15 @@ export function renderWorldBase(
         ? 0.46
         : 0.25;
 
-      if (gameState.regionalRowArr && gameState.regionalRowArr[i] === 1 && z !== 6) {
-        ctx.fillStyle = isElevatedView ? 'rgba(41, 37, 36, 0.4)' : '#292524';
-        ctx.fillRect(px, py, TILE_SIZE + 0.5, TILE_SIZE + 0.5);
-      } else if (z === 1) {
+      if (z === 1 || (gameState.regionalRowArr && gameState.regionalRowArr[i] === 1 && z !== 6)) {
+        const isRailRow = Boolean(gameState.regionalRowArr && gameState.regionalRowArr[i] === 1);
         ctx.fillStyle = isElevatedView
           ? hexToRgba(ZONE_PALETTE.undeveloped, 0.35)
           : isOverlay
           ? '#1e293b'
           : ZONE_PALETTE.undeveloped;
         ctx.fillRect(px, py, TILE_SIZE + 0.5, TILE_SIZE + 0.5);
-        if (cam.zoom >= 0.75 && !isOverlay) {
+        if (cam.zoom >= 0.75 && !isOverlay && !isRailRow) {
           ctx.strokeStyle = 'rgba(15, 23, 42, 0.14)';
           ctx.lineWidth = 0.6;
           ctx.strokeRect(px + 0.5, py + 0.5, TILE_SIZE - 1, TILE_SIZE - 1);

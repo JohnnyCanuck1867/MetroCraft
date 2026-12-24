@@ -234,8 +234,8 @@ export const DepotsPanel: React.FC<DepotsPanelProps> = ({
                     compact
                     onClick={() => onLocateDepot(depot.x, depot.y)}
                     className="min-w-[36px] min-h-[36px] !px-2 shrink-0 text-sky-300"
-                    title="Center Map on Facility"
-                    aria-label="Center Map on Facility"
+                    title="Centre Map on Facility"
+                    aria-label="Centre Map on Facility"
                   >
                     <MapPin className="w-4 h-4" />
                   </HardSwitchKey>

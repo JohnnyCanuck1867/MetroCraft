@@ -397,7 +397,7 @@ export function computeStationRetailSlotSpecs(
           tier: t,
           x: midPt.x,
           y: midPt.y,
-          label: `${t === -2 ? 'Medium (-2)' : 'Deep (-3)'} Center Transfer Corridor`,
+          label: `${t === -2 ? 'Medium (-2)' : 'Deep (-3)'} Centre Transfer Corridor`,
           isSameLevelTransfer: true,
         },
         {

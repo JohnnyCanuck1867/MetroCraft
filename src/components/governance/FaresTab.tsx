@@ -2,6 +2,7 @@ import React from 'react';
 import {
   FareCapMode,
   GameState,
+  LondonRingPreview,
   PassPolicy,
   PaymentMethodsPolicy,
 } from '../../types/game';
@@ -36,6 +37,7 @@ interface FaresTabProps {
   showSandboxTabs?: boolean;
   onToggleSandboxTabs?: () => void;
   onCloseModal?: () => void;
+  onPreviewLondonMap?: (preview: LondonRingPreview) => void;
 }
 
 export const FaresTab: React.FC<FaresTabProps> = ({
@@ -46,6 +48,7 @@ export const FaresTab: React.FC<FaresTabProps> = ({
   showSandboxTabs,
   onToggleSandboxTabs,
   onCloseModal,
+  onPreviewLondonMap,
 }) => {
   if (gameState.gameMode === 'sandbox') {
     return (
@@ -57,6 +60,7 @@ export const FaresTab: React.FC<FaresTabProps> = ({
         showSandboxTabs={showSandboxTabs}
         onToggleSandboxTabs={onToggleSandboxTabs}
         onCloseModal={onCloseModal}
+        onPreviewLondonMap={onPreviewLondonMap}
       />
     );
   }

@@ -261,11 +261,75 @@ export function getHighwayCarriagewayDirs(
   return { allowedDx, allowedDy };
 }
 
+function isAirportSeamFenced(
+  gameState: GameState,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number
+): boolean {
+  const fences = gameState.airportFenceEdges;
+  if (!fences || fences.length === 0) return false;
+  if (x1 === x2) {
+    const seamY = Math.max(y1, y2);
+    return fences.some((fe) => fe.axis === 'H' && fe.x1 === x1 && fe.y1 === seamY);
+  }
+  const seamX = Math.max(x1, x2);
+  return fences.some((fe) => fe.axis === 'V' && fe.y1 === y1 && fe.x1 === seamX);
+}
+
+/**
+ * Returns true when a divided arterial tile (or its twin carriageway across the yellow median)
+ * directly borders an unfenced parallel airport service-road opening, letting buses make legal
+ * left turns across the median without rendering full intersection crosswalk graphics.
+ */
+export function isUnfencedAirportServiceOpening(
+  gameState: GameState,
+  x: number,
+  y: number
+): boolean {
+  const pwTiles = gameState.airportComplex?.parkwayTiles;
+  if (!pwTiles || pwTiles.length === 0) return false;
+  if (!inBounds(x, y)) return false;
+
+  const ti = idxOf(x, y);
+  const axis = gameState.roadAxisArr[ti];
+  if (axis !== 'H' && axis !== 'V') return false;
+
+  const checks: { cx: number; cy: number; nx: number; ny: number }[] = [];
+  const pushAdj = (cx: number, cy: number) => {
+    if (axis === 'H') {
+      checks.push({ cx, cy, nx: cx, ny: cy - 1 });
+      checks.push({ cx, cy, nx: cx, ny: cy + 1 });
+    } else {
+      checks.push({ cx, cy, nx: cx - 1, ny: cy });
+      checks.push({ cx, cy, nx: cx + 1, ny: cy });
+    }
+  };
+
+  pushAdj(x, y);
+  // Check the paired twin tile across the yellow median so far-side buses can also turn left
+  const twin = getArterialTwinTile(gameState, x, y);
+  if (twin) pushAdj(twin.x, twin.y);
+
+  for (const c of checks) {
+    if (!inBounds(c.nx, c.ny)) continue;
+    const isPw = pwTiles.some((t) => t.x === c.nx && t.y === c.ny);
+    if (!isPw) continue;
+    const nTier = gameState.roadTierArr[idxOf(c.nx, c.ny)];
+    if (!isSurfaceRoadTier(nTier)) continue;
+    if (!isAirportSeamFenced(gameState, c.cx, c.cy, c.nx, c.ny)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Determine one-way North American right-hand carriageway directions for 2-tile divided roads (tiers 3, 4, 7, 8):
  * - Horizontal: Top row = Westbound (dx = -1), Bottom row = Eastbound (dx = +1)
  * - Vertical: Left col = Southbound (dy = +1), Right col = Northbound (dy = -1)
- * Returns { 0, 0 } on intersections so merges/turns stay legal.
+ * Returns { 0, 0 } on intersections and unfenced airport service-road openings so merges/turns stay legal.
  */
 export function getArterialCarriagewayDirs(
   gameState: GameState,
@@ -279,7 +343,10 @@ export function getArterialCarriagewayDirs(
   const isOverpassDeck = rawTier === 5 && (rawGrade === 1 || rawGrade === 2);
   const rTier = isOverpassDeck ? getOverpassCrossingRoadTier(gameState, x, y) : rawTier;
   if (!isDividedTwoTileRoadTier(rTier)) return { allowedDx: 0, allowedDy: 0 };
-  if (!isOverpassDeck && isSurfaceIntersectionTile(gameState, x, y)) {
+  if (
+    !isOverpassDeck &&
+    (isSurfaceIntersectionTile(gameState, x, y) || isUnfencedAirportServiceOpening(gameState, x, y))
+  ) {
     return { allowedDx: 0, allowedDy: 0 };
   }
 

@@ -1,9 +1,16 @@
 import React from 'react';
-import { FareNotebookSnapshot } from '../../../types/game';
+import { FareNotebookSnapshot, GameState } from '../../../types/game';
 import {
   Batch1FareModelId,
   FARE_MODEL_PRESETS,
+  LUX_BASE_GRANT_PER_RIDER,
+  computeLuxembourgMonthlyGrant,
   formatGameDateShort,
+  formatMonthKeyLabel,
+  getDefaultLondonRadii,
+  getMonthKeyFromDay,
+  getNextFirstOfMonthDay,
+  normalizeLondonRadii,
   resolveModelPricing,
 } from '../../../engine/fareModels';
 import {
@@ -11,8 +18,10 @@ import {
   FarePaperNumberField,
   FarePaperSectionTitle,
 } from './FareInkFields';
+import { FareLondonMap } from './FareLondonMap';
 
 interface FareCityPageProps {
+  gameState: GameState;
   modelId: Batch1FareModelId;
   page: number;
   orig: FareNotebookSnapshot;
@@ -21,9 +30,11 @@ interface FareCityPageProps {
   flashKey: string | null;
   onActivateModel: (id: Batch1FareModelId) => void;
   onUpdateDraft: (fn: (prev: FareNotebookSnapshot) => FareNotebookSnapshot) => void;
+  onPreviewLondonMap?: () => void;
 }
 
 export const FareCityPage: React.FC<FareCityPageProps> = ({
+  gameState,
   modelId,
   page,
   orig,
@@ -32,6 +43,7 @@ export const FareCityPage: React.FC<FareCityPageProps> = ({
   flashKey,
   onActivateModel,
   onUpdateDraft,
+  onPreviewLondonMap,
 }) => {
   const preset = FARE_MODEL_PRESETS[modelId];
   const isDraftActiveModel = draft.activeFareModel === modelId;
@@ -54,7 +66,8 @@ export const FareCityPage: React.FC<FareCityPageProps> = ({
       | 'subwayMultiplier'
       | 'perTileRate'
       | 'peakSurchargePct'
-      | 'offPeakDiscountPct',
+      | 'offPeakDiscountPct'
+      | 'londonExtraZoneFee',
     nextVal: number
   ) => {
     onUpdateDraft((prev) => {
@@ -143,9 +156,182 @@ export const FareCityPage: React.FC<FareCityPageProps> = ({
         </ul>
 
         <div className="mt-auto text-[9.5px] font-semibold text-stone-600 text-right shrink-0">
-          Continue for prices
+          {modelId === 'luxembourg'
+            ? 'Continue for subsidy ledger'
+            : modelId === 'london'
+            ? 'Continue for zone map'
+            : 'Continue for prices'}
         </div>
       </div>
+    );
+  }
+
+  // Luxembourg Page 2: Read-Only Municipal Subsidy Ledger
+  if (modelId === 'luxembourg' && page === 2) {
+    const lux = gameState.luxSubsidy;
+    const currMonthKey = getMonthKeyFromDay(gameState.day);
+    const nextMonthKey = currMonthKey + 1;
+    const nextDepositDay = getNextFirstOfMonthDay(gameState.day, 1);
+    const history = lux?.history ?? [];
+    const lastAudited = history.length > 0 ? history[history.length - 1] : null;
+    const targetAuditKey = nextMonthKey - 2;
+    const nextDepositRec =
+      history.find((r) => r.monthKey === targetAuditKey) ||
+      (history.length > 0 ? history[history.length - 1] : null);
+
+    const currRiders = lux?.inProgressRiders ?? 0;
+    const currDays = lux?.inProgressDays ?? 0;
+    const currAvgRep =
+      currDays > 0 && lux ? lux.inProgressRepSum / currDays : gameState.reputation || 50;
+    const estCurr = computeLuxembourgMonthlyGrant(
+      currRiders,
+      currAvgRep,
+      lastAudited?.riders ?? currRiders
+    );
+
+    return (
+      <div className="flex-1 min-h-0 flex flex-col gap-1.5 overflow-hidden">
+        <div className="border-b-2 border-stone-900 pb-0.5 pr-16 shrink-0">
+          <h3 className="text-[14px] font-extrabold text-stone-950 tracking-tight leading-tight truncate">
+            Subsidy Ledger
+          </h3>
+        </div>
+
+        <div className="border border-[#15803d]/55 bg-[#f0fdf4]/70 rounded-[2px] px-2 py-1 text-[9.5px] leading-snug text-stone-800 shrink-0">
+          <div className="flex items-center justify-between font-extrabold text-[#166534]">
+            <span>All Rider Fares &amp; Passes Waived</span>
+            <span className="font-mono-num">$0.00</span>
+          </div>
+          <p className="text-[8.5px] text-stone-600 mt-[1px]">
+            No subsidy slider — the city pays an audited monthly block grant on Day 1 from{' '}
+            <strong>Month N − 2</strong> ridership &amp; reputation.
+          </p>
+        </div>
+
+        <div className="shrink-0">
+          <FarePaperSectionTitle note="Auto-calculated">
+            Monthly Grant Formula
+          </FarePaperSectionTitle>
+          <div className="grid grid-cols-3 gap-1.5 text-[8.5px] font-mono-num text-center">
+            <div className="border border-stone-500/70 bg-stone-900/[0.03] px-1 py-1 rounded-[2px]">
+              <div className="text-stone-500 uppercase text-[7px] font-sans font-bold">Base Rate</div>
+              <div className="font-extrabold text-stone-950 text-[10px]">
+                ${LUX_BASE_GRANT_PER_RIDER.toFixed(2)}
+              </div>
+              <div className="text-[7px] text-stone-500 font-sans">/ rider</div>
+            </div>
+            <div className="border border-stone-500/70 bg-stone-900/[0.03] px-1 py-1 rounded-[2px]">
+              <div className="text-stone-500 uppercase text-[7px] font-sans font-bold">Rep Mult</div>
+              <div className="font-extrabold text-stone-950 text-[10px]">0.65–1.30×</div>
+              <div className="text-[7px] text-stone-500 font-sans">avg rating</div>
+            </div>
+            <div className="border border-stone-500/70 bg-stone-900/[0.03] px-1 py-1 rounded-[2px]">
+              <div className="text-stone-500 uppercase text-[7px] font-sans font-bold">Growth</div>
+              <div className="font-extrabold text-stone-950 text-[10px]">0.90–1.20×</div>
+              <div className="text-[7px] text-stone-500 font-sans">vs prior mo</div>
+            </div>
+          </div>
+        </div>
+
+        <div className="border border-stone-700/80 rounded-[1px] overflow-hidden text-[9px] shrink-0">
+          <div className="grid grid-cols-[62px_minmax(0,1fr)_52px_58px] bg-stone-900/10 border-b border-stone-700 px-1.5 py-0.5 font-extrabold uppercase tracking-wider text-[7.5px] text-stone-800">
+            <span>Status</span>
+            <span>Period</span>
+            <span className="text-right">Riders</span>
+            <span className="text-right">Grant</span>
+          </div>
+          <div className="divide-y divide-stone-400/45 font-mono-num">
+            <div className="grid grid-cols-[62px_minmax(0,1fr)_52px_58px] items-center px-1.5 py-1">
+              <span className="font-sans font-bold text-stone-700 text-[8px]">Last Audit</span>
+              <span className="text-stone-900 truncate">
+                {lastAudited ? lastAudited.label : 'Pending'}
+              </span>
+              <span className="text-right text-stone-800">
+                {lastAudited ? lastAudited.riders.toLocaleString() : '--'}
+              </span>
+              <span className="text-right font-bold text-[#15803d]">
+                {lastAudited ? `$${lastAudited.grantAmount.toLocaleString()}` : '--'}
+              </span>
+            </div>
+            <div className="grid grid-cols-[62px_minmax(0,1fr)_52px_58px] items-center px-1.5 py-1 bg-stone-900/[0.02]">
+              <span className="font-sans font-bold text-stone-700 text-[8px]">In Progress</span>
+              <span className="text-stone-900 truncate">
+                {formatMonthKeyLabel(currMonthKey)} ({currDays}d)
+              </span>
+              <span className="text-right text-stone-800">{currRiders.toLocaleString()}</span>
+              <span className="text-right font-bold text-stone-700">
+                ~${estCurr.grantAmount.toLocaleString()}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="border border-stone-700/75 border-dashed bg-[#fef9c3]/50 px-2 py-1 rounded-[2px] text-[9px] flex items-center justify-between gap-2 shrink-0">
+          <div className="min-w-0">
+            <div className="font-extrabold uppercase tracking-wider text-[7.5px] text-stone-700">
+              Next Deposit · {formatGameDateShort(nextDepositDay)}
+            </div>
+            <div className="text-[8.5px] text-stone-700 truncate">
+              {nextDepositRec
+                ? `Audited from ${nextDepositRec.label} (${nextDepositRec.repMultiplier.toFixed(2)}× rep)`
+                : `Awaiting ${formatMonthKeyLabel(targetAuditKey)} data (1-mo audit lag)`}
+            </div>
+          </div>
+          <span className="font-mono-num font-extrabold text-[11px] text-[#15803d] shrink-0">
+            {nextDepositRec ? `+$${nextDepositRec.grantAmount.toLocaleString()}` : 'TBD'}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  // London Page 2: Upright 4:3 Sketch Zone Map & Multi-Thumb Slider
+  if (modelId === 'london' && page === 2) {
+    const liveZoneCount = origP.londonZoneCount ?? 4;
+    const draftZoneCount = draftP.londonZoneCount ?? 4;
+    const liveRadii = normalizeLondonRadii(origP.londonZoneRadii, liveZoneCount);
+    const draftRadii = normalizeLondonRadii(draftP.londonZoneRadii, draftZoneCount);
+    const radiiDirty =
+      liveZoneCount !== draftZoneCount ||
+      liveRadii.some((r, i) => Math.abs(r - draftRadii[i]) > 0);
+
+    return (
+      <FareLondonMap
+        gameState={gameState}
+        zoneCount={draftZoneCount}
+        liveRadii={liveRadii}
+        draftRadii={draftRadii}
+        editMode={editMode}
+        isDirty={radiiDirty}
+        onChangeZoneCount={(nextCount) => {
+          onUpdateDraft((prev) => ({
+            ...prev,
+            activeFareModel: 'london',
+            fareModelPricing: {
+              ...prev.fareModelPricing,
+              london: {
+                ...resolveModelPricing(prev, 'london'),
+                londonZoneCount: nextCount,
+                londonZoneRadii: getDefaultLondonRadii(nextCount),
+              },
+            },
+          }));
+        }}
+        onChangeRadii={(nextRadii) => {
+          onUpdateDraft((prev) => ({
+            ...prev,
+            activeFareModel: 'london',
+            fareModelPricing: {
+              ...prev.fareModelPricing,
+              london: {
+                ...resolveModelPricing(prev, 'london'),
+                londonZoneRadii: normalizeLondonRadii(nextRadii, draftZoneCount),
+              },
+            },
+          }));
+        }}
+        onPreviewOnMap={() => onPreviewLondonMap?.()}
+      />
     );
   }
 
@@ -153,7 +339,7 @@ export const FareCityPage: React.FC<FareCityPageProps> = ({
     <div className="flex-1 min-h-0 flex flex-col gap-1.5 overflow-hidden">
       <div className="border-b-2 border-stone-900 pb-0.5 pr-16 shrink-0">
         <h3 className="text-[14px] font-extrabold text-stone-950 tracking-tight leading-tight truncate">
-          {preset.tabLabel} Pricing
+          {modelId === 'london' ? 'London Prices & Passes' : `${preset.tabLabel} Pricing`}
         </h3>
       </div>
 
@@ -167,6 +353,8 @@ export const FareCityPage: React.FC<FareCityPageProps> = ({
               ? 'Boarding fare before distance'
               : modelId === 'sydney'
               ? 'Base Bus tier (1.00×)'
+              : modelId === 'london'
+              ? 'Zone 1 / Flat Bus fare'
               : undefined
           }
           prefix="$"
@@ -404,6 +592,51 @@ export const FareCityPage: React.FC<FareCityPageProps> = ({
               />
             </div>
           </div>
+        </div>
+      )}
+
+      {modelId === 'london' && (
+        <div className="shrink-0 space-y-1">
+          <FarePaperSectionTitle note={`${draftP.londonZoneCount ?? 4} rings`}>
+            Ring Crossings &amp; Bus Rule
+          </FarePaperSectionTitle>
+          <FarePaperNumberField
+            fieldKey="london_londonExtraZoneFee"
+            label="Extra Zone Fee"
+            sublabel="Added per ring boundary crossed"
+            prefix="$"
+            value={draftP.londonExtraZoneFee ?? 1.25}
+            originalValue={origP.londonExtraZoneFee ?? 1.25}
+            editMode={editMode}
+            min={0.25}
+            max={6.0}
+            decimals={2}
+            compact
+            scrubFlash={flashKey === 'london_londonExtraZoneFee'}
+            onChange={(v) => updatePriceField('londonExtraZoneFee', v)}
+          />
+          <FareInkCheckbox
+            fieldKey="london_londonFlatBusFare"
+            label="Flat Bus Fare"
+            sublabel="Buses charge only Base Fare across all rings"
+            checked={draftP.londonFlatBusFare ?? true}
+            originalChecked={origP.londonFlatBusFare ?? true}
+            editMode={editMode}
+            scrubFlash={flashKey === 'london_londonFlatBusFare'}
+            onToggle={() =>
+              onUpdateDraft((prev) => ({
+                ...prev,
+                activeFareModel: 'london',
+                fareModelPricing: {
+                  ...prev.fareModelPricing,
+                  london: {
+                    ...resolveModelPricing(prev, 'london'),
+                    londonFlatBusFare: !(resolveModelPricing(prev, 'london').londonFlatBusFare ?? true),
+                  },
+                },
+              }))
+            }
+          />
         </div>
       )}
     </div>

@@ -659,7 +659,7 @@ export const TrackAndProjectPlacementCards: React.FC<TrackAndProjectPlacementCar
                     spacingMinM: Math.max(170, Math.min(1200, Math.round(v))),
                   })
                 }
-                ariaLabel="Minimum ROW stop spacing meters"
+                ariaLabel="Minimum ROW stop spacing metres"
                 className="w-14 min-h-[30px] px-1.5 rounded bg-slate-950 border border-slate-700 text-xs font-mono font-bold text-white text-center"
               />
               <span className="text-slate-500">–</span>
@@ -673,7 +673,7 @@ export const TrackAndProjectPlacementCards: React.FC<TrackAndProjectPlacementCar
                     spacingMaxM: Math.max(255, Math.min(2000, Math.round(v))),
                   })
                 }
-                ariaLabel="Maximum ROW stop spacing meters"
+                ariaLabel="Maximum ROW stop spacing metres"
                 className="w-14 min-h-[30px] px-1.5 rounded bg-slate-950 border border-slate-700 text-xs font-mono font-bold text-white text-center"
               />
               <button

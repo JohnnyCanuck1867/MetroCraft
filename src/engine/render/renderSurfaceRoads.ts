@@ -161,8 +161,75 @@ export function renderSurfaceRoads(
           continue;
         }
 
-        ctx.fillStyle = roadBgColor;
-        ctx.fillRect(px, py, TILE_SIZE + 0.5, TILE_SIZE + 0.5);
+        // Smooth quarter-circle bend geometry for pure 2-arm 90° corners on Tier 1/2 land roads
+        const bendSpec = (() => {
+          if (rTier !== 1 && rTier !== 2) return null;
+          if (gameState.zoneArr[i] === 0 || gameState.roadGradeArr[i] !== 0) return null;
+          if (isSurfaceIntersectionBox(gameState, x, y)) return null;
+          if (getRegionalCrossingTypeAt(gameState, x, y)) return null;
+          const hasSurf = (tx: number, ty: number) =>
+            inBounds(tx, ty) && isSurfaceRoadTier(gameState.roadTierArr[idxOf(tx, ty)]);
+          const nArm = hasSurf(x, y - 1);
+          const sArm = hasSurf(x, y + 1);
+          const wArm = hasSurf(x - 1, y);
+          const eArm = hasSurf(x + 1, y);
+          if (nArm === sArm || wArm === eArm) return null;
+          const T = TILE_SIZE;
+          if (nArm && eArm) return { cx: px + T, cy: py, a0: Math.PI / 2, a1: Math.PI, outerDx: -1, outerDy: 1 };
+          if (nArm && wArm) return { cx: px, cy: py, a0: 0, a1: Math.PI / 2, outerDx: 1, outerDy: 1 };
+          if (sArm && wArm) return { cx: px, cy: py + T, a0: -Math.PI / 2, a1: 0, outerDx: 1, outerDy: -1 };
+          return { cx: px + T, cy: py + T, a0: Math.PI, a1: Math.PI * 1.5, outerDx: -1, outerDy: -1 };
+        })();
+
+        if (bendSpec) {
+          const isOverlay = _opts.overlayMode !== 'none';
+          if (!isOverlay) {
+            let parkOrRes = false;
+            const oxDiag = x + bendSpec.outerDx;
+            const oyDiag = y + bendSpec.outerDy;
+            if (inBounds(oxDiag, oyDiag)) {
+              const oi = idxOf(oxDiag, oyDiag);
+              if (gameState.roadTierArr[oi] === 0 && (gameState.zoneArr[oi] === 5 || gameState.zoneArr[oi] === 2)) {
+                parkOrRes = true;
+              }
+            }
+            if (!parkOrRes) {
+              for (const [ox, oy] of [
+                [bendSpec.outerDx, 0],
+                [0, bendSpec.outerDy],
+              ]) {
+                if (!inBounds(x + ox, y + oy)) continue;
+                const oi = idxOf(x + ox, y + oy);
+                if (gameState.roadTierArr[oi] === 0 && (gameState.zoneArr[oi] === 5 || gameState.zoneArr[oi] === 2)) {
+                  parkOrRes = true;
+                  break;
+                }
+              }
+            }
+            ctx.fillStyle = isElevatedView
+              ? hexToRgba(parkOrRes ? ZONE_PALETTE.parkland : ZONE_PALETTE.undeveloped, 0.35)
+              : parkOrRes
+              ? hexToRgba(ZONE_PALETTE.parkland, 0.85)
+              : ZONE_PALETTE.undeveloped;
+            ctx.fillRect(px, py, TILE_SIZE + 0.5, TILE_SIZE + 0.5);
+          }
+
+          ctx.fillStyle = roadBgColor;
+          ctx.beginPath();
+          ctx.moveTo(bendSpec.cx, bendSpec.cy);
+          ctx.arc(bendSpec.cx, bendSpec.cy, TILE_SIZE + 0.3, bendSpec.a0, bendSpec.a1);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.strokeStyle = '#090d16';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(bendSpec.cx, bendSpec.cy, TILE_SIZE - 0.8, bendSpec.a0, bendSpec.a1);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = roadBgColor;
+          ctx.fillRect(px, py, TILE_SIZE + 0.5, TILE_SIZE + 0.5);
+        }
 
         if (rTier === 5 && gameState.roadGradeArr[i] === 0) {
           const hwyAxis = gameState.roadAxisArr[i];
@@ -255,7 +322,7 @@ export function renderSurfaceRoads(
           if (sTier === 0) ctx.fillRect(px, py + TILE_SIZE - 2.5, TILE_SIZE + 0.5, 2.5);
           if (wTier === 0) ctx.fillRect(px, py, 2.5, TILE_SIZE + 0.5);
           if (eTier === 0) ctx.fillRect(px + TILE_SIZE - 2.5, py, 2.5, TILE_SIZE + 0.5);
-        } else if (rTier !== 5 && rTier !== 6) {
+        } else if (rTier !== 5 && rTier !== 6 && !bendSpec) {
           ctx.strokeStyle = '#090d16';
           ctx.lineWidth = 1.2;
           if (y > 0 && gameState.roadTierArr[idxOf(x, y - 1)] === 0) {
@@ -677,7 +744,9 @@ export function renderSurfaceRoads(
               ctx.strokeStyle = 'rgba(234, 179, 8, 0.65)';
               ctx.lineWidth = 1;
               ctx.beginPath();
-              if (nArm !== sArm && wArm !== eArm) {
+              if (bendSpec) {
+                ctx.arc(bendSpec.cx, bendSpec.cy, TILE_SIZE / 2, bendSpec.a0, bendSpec.a1);
+              } else if (nArm !== sArm && wArm !== eArm) {
                 const startX = px + TILE_SIZE / 2;
                 const startY = nArm ? py : py + TILE_SIZE;
                 const endX = eArm ? px + TILE_SIZE : px;

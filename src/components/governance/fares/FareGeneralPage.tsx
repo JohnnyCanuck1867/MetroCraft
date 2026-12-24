@@ -12,6 +12,7 @@ import {
   computeEffectiveFareDay,
   formatGameDateShort,
   getModelLabel,
+  isLuxNoticeLocked,
 } from '../../../engine/fareModels';
 import {
   FareInkCheckbox,
@@ -243,6 +244,10 @@ export const FareGeneralPage: React.FC<FareGeneralPageProps> = ({
             <FarePaperSectionTitle>Notice Period</FarePaperSectionTitle>
             <div className="grid grid-cols-1 gap-1 pt-0.5">
               {TRANSITION_NOTICE_OPTIONS.map((opt) => {
+                const luxLock =
+                  orig.activeFareModel !== 'luxembourg' &&
+                  draft.activeFareModel === 'luxembourg' &&
+                  isLuxNoticeLocked(opt.id as FareTransitionNotice);
                 const isSelected = draft.fareTransitionNotice === opt.id;
                 const wasOriginal = orig.fareTransitionNotice === opt.id;
                 const superseded = editMode && wasOriginal && !isSelected;
@@ -253,7 +258,8 @@ export const FareGeneralPage: React.FC<FareGeneralPageProps> = ({
                   <button
                     key={opt.id}
                     type="button"
-                    disabled={!editMode}
+                    disabled={!editMode || luxLock}
+                    title={luxLock ? 'Luxembourg requires a 2-month minimum audit notice' : undefined}
                     onClick={() =>
                       onUpdateDraft((prev) => ({
                         ...prev,
@@ -261,7 +267,9 @@ export const FareGeneralPage: React.FC<FareGeneralPageProps> = ({
                       }))
                     }
                     className={`relative px-1.5 py-[4px] rounded-[2px] border-[1.5px] text-[10px] font-bold transition-colors whitespace-nowrap overflow-visible ${
-                      newlyChosen
+                      luxLock
+                        ? 'border-stone-300 text-stone-400 bg-stone-200/50 line-through cursor-not-allowed'
+                        : newlyChosen
                         ? 'border-[#1d4ed8] bg-[#fef08a]/85 text-[#1d4ed8]'
                         : unchangedActive
                         ? 'border-[#b91c1c] text-[#b91c1c] bg-red-50/40'
@@ -270,10 +278,10 @@ export const FareGeneralPage: React.FC<FareGeneralPageProps> = ({
                         : !editMode && wasOriginal
                         ? 'border-stone-900 bg-stone-900 text-[#fdfbf6]'
                         : 'border-stone-400/70 text-stone-700'
-                    } ${editMode ? 'cursor-pointer' : 'cursor-default'}`}
+                    } ${editMode && !luxLock ? 'cursor-pointer' : luxLock ? '' : 'cursor-default'}`}
                   >
                     <span>{opt.shortLabel}</span>
-                    {superseded && (
+                    {superseded && !luxLock && (
                       <svg
                         viewBox="0 0 60 22"
                         preserveAspectRatio="none"
@@ -292,7 +300,9 @@ export const FareGeneralPage: React.FC<FareGeneralPageProps> = ({
               })}
             </div>
             <div className="text-[8.5px] text-stone-600 mt-1.5 leading-snug">
-              {TRANSITION_NOTICE_OPTIONS.find((o) => o.id === draft.fareTransitionNotice)?.hint}
+              {orig.activeFareModel !== 'luxembourg' && draft.activeFareModel === 'luxembourg'
+                ? 'Luxembourg requires 2-mo min. audit notice.'
+                : TRANSITION_NOTICE_OPTIONS.find((o) => o.id === draft.fareTransitionNotice)?.hint}
             </div>
           </div>
         </div>
@@ -312,7 +322,7 @@ export const FareGeneralPage: React.FC<FareGeneralPageProps> = ({
     <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
       <div className="border-b-2 border-stone-900 pb-0.5 pr-16 shrink-0">
         <h3 className="text-[14.5px] font-extrabold text-stone-950 tracking-tight leading-tight">
-          General Fare Rules
+          Universal Fare Settings
         </h3>
       </div>
 

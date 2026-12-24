@@ -171,7 +171,6 @@ export function generateNewCity(
 
   // Phase 2: Realize Arterial/Highway Skeleton + Shared River Bridges + High-Tier Portal Connectors
   realizeCorridorManifest(buf, corridorManifest);
-  finalizeSingleRunwayServiceFences(buf, airportComplex);
 
   // Phase 1B: Reserve > 4x4 Super-Parcels (Anchor Major Parks, Metro Zoo, Exhibition, Malls)
   const anchorParks = placePhase1BSuperParcels(buf, pois);
@@ -201,6 +200,7 @@ export function generateNewCity(
     unionSpot: unionInfo.unionSpot,
     regionalLines,
   });
+  finalizeSingleRunwayServiceFences(buf, airportComplex);
 
   // Name secondary separate 1-runway airport after the highest-tier named city arterial within 15 tiles
   // (explicitly skipping provincial highways/ramps and self-referential "Airport"/"Airfield" names).

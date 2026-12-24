@@ -5,6 +5,7 @@ import {
   GRID_W,
   GameState,
   INFRA_SPECS,
+  LondonRingPreview,
   OverlayMode,
   TILE_SIZE,
   isDividedTwoTileRoadTier,
@@ -34,6 +35,7 @@ export interface RenderOptions {
   showNeighbourhoods?: boolean;
   selectedStopRef?: { routeId: string; stopId: string } | null;
   hoveredStopClusterId?: string | null;
+  londonRingPreview?: LondonRingPreview | null;
 }
 
 export interface RenderBounds {

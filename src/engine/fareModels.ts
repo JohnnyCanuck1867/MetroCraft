@@ -4,13 +4,17 @@ import {
   FareModelPricing,
   FareNotebookSnapshot,
   FareTransitionNotice,
+  GRID_H,
+  GRID_W,
   GameState,
+  LuxSubsidyMonthRecord,
+  LuxSubsidyState,
   PassPolicy,
   PaymentMethodsPolicy,
   PendingFareChange,
 } from '../types/game';
 
-export type Batch1FareModelId = 'toronto' | 'sydney' | 'dc';
+export type Batch1FareModelId = 'toronto' | 'sydney' | 'dc' | 'luxembourg' | 'london';
 
 export interface FareModelPreset {
   id: Batch1FareModelId;
@@ -50,15 +54,15 @@ export const FARE_MODEL_PRESETS: Record<Batch1FareModelId, FareModelPreset> = {
     id: 'toronto',
     tabLabel: 'Toronto',
     shortName: 'TORONTO',
-    title: 'Toronto Flat Fare',
+    title: 'Toronto – Flat Fares',
     subtitle: 'Single flat tariff across every mode with timed transfer window',
     tabTint: '#dbeafe',
     summary:
-      'One straightforward fare gets riders anywhere on the network within the transfer window. Simple for locals and visitors alike, though short trips subsidize long cross-city commutes.',
+      'One fare lets riders travel anywhere on the network within the allotted time. Easy to understand for locals and visitors, though short trips get less value than longer commutes.',
     howItWorks: [
       'Every rider pays the same adult base fare regardless of trip length or vehicle mode.',
       'Pairs naturally with a 2-hour timed unlimited transfer window.',
-      'Pass holders and capped riders tap without additional charges for zones or distance.',
+      'Pass holders and capped riders still tap to validate, with no extra charge for zones or distance.',
     ],
     pros: [
       'Easiest system for riders to understand',
@@ -84,15 +88,15 @@ export const FARE_MODEL_PRESETS: Record<Batch1FareModelId, FareModelPreset> = {
     id: 'sydney',
     tabLabel: 'Sydney',
     shortName: 'SYDNEY',
-    title: 'Sydney Mode-Tiered',
+    title: 'Sydney – Tiered Rates',
     subtitle: 'Different base multipliers for Bus, Streetcar, Light Rail & Subway',
     tabTint: '#fef3c7',
     summary:
-      'Prices each ride according to the grade of transit used. Local buses stay affordable while faster grade-separated rail and subway lines carry a modest premium reflecting higher operating cost.',
+      'Prices each ride by transit mode. Local buses stay affordable, while rail and subway carry a premium to reflect higher operating costs.',
     howItWorks: [
-      'Adult base fare applies to standard bus routes (1.00× default).',
-      'Streetcar, Light Rail, and Subway scale via editable mode multipliers.',
-      'Transfers charge the highest tier ridden during an active transfer window.',
+      'Adult base fare applies to standard bus routes.',
+      'Streetcar, Light Rail, and Subway fares scale with mode multipliers.',
+      'Riders are charged for the highest-tier mode used during the transfer window.',
     ],
     pros: [
       'Matches pricing to infrastructure & operating cost',
@@ -120,15 +124,15 @@ export const FARE_MODEL_PRESETS: Record<Batch1FareModelId, FareModelPreset> = {
   },
   dc: {
     id: 'dc',
-    tabLabel: 'Washington DC',
+    tabLabel: 'DC',
     shortName: 'WASH. DC',
-    title: 'DC Distance & Peak',
+    title: 'DC – Distance & Peak Premiums',
     subtitle: 'Base boarding fare plus per-distance rate & peak/off-peak pricing',
     tabTint: '#e2e8f0',
     summary:
-      'Reflects real trip length and rush-hour demand. Riders pay a lower entry fare plus a small per-tile distance charge, with rush-hour surcharges and midday/evening discounts smoothing crowding.',
+      'Modelled on Washington DC, this system prices trips by distance travelled and time of day. Combines a base entry fare with distance charges, rush-hour surcharges, and off-peak discounts to encourage balanced travel.',
     howItWorks: [
-      'Riders tap on and off so fares combine Base Fare + Distance Rate × trip tiles.',
+      'Fares are calculated when riders tap off at the end of their trip.',
       'AM/PM Peak trips add a Peak Surcharge % to manage crush loads.',
       'Off-Peak & Night trips apply a discount % to win discretionary riders.',
     ],
@@ -155,9 +159,237 @@ export const FARE_MODEL_PRESETS: Record<Batch1FareModelId, FareModelPreset> = {
     recommendedTransfer: 'per_board',
     recommendedCapMode: 'none',
   },
+  luxembourg: {
+    id: 'luxembourg',
+    tabLabel: 'Luxembourg',
+    shortName: 'LUXEMBOURG',
+    title: 'Luxembourg – Free Transit',
+    subtitle: 'Free boarding funded by a monthly council grant with 1-month audit lag',
+    tabTint: '#dcfce7',
+    summary:
+      'Every ride is free when boarding, dropping direct farebox revenue to $0. City Council pays a lump-sum grant on the 1st of each month, based on ridership, growth, and reputation from two months prior.',
+    howItWorks: [
+      'Enforced 2-month minimum notice period.',
+      'First grant cheque is deposited on Day 1 under the new system.',
+      'Passes and fare caps are automatically nullified.',
+    ],
+    pros: [
+      'Strong ridership, mode share & reputation lift',
+      'Zero boarding friction or transfer disputes',
+      'Rewards reliable, fast-growing networks',
+    ],
+    cons: [
+      'No farebox lever during tight budgets',
+      'Reputation dips shrink next audited cheque',
+      'Locked 2-month transition before launch',
+    ],
+    defaultPricing: {
+      baseFare: 0,
+      dayPassPrice: 0,
+      weeklyPassPrice: 0,
+      monthlyPassPrice: 0,
+      fareCapValue: 0,
+    },
+    recommendedTransfer: 'timed2h',
+    recommendedCapMode: 'none',
+  },
+  london: {
+    id: 'london',
+    tabLabel: 'London',
+    shortName: 'LONDON',
+    title: 'London – Ring Zones',
+    subtitle: 'Custom concentric rings radiating from downtown with optional flat bus fare',
+    tabTint: '#fee2e2',
+    summary:
+      'Divides the city into concentric rings centred around downtown. Riders pay more when crossing rings, with an optional flat bus fare.',
+    howItWorks: [
+      "Drag ring boundaries on the Zone Map page to adjust each zone's size.",
+      'Crossing each extra ring adds the Extra Zone Fee on rail & rapid modes.',
+      'Enabling Flat Bus Fare lets local buses charge only the base fare across all rings.',
+    ],
+    pros: [
+      'Matches fare yield to radial distance from downtown',
+      'Flat bus option keeps local trips equitable',
+      'Custom ring widths fit any city layout',
+    ],
+    cons: [
+      'More complex for riders crossing ring edges',
+      'Higher outer-ring fares can soften suburban demand',
+      'Needs thoughtful ring placement around hubs',
+    ],
+    defaultPricing: {
+      baseFare: 2.9,
+      dayPassPrice: 14.5,
+      weeklyPassPrice: 44.0,
+      monthlyPassPrice: 170.0,
+      fareCapValue: 44.0,
+      londonZoneCount: 4,
+      londonZoneRadii: [26, 54, 86],
+      londonExtraZoneFee: 1.25,
+      londonFlatBusFare: true,
+    },
+    recommendedTransfer: 'timed2h',
+    recommendedCapMode: 'weekly_spend',
+  },
 };
 
-export const BATCH1_CITY_IDS: Batch1FareModelId[] = ['toronto', 'sydney', 'dc'];
+export const BATCH1_CITY_IDS: Batch1FareModelId[] = [
+  'toronto',
+  'sydney',
+  'dc',
+  'luxembourg',
+  'london',
+];
+
+export const LUX_BASE_GRANT_PER_RIDER = 2.65;
+export const LONDON_MIN_RING_RADIUS = 12;
+export const LONDON_MAX_RING_RADIUS = 180;
+export const LONDON_MIN_RING_GAP = 10;
+
+export function getDefaultLondonRadii(zoneCount: number): number[] {
+  const zc = Math.max(3, Math.min(5, Math.round(zoneCount)));
+  if (zc === 3) return [30, 68];
+  if (zc === 5) return [22, 44, 68, 96];
+  return [26, 54, 86];
+}
+
+export function normalizeLondonRadii(radii: number[] | undefined, zoneCount: number): number[] {
+  const zc = Math.max(3, Math.min(5, Math.round(zoneCount)));
+  const needed = zc - 1;
+  const fallback = getDefaultLondonRadii(zc);
+  const src = Array.isArray(radii) && radii.length === needed ? radii : fallback;
+  const out: number[] = [];
+  for (let i = 0; i < needed; i++) {
+    const raw = Number.isFinite(src[i]) ? src[i] : fallback[i];
+    const min = i === 0 ? LONDON_MIN_RING_RADIUS : out[i - 1] + LONDON_MIN_RING_GAP;
+    const max = LONDON_MAX_RING_RADIUS - (needed - 1 - i) * LONDON_MIN_RING_GAP;
+    out.push(Math.round(Math.max(min, Math.min(max, raw))));
+  }
+  return out;
+}
+
+export function getLondonZoneCenter(gs: Pick<GameState, 'pois'>): { x: number; y: number } {
+  const hub = gs.pois?.find(
+    (p) => p.type === 'union_hub' || p.type === 'city_hall' || p.type === 'train_station'
+  );
+  if (hub && Number.isFinite(hub.x) && Number.isFinite(hub.y)) {
+    return { x: hub.x, y: hub.y };
+  }
+  return { x: Math.floor(GRID_W * 0.48), y: Math.floor(GRID_H * 0.62) };
+}
+
+export function getMonthKeyFromDay(day: number): number {
+  const safeDay = Math.max(1, Math.floor(day));
+  const yearIdx = Math.floor((safeDay - 1) / 365);
+  const dayInYear = (safeDay - 1) % 365;
+  const monthIdx = Math.min(11, Math.floor(dayInYear / 30));
+  return yearIdx * 12 + monthIdx;
+}
+
+export function formatMonthKeyLabel(monthKey: number): string {
+  const safe = Math.max(0, Math.floor(monthKey));
+  const year = Math.floor(safe / 12) + 1;
+  const month = (safe % 12) + 1;
+  return `Y${year} M${month}`;
+}
+
+export function computeLuxembourgMonthlyGrant(
+  riders: number,
+  avgRep: number,
+  prevRiders: number
+): { grantAmount: number; repMultiplier: number; growthFactor: number } {
+  const clampedRep = Math.max(0, Math.min(100, avgRep));
+  const repMultiplier = Math.round(Math.max(0.65, Math.min(1.3, 0.65 + (clampedRep / 100) * 0.65)) * 100) / 100;
+  const growthRatio = prevRiders > 0 ? riders / prevRiders : 1.0;
+  const growthFactor = Math.round(Math.max(0.9, Math.min(1.2, 1 + (growthRatio - 1) * 0.35)) * 100) / 100;
+  const grantAmount = Math.round(Math.max(0, riders) * LUX_BASE_GRANT_PER_RIDER * repMultiplier * growthFactor);
+  return { grantAmount, repMultiplier, growthFactor };
+}
+
+export function ensureLuxSubsidyState(gs: GameState): LuxSubsidyState {
+  if (!gs.luxSubsidy) {
+    gs.luxSubsidy = {
+      inProgressMonthKey: getMonthKeyFromDay(gs.day),
+      inProgressRiders: 0,
+      inProgressRepSum: 0,
+      inProgressDays: 0,
+      history: [],
+    };
+  }
+  return gs.luxSubsidy;
+}
+
+export function recordDailyLuxMetrics(gs: GameState, ridersToday: number, reputation: number): void {
+  const lux = ensureLuxSubsidyState(gs);
+  const currKey = getMonthKeyFromDay(gs.day);
+  if (currKey !== lux.inProgressMonthKey) {
+    closeAndRollLuxMonth(gs, currKey);
+  }
+  lux.inProgressRiders += Math.max(0, Math.round(ridersToday));
+  lux.inProgressRepSum += Math.max(0, Math.min(100, reputation));
+  lux.inProgressDays += 1;
+}
+
+export function closeAndRollLuxMonth(gs: GameState, nextMonthKey: number): string | null {
+  const lux = ensureLuxSubsidyState(gs);
+  if (nextMonthKey <= lux.inProgressMonthKey) return null;
+
+  const avgRep =
+    lux.inProgressDays > 0 ? lux.inProgressRepSum / lux.inProgressDays : gs.reputation || 50;
+  const prevClosed = lux.history.length > 0 ? lux.history[lux.history.length - 1] : undefined;
+  const { grantAmount, repMultiplier, growthFactor } = computeLuxembourgMonthlyGrant(
+    lux.inProgressRiders,
+    avgRep,
+    prevClosed?.riders ?? lux.inProgressRiders
+  );
+  const closed: LuxSubsidyMonthRecord = {
+    monthKey: lux.inProgressMonthKey,
+    label: formatMonthKeyLabel(lux.inProgressMonthKey),
+    riders: lux.inProgressRiders,
+    avgRep: Math.round(avgRep * 10) / 10,
+    grantAmount,
+    growthFactor,
+    repMultiplier,
+  };
+  lux.history = [...lux.history.filter((r) => r.monthKey !== closed.monthKey), closed]
+    .sort((a, b) => a.monthKey - b.monthKey)
+    .slice(-6);
+  lux.inProgressMonthKey = nextMonthKey;
+  lux.inProgressRiders = 0;
+  lux.inProgressRepSum = 0;
+  lux.inProgressDays = 0;
+
+  if (gs.gameMode === 'sandbox' && gs.activeFareModel === 'luxembourg') {
+    return payoutLuxMonthGrant(gs, nextMonthKey);
+  }
+  return null;
+}
+
+/**
+ * Pays out the audited monthly Luxembourg council grant with a strict 1-month audit lag:
+ * - On Day 1 of Month N, pays the certified record from Month N - 2.
+ */
+export function payoutLuxMonthGrant(gs: GameState, currentMonthKey: number): string | null {
+  const lux = ensureLuxSubsidyState(gs);
+  if (lux.lastPayoutMonthKey === currentMonthKey) return null;
+  const targetKey = currentMonthKey - 2;
+  const rec =
+    lux.history.find((r) => r.monthKey === targetKey) ||
+    lux.history.filter((r) => r.monthKey < currentMonthKey).slice(-1)[0];
+  if (!rec || rec.grantAmount <= 0) {
+    lux.lastPayoutMonthKey = currentMonthKey;
+    lux.lastPayoutAmount = 0;
+    return null;
+  }
+  gs.treasury += rec.grantAmount;
+  lux.lastPayoutMonthKey = currentMonthKey;
+  lux.lastPayoutAmount = rec.grantAmount;
+  return `Municipal Transit Grant (${formatMonthKeyLabel(currentMonthKey)}): +$${rec.grantAmount.toLocaleString()} (audited from ${rec.label}).`;
+}
+
+export function isLuxNoticeLocked(notice: FareTransitionNotice): boolean {
+  return notice === 'instant' || notice === '2w' || notice === '1m';
+}
 
 export function roundToNickel(val: number): number {
   return Math.max(0.05, Math.round(val * 20) / 20);
@@ -206,6 +438,7 @@ export function computeEffectiveFareDay(
 export function getModelLabel(id?: FareModelId): string {
   if (id === 'sydney') return 'SYDNEY';
   if (id === 'dc') return 'WASH. DC';
+  if (id === 'luxembourg') return 'LUXEMBOURG';
   if (id === 'london') return 'LONDON';
   if (id === 'zurich') return 'ZURICH';
   if (id === 'custom') return 'CUSTOM';
@@ -215,6 +448,13 @@ export function getModelLabel(id?: FareModelId): string {
 export function getDefaultPricingForModel(id: FareModelId): FareModelPricing {
   if (id === 'sydney') return { ...FARE_MODEL_PRESETS.sydney.defaultPricing };
   if (id === 'dc') return { ...FARE_MODEL_PRESETS.dc.defaultPricing };
+  if (id === 'luxembourg') return { ...FARE_MODEL_PRESETS.luxembourg.defaultPricing };
+  if (id === 'london') {
+    return {
+      ...FARE_MODEL_PRESETS.london.defaultPricing,
+      londonZoneRadii: [...(FARE_MODEL_PRESETS.london.defaultPricing.londonZoneRadii || [26, 54, 86])],
+    };
+  }
   return { ...FARE_MODEL_PRESETS.toronto.defaultPricing };
 }
 
@@ -222,9 +462,20 @@ export function resolveModelPricing(
   snap: Pick<FareNotebookSnapshot, 'fareModelPricing' | 'baseFare' | 'dayPassPrice' | 'weeklyPassPrice' | 'monthlyPassPrice' | 'fareCapValue' | 'activeFareModel'>,
   id: Batch1FareModelId
 ): FareModelPricing {
-  const base = FARE_MODEL_PRESETS[id].defaultPricing;
+  const base = getDefaultPricingForModel(id);
   const stored = snap.fareModelPricing?.[id] || {};
   const isActive = snap.activeFareModel === id;
+  if (id === 'luxembourg') {
+    return {
+      ...base,
+      baseFare: 0,
+      dayPassPrice: 0,
+      weeklyPassPrice: 0,
+      monthlyPassPrice: 0,
+      fareCapValue: 0,
+    };
+  }
+  const zoneCount = id === 'london' ? Math.max(3, Math.min(5, Math.round(stored.londonZoneCount ?? base.londonZoneCount ?? 4))) : undefined;
   return {
     ...base,
     ...stored,
@@ -233,36 +484,62 @@ export function resolveModelPricing(
     weeklyPassPrice: stored.weeklyPassPrice ?? (isActive ? snap.weeklyPassPrice : base.weeklyPassPrice),
     monthlyPassPrice: stored.monthlyPassPrice ?? (isActive ? snap.monthlyPassPrice : base.monthlyPassPrice),
     fareCapValue: stored.fareCapValue ?? (isActive ? snap.fareCapValue : base.fareCapValue),
+    ...(id === 'london' && zoneCount !== undefined
+      ? {
+          londonZoneCount: zoneCount,
+          londonZoneRadii: normalizeLondonRadii(stored.londonZoneRadii, zoneCount),
+          londonExtraZoneFee: stored.londonExtraZoneFee ?? base.londonExtraZoneFee ?? 1.25,
+          londonFlatBusFare: stored.londonFlatBusFare ?? base.londonFlatBusFare ?? true,
+        }
+      : {}),
   };
 }
 
 export function snapshotFromGameState(gs: GameState): FareNotebookSnapshot {
   const activeFareModel: FareModelId =
-    gs.activeFareModel === 'sydney' || gs.activeFareModel === 'dc' ? gs.activeFareModel : 'toronto';
+    gs.activeFareModel === 'sydney' ||
+    gs.activeFareModel === 'dc' ||
+    gs.activeFareModel === 'luxembourg' ||
+    gs.activeFareModel === 'london'
+      ? gs.activeFareModel
+      : 'toronto';
   const passPolicy: PassPolicy = gs.passPolicy || 'both';
   const paymentMethods: PaymentMethodsPolicy = {
     cash: gs.paymentMethods?.cash ?? true,
     smartcard: gs.paymentMethods?.smartcard ?? true,
     tapCard: gs.paymentMethods?.tapCard ?? true,
   };
+  const londonDef = getDefaultPricingForModel('london');
+  const londonStored = gs.fareModelPricing?.london || {};
+  const londonZc = Math.max(3, Math.min(5, Math.round(londonStored.londonZoneCount ?? londonDef.londonZoneCount ?? 4)));
   const pricing: Partial<Record<FareModelId, Partial<FareModelPricing>>> = {
     toronto: { ...FARE_MODEL_PRESETS.toronto.defaultPricing, ...(gs.fareModelPricing?.toronto || {}) },
     sydney: { ...FARE_MODEL_PRESETS.sydney.defaultPricing, ...(gs.fareModelPricing?.sydney || {}) },
     dc: { ...FARE_MODEL_PRESETS.dc.defaultPricing, ...(gs.fareModelPricing?.dc || {}) },
+    luxembourg: { ...FARE_MODEL_PRESETS.luxembourg.defaultPricing },
+    london: {
+      ...londonDef,
+      ...londonStored,
+      londonZoneCount: londonZc,
+      londonZoneRadii: normalizeLondonRadii(londonStored.londonZoneRadii, londonZc),
+    },
   };
   // Keep active model's live pricing aligned with top-level GameState fields
-  pricing[activeFareModel] = {
-    ...pricing[activeFareModel],
-    baseFare: gs.baseFare,
-    dayPassPrice: gs.dayPassPrice ?? pricing[activeFareModel]?.dayPassPrice ?? 13.5,
-    weeklyPassPrice: gs.weeklyPassPrice ?? pricing[activeFareModel]?.weeklyPassPrice ?? 36,
-    monthlyPassPrice: gs.monthlyPassPrice ?? pricing[activeFareModel]?.monthlyPassPrice ?? 148,
-    fareCapValue: gs.fareCapValue ?? pricing[activeFareModel]?.fareCapValue ?? 40,
-  };
+  pricing[activeFareModel] =
+    activeFareModel === 'luxembourg'
+      ? { ...FARE_MODEL_PRESETS.luxembourg.defaultPricing }
+      : {
+          ...pricing[activeFareModel],
+          baseFare: gs.baseFare,
+          dayPassPrice: gs.dayPassPrice ?? pricing[activeFareModel]?.dayPassPrice ?? 13.5,
+          weeklyPassPrice: gs.weeklyPassPrice ?? pricing[activeFareModel]?.weeklyPassPrice ?? 36,
+          monthlyPassPrice: gs.monthlyPassPrice ?? pricing[activeFareModel]?.monthlyPassPrice ?? 148,
+          fareCapValue: gs.fareCapValue ?? pricing[activeFareModel]?.fareCapValue ?? 40,
+        };
 
   return {
     activeFareModel,
-    baseFare: gs.baseFare,
+    baseFare: activeFareModel === 'luxembourg' ? 0 : gs.baseFare,
     transferPolicy: gs.transferPolicy || 'timed2h',
     regionalCoFare: gs.regionalCoFare ?? true,
     paymentMethods,
@@ -280,6 +557,13 @@ export function snapshotFromGameState(gs: GameState): FareNotebookSnapshot {
 }
 
 export function cloneSnapshot(s: FareNotebookSnapshot): FareNotebookSnapshot {
+  const cloneLondon = (lp?: Partial<FareModelPricing>) =>
+    lp
+      ? {
+          ...lp,
+          londonZoneRadii: lp.londonZoneRadii ? [...lp.londonZoneRadii] : undefined,
+        }
+      : undefined;
   return {
     ...s,
     paymentMethods: { ...s.paymentMethods },
@@ -287,19 +571,27 @@ export function cloneSnapshot(s: FareNotebookSnapshot): FareNotebookSnapshot {
       toronto: s.fareModelPricing.toronto ? { ...s.fareModelPricing.toronto } : undefined,
       sydney: s.fareModelPricing.sydney ? { ...s.fareModelPricing.sydney } : undefined,
       dc: s.fareModelPricing.dc ? { ...s.fareModelPricing.dc } : undefined,
+      luxembourg: s.fareModelPricing.luxembourg ? { ...s.fareModelPricing.luxembourg } : undefined,
+      london: cloneLondon(s.fareModelPricing.london),
     },
   };
 }
 
 export function syncComparableFaresOnSave(snap: FareNotebookSnapshot): FareNotebookSnapshot {
   const next = cloneSnapshot(snap);
+  if (next.activeFareModel === 'luxembourg') {
+    next.baseFare = 0;
+    next.fareModelPricing.luxembourg = { ...FARE_MODEL_PRESETS.luxembourg.defaultPricing };
+    return next;
+  }
   const ratio = Math.max(0.4, Math.min(2.6, next.baseFare / FARE_MODEL_PRESETS.toronto.defaultPricing.baseFare));
   for (const id of BATCH1_CITY_IDS) {
-    if (id === next.activeFareModel) continue;
-    const preset = FARE_MODEL_PRESETS[id].defaultPricing;
+    if (id === next.activeFareModel || id === 'luxembourg') continue;
+    const preset = getDefaultPricingForModel(id);
+    const existing = next.fareModelPricing[id] || {};
     next.fareModelPricing[id] = {
       ...preset,
-      ...(next.fareModelPricing[id] || {}),
+      ...existing,
       baseFare: roundToNickel(preset.baseFare * ratio),
       dayPassPrice: roundToNickel(preset.dayPassPrice * ratio),
       weeklyPassPrice: roundToNickel(preset.weeklyPassPrice * ratio * 2) / 2,
@@ -427,6 +719,38 @@ export function computeEffectiveFareMetrics(
     const tapPenalty = !paymentMethods.smartcard && !paymentMethods.tapCard ? 0.88 : 1.0;
     modelRidershipMult =
       tapPenalty * (1.02 + Math.min(0.08, offPeakPct * 0.0025) - Math.max(0, peakPct - 15) * 0.0025);
+  } else if (model === 'luxembourg') {
+    const luxRidershipMult =
+      paymentRidershipMult * regionalBonus * 1.34;
+    return {
+      ridershipMult: luxRidershipMult,
+      effectiveFarePerRide: 0,
+      transferDiscount: 1.0,
+      cardFeeDrag: 1.0,
+      capYieldMult: 1.0,
+      passYieldMult: 1.0,
+      avgPassPerRide: 0,
+      modelLabel: getModelLabel('luxembourg'),
+    };
+  } else if (model === 'london') {
+    const p = src.fareModelPricing?.london || FARE_MODEL_PRESETS.london.defaultPricing;
+    const zc = Math.max(3, Math.min(5, Math.round(p.londonZoneCount ?? 4)));
+    const radii = normalizeLondonRadii(p.londonZoneRadii, zc);
+    const extraFee = p.londonExtraZoneFee ?? 1.25;
+    const flatBus = p.londonFlatBusFare ?? true;
+    const avgRadius = radii.reduce((a, b) => a + b, 0) / Math.max(1, radii.length);
+    // Tighter rings mean more average zone crossings per rail trip
+    const avgCrossings = Math.max(0.25, Math.min(zc - 1, (zc - 1) * (48 / Math.max(20, avgRadius)) * 0.42));
+    const isBus = opts?.routeMode === 'bus';
+    if (isBus && flatBus) {
+      modelFare = src.baseFare;
+      modelRidershipMult = 1.04;
+    } else {
+      const busShare = !opts?.routeMode && flatBus ? 0.42 : 0;
+      const effCrossings = avgCrossings * (1 - busShare);
+      modelFare = src.baseFare + effCrossings * extraFee;
+      modelRidershipMult = 1.01 - Math.max(0, effCrossings * extraFee - 0.9) * 0.04;
+    }
   }
 
   const ridershipMult =
@@ -470,7 +794,12 @@ export function projectFareImpact(
   const curRev = cur.ridershipMult * cur.effectiveFarePerRide;
   const nxtRev = nxt.ridershipMult * nxt.effectiveFarePerRide;
   const paxDeltaPct = ((nxt.ridershipMult - cur.ridershipMult) / Math.max(0.001, cur.ridershipMult)) * 100;
-  const revDeltaPct = ((nxtRev - curRev) / Math.max(0.001, curRev)) * 100;
+  const revDeltaPct =
+    curRev < 0.001
+      ? nxtRev < 0.001
+        ? 0
+        : 100
+      : ((nxtRev - curRev) / curRev) * 100;
   return {
     revDeltaPct: Math.round(revDeltaPct * 10) / 10,
     paxDeltaPct: Math.round(paxDeltaPct * 10) / 10,
@@ -526,7 +855,13 @@ export function summarizeDraftChanges(
 ): { changedKeys: string[]; tabDirty: Record<'general' | Batch1FareModelId, boolean>; label: string } {
   const keys: string[] = [];
   const general = new Set<string>();
-  const cityDirty: Record<Batch1FareModelId, boolean> = { toronto: false, sydney: false, dc: false };
+  const cityDirty: Record<Batch1FareModelId, boolean> = {
+    toronto: false,
+    sydney: false,
+    dc: false,
+    luxembourg: false,
+    london: false,
+  };
 
   if (orig.paymentMethods.cash !== draft.paymentMethods.cash) {
     keys.push('pay_cash');
@@ -569,25 +904,32 @@ export function summarizeDraftChanges(
     general.add('notice_period');
   }
 
-  const activeId = (draft.activeFareModel === 'sydney' || draft.activeFareModel === 'dc'
-    ? draft.activeFareModel
-    : 'toronto') as Batch1FareModelId;
+  const activeId = (
+    draft.activeFareModel === 'sydney' ||
+    draft.activeFareModel === 'dc' ||
+    draft.activeFareModel === 'luxembourg' ||
+    draft.activeFareModel === 'london'
+      ? draft.activeFareModel
+      : 'toronto'
+  ) as Batch1FareModelId;
   if (orig.activeFareModel !== draft.activeFareModel) {
     keys.push(`model_${activeId}`);
     cityDirty[activeId] = true;
   }
 
-  const pricePairs: [string, number, number][] = [
-    [`${activeId}_base`, orig.baseFare, draft.baseFare],
-    [`${activeId}_day`, orig.dayPassPrice, draft.dayPassPrice],
-    [`${activeId}_weekly`, orig.weeklyPassPrice, draft.weeklyPassPrice],
-    [`${activeId}_monthly`, orig.monthlyPassPrice, draft.monthlyPassPrice],
-    [`${activeId}_cap`, orig.fareCapValue, draft.fareCapValue],
-  ];
-  for (const [k, a, b] of pricePairs) {
-    if (Math.abs(a - b) > 0.001) {
-      keys.push(k);
-      cityDirty[activeId] = true;
+  if (activeId !== 'luxembourg') {
+    const pricePairs: [string, number, number][] = [
+      [`${activeId}_base`, orig.baseFare, draft.baseFare],
+      [`${activeId}_day`, orig.dayPassPrice, draft.dayPassPrice],
+      [`${activeId}_weekly`, orig.weeklyPassPrice, draft.weeklyPassPrice],
+      [`${activeId}_monthly`, orig.monthlyPassPrice, draft.monthlyPassPrice],
+      [`${activeId}_cap`, orig.fareCapValue, draft.fareCapValue],
+    ];
+    for (const [k, a, b] of pricePairs) {
+      if (Math.abs(a - b) > 0.001) {
+        keys.push(k);
+        cityDirty[activeId] = true;
+      }
     }
   }
 
@@ -610,6 +952,27 @@ export function summarizeDraftChanges(
     }
   }
 
+  const oln = resolveModelPricing(orig, 'london');
+  const dln = resolveModelPricing(draft, 'london');
+  if ((oln.londonZoneCount ?? 4) !== (dln.londonZoneCount ?? 4)) {
+    keys.push('london_londonZoneCount');
+    cityDirty.london = true;
+  }
+  const oRad = normalizeLondonRadii(oln.londonZoneRadii, oln.londonZoneCount ?? 4);
+  const dRad = normalizeLondonRadii(dln.londonZoneRadii, dln.londonZoneCount ?? 4);
+  if (oRad.length !== dRad.length || oRad.some((r, idx) => Math.abs(r - dRad[idx]) > 0)) {
+    keys.push('london_londonZoneRadii');
+    cityDirty.london = true;
+  }
+  if (Math.abs((oln.londonExtraZoneFee ?? 1.25) - (dln.londonExtraZoneFee ?? 1.25)) > 0.001) {
+    keys.push('london_londonExtraZoneFee');
+    cityDirty.london = true;
+  }
+  if (Boolean(oln.londonFlatBusFare ?? true) !== Boolean(dln.londonFlatBusFare ?? true)) {
+    keys.push('london_londonFlatBusFare');
+    cityDirty.london = true;
+  }
+
   const label =
     orig.activeFareModel !== draft.activeFareModel
       ? `Switch to ${getModelLabel(draft.activeFareModel)}`
@@ -622,6 +985,8 @@ export function summarizeDraftChanges(
       toronto: cityDirty.toronto,
       sydney: cityDirty.sydney,
       dc: cityDirty.dc,
+      luxembourg: cityDirty.luxembourg,
+      london: cityDirty.london,
     },
     label,
   };

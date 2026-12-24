@@ -224,6 +224,38 @@ export function normalizeLoadedState(raw: Partial<GameState>): GameState {
     pendingFareChange:
       raw.pendingFareChange && typeof raw.pendingFareChange === 'object' ? raw.pendingFareChange : null,
     fareChangeLog: Array.isArray(raw.fareChangeLog) ? raw.fareChangeLog.slice(-30) : [],
+    luxSubsidy:
+      raw.luxSubsidy && typeof raw.luxSubsidy === 'object'
+        ? {
+            inProgressMonthKey:
+              typeof raw.luxSubsidy.inProgressMonthKey === 'number'
+                ? raw.luxSubsidy.inProgressMonthKey
+                : 0,
+            inProgressRiders:
+              typeof raw.luxSubsidy.inProgressRiders === 'number'
+                ? raw.luxSubsidy.inProgressRiders
+                : 0,
+            inProgressRepSum:
+              typeof raw.luxSubsidy.inProgressRepSum === 'number'
+                ? raw.luxSubsidy.inProgressRepSum
+                : 0,
+            inProgressDays:
+              typeof raw.luxSubsidy.inProgressDays === 'number'
+                ? raw.luxSubsidy.inProgressDays
+                : 0,
+            history: Array.isArray(raw.luxSubsidy.history)
+              ? raw.luxSubsidy.history.slice(-6)
+              : [],
+            lastPayoutMonthKey:
+              typeof raw.luxSubsidy.lastPayoutMonthKey === 'number'
+                ? raw.luxSubsidy.lastPayoutMonthKey
+                : undefined,
+            lastPayoutAmount:
+              typeof raw.luxSubsidy.lastPayoutAmount === 'number'
+                ? raw.luxSubsidy.lastPayoutAmount
+                : undefined,
+          }
+        : undefined,
     serviceDayStartHour:
       typeof raw.serviceDayStartHour === 'number' ? raw.serviceDayStartHour : 5.5,
     serviceDayEndHour:

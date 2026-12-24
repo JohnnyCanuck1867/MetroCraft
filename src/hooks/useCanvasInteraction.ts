@@ -478,7 +478,7 @@ export function useCanvasInteraction({
           const cam = camRef.current;
           const anchorWx = (prev.midX - rect.left - halfW) / cam.zoom + cam.x;
           const anchorWy = (prev.midY - rect.top - halfH) / cam.zoom + cam.y;
-          const nextZoom = Math.max(0.28, Math.min(2.6, cam.zoom * (dist / prev.dist)));
+          const nextZoom = Math.max(0.1, Math.min(2.6, cam.zoom * (dist / prev.dist)));
           cam.zoom = nextZoom;
           cam.x = Math.max(
             0,
@@ -697,7 +697,7 @@ export function useCanvasInteraction({
 
   const handleWheelZoom = useCallback((e: React.WheelEvent<HTMLCanvasElement>) => {
     const factor = e.deltaY < 0 ? 1.12 : 0.89;
-    camRef.current.zoom = Math.max(0.28, Math.min(2.6, camRef.current.zoom * factor));
+    camRef.current.zoom = Math.max(0.1, Math.min(2.6, camRef.current.zoom * factor));
   }, []);
 
   const handleCanvasDoubleClick = useCallback(
@@ -820,7 +820,7 @@ export function useCanvasInteraction({
 
         if (dx !== 0 || dy !== 0) {
           const len = Math.hypot(dx, dy) || 1;
-          const speedPx = ((shiftHeld ? 1150 : 540) / Math.max(0.28, camRef.current.zoom)) * dt;
+          const speedPx = ((shiftHeld ? 1150 : 540) / Math.max(0.1, camRef.current.zoom)) * dt;
           camRef.current.x = Math.max(
             0,
             Math.min(GRID_W * TILE_SIZE, camRef.current.x + (dx / len) * speedPx)
@@ -837,9 +837,9 @@ export function useCanvasInteraction({
         const wantZoomOut =
           heldCodes.has(zoomOutCode) || heldCodes.has('Minus') || heldCodes.has('NumpadSubtract');
         if (wantZoomIn && !wantZoomOut) {
-          camRef.current.zoom = Math.max(0.28, Math.min(2.6, camRef.current.zoom * Math.pow(2.3, dt)));
+          camRef.current.zoom = Math.max(0.1, Math.min(2.6, camRef.current.zoom * Math.pow(2.3, dt)));
         } else if (wantZoomOut && !wantZoomIn) {
-          camRef.current.zoom = Math.max(0.28, Math.min(2.6, camRef.current.zoom * Math.pow(1 / 2.3, dt)));
+          camRef.current.zoom = Math.max(0.1, Math.min(2.6, camRef.current.zoom * Math.pow(1 / 2.3, dt)));
         }
       }
 

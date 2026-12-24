@@ -3,6 +3,7 @@ import {
   AgencySettings,
   DefaultRouteColors,
   GameState,
+  LondonRingPreview,
   RouteScheduleByDay,
   TransitRoute,
 } from '../types/game';
@@ -57,6 +58,8 @@ interface GovernanceModalProps {
   onExitToTitle: () => void;
   onClose: () => void;
   onToast: (msg: string) => void;
+  hiddenForMapPreview?: boolean;
+  onPreviewLondonMap?: (preview: LondonRingPreview) => void;
 }
 
 export const GovernanceModal: React.FC<GovernanceModalProps> = ({
@@ -74,6 +77,8 @@ export const GovernanceModal: React.FC<GovernanceModalProps> = ({
   onExitToTitle,
   onClose,
   onToast,
+  hiddenForMapPreview = false,
+  onPreviewLondonMap,
 }) => {
   const [activeTab, setActiveTab] = useState<GovernanceTab>(initialTab);
   const [openHelpKey, setOpenHelpKey] = useState<string | null>(null);
@@ -132,7 +137,11 @@ export const GovernanceModal: React.FC<GovernanceModalProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-2 sm:p-5">
+    <div
+      className={`fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-2 sm:p-5 ${
+        hiddenForMapPreview ? 'hidden' : ''
+      }`}
+    >
       <div
         ref={modalRef}
         style={dragStyle}
@@ -252,6 +261,7 @@ export const GovernanceModal: React.FC<GovernanceModalProps> = ({
                 showSandboxTabs={showSandboxFareTabs}
                 onToggleSandboxTabs={() => setShowSandboxFareTabs((v) => !v)}
                 onCloseModal={requestClose}
+                onPreviewLondonMap={onPreviewLondonMap}
               />
             )}
 

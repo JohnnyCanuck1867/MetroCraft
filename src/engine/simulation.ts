@@ -11,7 +11,14 @@ import { computeCityPopulation, idxOf, inBounds } from './cityGenerator';
 import { rebalanceNeighbourhoodsJan1 } from './city/neighbourhoodGen';
 import { checkAirportClearway } from './city/airportGen';
 import { isTileInPhase1Rsz, tickDailyRedevelopments } from './redevelopment';
-import { applyFareSnapshotToGameState, formatGameDateShort } from './fareModels';
+import {
+  applyFareSnapshotToGameState,
+  closeAndRollLuxMonth,
+  formatGameDateShort,
+  getMonthKeyFromDay,
+  payoutLuxMonthGrant,
+  recordDailyLuxMetrics,
+} from './fareModels';
 import {
   buildSyncedDepotsForSimTime,
   getActiveFleetPeriodForRoute,
@@ -753,6 +760,7 @@ export function stepSimulationTick(gameState: GameState, dtHours: number): strin
       gameState.pendingFareChange &&
       gameState.day >= gameState.pendingFareChange.effectiveDay
     ) {
+      const wasLux = gameState.activeFareModel === 'luxembourg';
       const pend = gameState.pendingFareChange;
       applyFareSnapshotToGameState(gameState, pend.patch, {
         label: pend.label,
@@ -766,8 +774,18 @@ export function stepSimulationTick(gameState: GameState, dtHours: number): strin
           pend.rushed ? ' (rushed rollout rep dip applied)' : ''
         }.`
       );
+      if (!wasLux && gameState.activeFareModel === 'luxembourg') {
+        const currMk = getMonthKeyFromDay(gameState.day);
+        closeAndRollLuxMonth(gameState, currMk);
+        const launchMsg = payoutLuxMonthGrant(gameState, currMk);
+        if (launchMsg) completedNotifications.push(launchMsg);
+      }
       recomputeAccessibilityAndDemand(gameState);
     }
+
+    // Monthly rollover for Luxembourg 1-month-lagged municipal grant audit
+    const luxMsg = closeAndRollLuxMonth(gameState, getMonthKeyFromDay(gameState.day));
+    if (luxMsg) completedNotifications.push(luxMsg);
 
     // Annual City Population update & Jan 1 Municipal Census Redistricting
     const currentYear = Math.floor((gameState.day - 1) / 365) + 1;
@@ -811,6 +829,7 @@ export function stepSimulationTick(gameState: GameState, dtHours: number): strin
     const recordedDayTotal = Math.round(gameState.dailyBoardingsToday || 0);
     const recordedDayRev = +(gameState.dailyRevToday || 0);
     gameState.ridershipHistory = [...(gameState.ridershipHistory || []), recordedDayTotal].slice(-30);
+    recordDailyLuxMetrics(gameState, recordedDayTotal, gameState.reputation);
     gameState.lastDailyRev = recordedDayRev;
     gameState.dailyBoardingsToday = 0;
     gameState.dailyRevToday = 0;

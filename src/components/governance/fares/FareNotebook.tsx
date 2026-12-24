@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FareNotebookSnapshot, GameState } from '../../../types/game';
+import { FareNotebookSnapshot, GameState, LondonRingPreview } from '../../../types/game';
 import {
   Batch1FareModelId,
   FARE_MODEL_PRESETS,
@@ -8,7 +8,10 @@ import {
   cloneSnapshot,
   computeEffectiveFareDay,
   formatGameDateShort,
+  getLondonZoneCenter,
   getModelLabel,
+  isLuxNoticeLocked,
+  normalizeLondonRadii,
   projectFareImpact,
   resolveModelPricing,
   snapshotFromGameState,
@@ -33,6 +36,7 @@ interface FareNotebookProps {
   showSandboxTabs?: boolean;
   onToggleSandboxTabs?: () => void;
   onCloseModal?: () => void;
+  onPreviewLondonMap?: (preview: LondonRingPreview) => void;
 }
 
 interface DragToolState {
@@ -46,16 +50,21 @@ interface DragToolState {
 }
 
 const BOOK_PAGES: { tab: NotebookTabId; subPage: number; nextLabel: string }[] = [
-  { tab: 'guide', subPage: 1, nextLabel: 'Next – General' },   // Page 01
-  { tab: 'general', subPage: 1, nextLabel: 'Cont.' },          // Page 02
-  { tab: 'general', subPage: 2, nextLabel: 'Cont.' },          // Page 03
-  { tab: 'general', subPage: 3, nextLabel: 'Next – Toronto' }, // Page 04
-  { tab: 'toronto', subPage: 1, nextLabel: 'Cont.' },          // Page 05
-  { tab: 'toronto', subPage: 2, nextLabel: 'Next – Sydney' },  // Page 06
-  { tab: 'sydney', subPage: 1, nextLabel: 'Cont.' },           // Page 07
-  { tab: 'sydney', subPage: 2, nextLabel: 'Next – DC' },       // Page 08
-  { tab: 'dc', subPage: 1, nextLabel: 'Cont.' },               // Page 09
-  { tab: 'dc', subPage: 2, nextLabel: 'End' },                 // Page 10
+  { tab: 'guide', subPage: 1, nextLabel: 'Next – General' },      // Page 01
+  { tab: 'general', subPage: 1, nextLabel: 'Cont.' },             // Page 02
+  { tab: 'general', subPage: 2, nextLabel: 'Cont.' },             // Page 03
+  { tab: 'general', subPage: 3, nextLabel: 'Next – Toronto' },    // Page 04
+  { tab: 'toronto', subPage: 1, nextLabel: 'Cont.' },             // Page 05
+  { tab: 'toronto', subPage: 2, nextLabel: 'Next – Sydney' },     // Page 06
+  { tab: 'sydney', subPage: 1, nextLabel: 'Cont.' },              // Page 07
+  { tab: 'sydney', subPage: 2, nextLabel: 'Next – DC' },          // Page 08
+  { tab: 'dc', subPage: 1, nextLabel: 'Cont.' },                  // Page 09
+  { tab: 'dc', subPage: 2, nextLabel: 'Next – Luxembourg' },      // Page 10
+  { tab: 'luxembourg', subPage: 1, nextLabel: 'Cont.' },          // Page 11
+  { tab: 'luxembourg', subPage: 2, nextLabel: 'Next – London' },  // Page 12
+  { tab: 'london', subPage: 1, nextLabel: 'Cont.' },              // Page 13
+  { tab: 'london', subPage: 2, nextLabel: 'Cont.' },              // Page 14
+  { tab: 'london', subPage: 3, nextLabel: 'End' },                // Page 15
 ];
 
 const MAX_BOOK_PAGE = BOOK_PAGES.length;
@@ -70,6 +79,8 @@ const NOTEBOOK_TABS: { id: NotebookTabId; label: string; tint: string }[] = [
   { id: 'toronto', label: FARE_MODEL_PRESETS.toronto.tabLabel, tint: FARE_MODEL_PRESETS.toronto.tabTint },
   { id: 'sydney', label: FARE_MODEL_PRESETS.sydney.tabLabel, tint: FARE_MODEL_PRESETS.sydney.tabTint },
   { id: 'dc', label: FARE_MODEL_PRESETS.dc.tabLabel, tint: FARE_MODEL_PRESETS.dc.tabTint },
+  { id: 'luxembourg', label: FARE_MODEL_PRESETS.luxembourg.tabLabel, tint: FARE_MODEL_PRESETS.luxembourg.tabTint },
+  { id: 'london', label: FARE_MODEL_PRESETS.london.tabLabel, tint: FARE_MODEL_PRESETS.london.tabTint },
 ];
 
 export const FareNotebook: React.FC<FareNotebookProps> = ({
@@ -80,6 +91,7 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
   showSandboxTabs = false,
   onToggleSandboxTabs,
   onCloseModal,
+  onPreviewLondonMap,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [bookPage, setBookPage] = useState(1);
@@ -191,6 +203,23 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
           ...resolveModelPricing(next, 'dc'),
           [k]: resolveModelPricing(orig, 'dc')[k],
         };
+      } else if (fieldKey === 'london_londonZoneCount' || fieldKey === 'london_londonZoneRadii') {
+        const origLon = resolveModelPricing(orig, 'london');
+        next.fareModelPricing.london = {
+          ...resolveModelPricing(next, 'london'),
+          londonZoneCount: origLon.londonZoneCount,
+          londonZoneRadii: origLon.londonZoneRadii ? [...origLon.londonZoneRadii] : undefined,
+        };
+      } else if (fieldKey === 'london_londonExtraZoneFee') {
+        next.fareModelPricing.london = {
+          ...resolveModelPricing(next, 'london'),
+          londonExtraZoneFee: resolveModelPricing(orig, 'london').londonExtraZoneFee,
+        };
+      } else if (fieldKey === 'london_londonFlatBusFare') {
+        next.fareModelPricing.london = {
+          ...resolveModelPricing(next, 'london'),
+          londonFlatBusFare: resolveModelPricing(orig, 'london').londonFlatBusFare,
+        };
       }
       return next;
     });
@@ -229,12 +258,18 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
 
   const approveWithStamp = () => {
     if (!hasUnsaved) return;
-    const eff = computeEffectiveFareDay(gameState.day, draft.fareTransitionNotice);
-    const proj = projectFareImpact(orig, draft);
-    const sum = summarizeDraftChanges(orig, draft);
+    const clampedDraft =
+      orig.activeFareModel !== 'luxembourg' &&
+      draft.activeFareModel === 'luxembourg' &&
+      isLuxNoticeLocked(draft.fareTransitionNotice)
+        ? { ...draft, fareTransitionNotice: '2m' as const }
+        : draft;
+    const eff = computeEffectiveFareDay(gameState.day, clampedDraft.fareTransitionNotice);
+    const proj = projectFareImpact(orig, clampedDraft);
+    const sum = summarizeDraftChanges(orig, clampedDraft);
 
-    if (draft.fareTransitionNotice === 'instant' || eff.effectiveDay <= Math.floor(gameState.day)) {
-      applyFareSnapshotToGameState(gameState, draft, {
+    if (clampedDraft.fareTransitionNotice === 'instant' || eff.effectiveDay <= Math.floor(gameState.day)) {
+      applyFareSnapshotToGameState(gameState, clampedDraft, {
         label: sum.label,
         revDeltaPct: proj.revDeltaPct,
         paxDeltaPct: proj.paxDeltaPct,
@@ -248,10 +283,11 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
       setStampedMark({ day: Math.floor(gameState.day), label: sum.label, effectiveDay: eff.effectiveDay });
       onToast?.(`Approved: ${sum.label} (effective immediately).`);
     } else {
-      const pending = buildPendingFareChange(gameState.day, orig, draft);
+      const pending = buildPendingFareChange(gameState.day, orig, clampedDraft);
       gameState.pendingFareChange = pending;
       onUpdatePolicies({});
-      setOrig(cloneSnapshot(draft));
+      setOrig(cloneSnapshot(clampedDraft));
+      setDraft(cloneSnapshot(clampedDraft));
       setStampedMark({ day: Math.floor(gameState.day), label: pending.label, effectiveDay: pending.effectiveDay });
       onToast?.(`Approved: ${pending.label} — takes effect ${formatGameDateShort(pending.effectiveDay)}.`);
     }
@@ -266,14 +302,33 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
         return { ...prev, activeFareModel: orig.activeFareModel };
       }
       const mp = resolveModelPricing(prev, id);
+      const bumpNotice =
+        id === 'luxembourg' &&
+        orig.activeFareModel !== 'luxembourg' &&
+        isLuxNoticeLocked(prev.fareTransitionNotice);
       return {
         ...prev,
         activeFareModel: id,
-        baseFare: mp.baseFare,
-        dayPassPrice: mp.dayPassPrice,
-        weeklyPassPrice: mp.weeklyPassPrice,
-        monthlyPassPrice: mp.monthlyPassPrice,
-        fareCapValue: mp.fareCapValue,
+        baseFare: id === 'luxembourg' ? 0 : mp.baseFare,
+        dayPassPrice: id === 'luxembourg' ? 0 : mp.dayPassPrice,
+        weeklyPassPrice: id === 'luxembourg' ? 0 : mp.weeklyPassPrice,
+        monthlyPassPrice: id === 'luxembourg' ? 0 : mp.monthlyPassPrice,
+        fareCapValue: id === 'luxembourg' ? 0 : mp.fareCapValue,
+        ...(bumpNotice ? { fareTransitionNotice: '2m' as const } : {}),
+        ...(id === 'london'
+          ? {
+              fareModelPricing: {
+                ...prev.fareModelPricing,
+                london: {
+                  ...mp,
+                  londonZoneCount: mp.londonZoneCount ?? 4,
+                  londonZoneRadii: normalizeLondonRadii(mp.londonZoneRadii, mp.londonZoneCount ?? 4),
+                  londonExtraZoneFee: mp.londonExtraZoneFee ?? 1.25,
+                  londonFlatBusFare: mp.londonFlatBusFare ?? true,
+                },
+              },
+            }
+          : {}),
       };
     });
   };
@@ -510,6 +565,7 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
 
     return (
       <FareCityPage
+        gameState={gameState}
         modelId={activeTab}
         page={activeSubPage}
         orig={orig}
@@ -518,6 +574,19 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
         flashKey={flashKey}
         onActivateModel={handleActivateCityModel}
         onUpdateDraft={(fn) => setDraft(fn)}
+        onPreviewLondonMap={() => {
+          const origLon = resolveModelPricing(orig, 'london');
+          const draftLon = resolveModelPricing(draft, 'london');
+          const zoneCount = draftLon.londonZoneCount ?? 4;
+          const center = getLondonZoneCenter(gameState);
+          onPreviewLondonMap?.({
+            centerX: center.x,
+            centerY: center.y,
+            zoneCount,
+            liveRadii: normalizeLondonRadii(origLon.londonZoneRadii, origLon.londonZoneCount ?? 4),
+            draftRadii: normalizeLondonRadii(draftLon.londonZoneRadii, zoneCount),
+          });
+        }}
       />
     );
   };
@@ -551,49 +620,49 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
 
         {/* CENTER BAY: Compact Tabs/Close + Two Stacked LCD Screens */}
         <div className="min-w-0 flex flex-col justify-between gap-1">
-          <div className="flex flex-col gap-[2px]">
-            <div className="flex items-center justify-between gap-1">
-              <div className="flex items-center gap-1 min-w-0">
-                {onToggleSandboxTabs && !showSandboxTabs && (
-                  <button
-                    type="button"
-                    onClick={onToggleSandboxTabs}
-                    aria-label="Open modal tabs"
-                    title="Show modal tabs"
-                    className="inline-flex items-center gap-0.5 px-1.5 py-[2px] rounded border border-[#2dd4bf]/45 bg-[#115e59] hover:bg-[#0f766e] active:translate-y-px text-[#ccfbf1] text-[8.5px] font-extrabold uppercase tracking-wider leading-none shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(0,0,0,0.45)] cursor-pointer shrink-0"
-                  >
-                    <ChevronLeft className="w-2.5 h-2.5" />
-                    <span>Tabs</span>
-                  </button>
-                )}
+          <div className="flex items-stretch gap-1.5">
+            {onToggleSandboxTabs && !showSandboxTabs && (
+              <button
+                type="button"
+                onClick={onToggleSandboxTabs}
+                aria-label="Back to modal tabs"
+                title="Back to modal tabs"
+                className="inline-flex items-center justify-center gap-0.5 px-1.5 sm:px-2 rounded-md border border-[#2dd4bf]/45 bg-[#115e59] hover:bg-[#0f766e] active:translate-y-px text-[#ccfbf1] text-[9px] font-extrabold uppercase tracking-wider leading-none shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(0,0,0,0.45)] cursor-pointer shrink-0"
+              >
+                <ChevronLeft className="w-3 h-3 shrink-0" />
+                <span>Back</span>
+              </button>
+            )}
+            <div className="min-w-0 flex-1 flex flex-col gap-[2px]">
+              <div className="flex items-center justify-between gap-1">
                 <span
-                  className="text-[7px] font-extrabold uppercase tracking-[0.1em] leading-none truncate"
+                  className="text-[7px] font-extrabold uppercase tracking-[0.1em] leading-none truncate pl-0.5"
                   style={ENGRAVED_ON_GUNMETAL_STYLE}
                 >
                   Current Fare Model:
                 </span>
+                {onCloseModal && !showSandboxTabs && (
+                  <button
+                    type="button"
+                    onClick={onCloseModal}
+                    aria-label="Close"
+                    title="Close Fare Policy"
+                    className="inline-flex items-center justify-center w-[18px] h-[16px] rounded border border-zinc-950 bg-[#273142] hover:bg-[#334155] text-slate-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] cursor-pointer shrink-0"
+                  >
+                    <X className="w-2.5 h-2.5" />
+                  </button>
+                )}
               </div>
-              {onCloseModal && !showSandboxTabs && (
-                <button
-                  type="button"
-                  onClick={onCloseModal}
-                  aria-label="Close"
-                  title="Close Fare Policy"
-                  className="inline-flex items-center justify-center w-[18px] h-[16px] rounded border border-zinc-950 bg-[#273142] hover:bg-[#334155] text-slate-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] cursor-pointer shrink-0"
-                >
-                  <X className="w-2.5 h-2.5" />
-                </button>
-              )}
-            </div>
-            <div className="px-2 py-0.5 rounded-md bg-[#0b1410] border-2 border-zinc-950 shadow-[inset_0_2px_6px_rgba(0,0,0,0.92)] flex items-center justify-between gap-1.5 min-h-[26px]">
-              <span className="font-lcd text-[12.5px] font-bold tracking-wider text-[#7dff9b] truncate">
-                {activeModelDisplay}
-              </span>
-              {pending && !hasUnsaved && !editMode && (
-                <span className="font-lcd text-[8.5px] text-[#fbbf24] shrink-0 truncate max-w-[110px]">
-                  →{getModelLabel(pending.patch.activeFareModel)} {formatGameDateShort(pending.effectiveDay)}
+              <div className="px-2 py-0.5 rounded-md bg-[#0b1410] border-2 border-zinc-950 shadow-[inset_0_2px_6px_rgba(0,0,0,0.92)] flex items-center justify-between gap-1.5 min-h-[26px]">
+                <span className="font-lcd text-[12.5px] font-bold tracking-wider text-[#7dff9b] truncate">
+                  {activeModelDisplay}
                 </span>
-              )}
+                {pending && !hasUnsaved && !editMode && (
+                  <span className="font-lcd text-[8.5px] text-[#fbbf24] shrink-0 truncate max-w-[110px]">
+                    →{getModelLabel(pending.patch.activeFareModel)} {formatGameDateShort(pending.effectiveDay)}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 

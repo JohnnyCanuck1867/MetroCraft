@@ -12,6 +12,7 @@ Single source of truth for editing rules, workflow guardrails, and multi-assista
 4. **Maintain Documentation Boundaries & Version:** Keep the app version strictly at **`Beta 1.13.8`** (`1.13.8`, single source in `src/version.ts` plus synced metadata/docs) unless instructed otherwise, and keep project documentation updated according to the protocol below.
 5. **One Batch Per Session / Commit:** Execute only the single named batch or phase per session/commit; never mix bug fixes or new features into pure code moves (log observations in `HANDOFF.md` instead).
 6. **Pure-Move Verification Gate:** Pure-move refactor batches must be visually or numerically verified by the user before starting the next batch.
+7. **Canadian English Default:** Use Canadian English for new/edited user-facing copy (`-our`, `centre`/`centred`, `metre`/`kilometre` for distance vs. `meter` for device/verb, double-`l` like `travelled`/`cancelled`, `cheque`, `neighbourhood`, `grey`, and `-ize` endings). Override per word on request; do not run proactive spelling sweeps.
 
 ---
 

@@ -1,11 +1,11 @@
-From: AISTUDIO_MOBILE
+From: AISTUDIO_LAPTOP
 
 # HANDOFF.md — Session Handoff
 
 - **App Version:** `Beta 1.13.8` (`1.13.8`, single source in `src/version.ts`)
-- **Last Session Focus:** **Title Screen `DISTRICT SIZE` (`SM · MD · LG`) 3-Position Olive Tilt Rocker** (`Beta 1.13.8`).
-- **Current Build Status:** `compile_applet` (`npm run build`) and `lint_applet` (`tsc --noEmit`) both passed cleanly. Seed `1001` parity check confirmed `SM` (`'high'`) = `63` wards, `MD` (`'standard'`) = `49` wards, `LG` (`'low'`) = `41` wards (`districtScale` stored accurately on `GameState`).
-- **Immediate Next Step:** Awaiting `"Go"` to tackle the 2 queued **Neighbourhood Border Geometry Follow-ups** below (smooth Regional Rail spline snapping and eliminating mid-intersection border jogs).
+- **Last Session Focus:** **Fare Policy Notebook Batch 2 — `Luxembourg` + `London`** (`Beta 1.13.8`, `AISTUDIO_LAPTOP`).
+- **Current Build Status:** `compile_applet` (`npm run build`) and `lint_applet` (`tsc --noEmit`) both passed cleanly. `npx tsx -e` unit checks passed for notice lock, London radii clamping, fare metrics, and exact 1-month lagged Luxembourg grant timeline.
+- **Immediate Next Step:** Visual check of Luxembourg Subsidy Ledger + London Zone Map / main-map preview; awaiting `"Go"` for **Zurich** (postponed Batch 3) or **Portlands population-proximity merge rule**.
 
 ---
 
@@ -258,3 +258,82 @@ From: AISTUDIO_MOBILE
 - **Verification:** `compile_applet` and `lint_applet` (`tsc --noEmit`) passed cleanly.
 - **Watchlist:** `src/engine/city/neighbourhoodPartition.ts` (`1,226` — near `1,250` split trigger), `src/App.tsx` (`1,157`), `src/engine/city/neighbourhoodHelpers.ts` (`1,134`), `src/engine/city/neighbourhoodGen.ts` (`1,085`), `src/types/game.ts` (`996`), `src/components/governance/fares/FareNotebook.tsx` (`922`).
 - **Immediate Next Step:** User visual check on mobile of the full-screen bezel takeover (`Tabs` dark-teal button + `×`, clean top LCD, `Revenue`/`Riders` fit, `Fare Policy` tab width, `Card Name` backspace, `Page 03` bottom effective-date line + new rep hits); ready for `"Go"` on **Batch 2 (`Luxembourg`, `London` concentric rings, `Zurich` ward-hop + map overlays)**.
+
+---
+
+## Appended Batch — Smooth RR Ballast, Airport Fences & Median Crossing, Rounded `90°` Bends (`Beta 1.13.8`, `AISTUDIO_LAPTOP`)
+
+- **Modified Files & Line Counts:**
+  - `src/engine/render/renderWorldBase.ts` (`201` lines): Replaced the flat `#292524` square tile fill under `regionalRowArr === 1 && z !== 6` with normal `ZONE_PALETTE.undeveloped` land fill (skipping tile gridline strokes on rail rows) so `renderRegionalRail.ts`'s existing smooth quadratic spline ballast renders cleanly over terrain while preserving `regionalRowArr` for crossings/stations/building.
+  - `src/engine/city/airportParkwayStubs.ts` (`682` lines): Tightened `finalizeSingleRunwayServiceFences` — broadened `isParallelMain` to `nTier` `1..4`, dropped the premature `roadTierArr[si] <= 2` run split, kept perpendicular breaks from stripping extra adjacent fence tiles, never fenced across perpendicular terminal/street arms (`hasOwnPerpArm`), and snapped outer dead-end openings inward `1` tile when adjacent to a main-road `X` intersection.
+  - `src/engine/cityGenerator.ts` (`532` lines): Moved `finalizeSingleRunwayServiceFences(buf, airportComplex)` from right after `realizeCorridorManifest` to right after `finalizeRoadAndRailNetwork` so fences and openings evaluate against the fully subdivided road grid.
+  - `src/engine/routing/roadLanesAndStreetcar.ts` (`722` lines): Added `isAirportSeamFenced` and exported `isUnfencedAirportServiceOpening`; updated `getArterialCarriagewayDirs` to return `{ allowedDx: 0, allowedDy: 0 }` when a divided arterial tile (or its paired twin across the yellow median) abuts an unfenced parallel airport service-road opening, enabling bus left turns across the median without adding full intersection graphics.
+  - `src/engine/render/renderSurfaceRoads.ts` (`808` lines): Added `bendSpec` for pure single-tile `2-arm` `90°` bends on Tier `1`/`2` land roads (`!isSurfaceIntersectionBox`, `roadGradeArr === 0`, `!getRegionalCrossingTypeAt`); paints matching outer-corner ground color (respecting `isElevatedView` and skipping opaque fill on heatmaps), draws a seamless quarter-circle asphalt wedge + curved `#090d16` outer curb (`R = T - 0.8`), skips straight square curbs, and aligns Tier `2`'s yellow centerline along the exact `T / 2` circular arc.
+- **Verification:** `compile_applet` (`npm run build`) and `lint_applet` (`tsc --noEmit`) passed cleanly. Seeds `1001..1029` airport seam check: **`crossFenced: 0`** (fixed `1001`/`1009` perpendicular terminal crossings), **`openAllowed: 12`**, **`fencedBlocked: 36`**.
+- **Watchlist:** `src/engine/city/neighbourhoodPartition.ts` (`1,226` — near `1,250` mandatory split trigger), `src/App.tsx` (`1,157`), `src/engine/city/neighbourhoodHelpers.ts` (`1,134`), `src/engine/city/neighbourhoodGen.ts` (`1,085`), `src/types/game.ts` (`997`), `src/components/governance/fares/FareNotebook.tsx` (`922`).
+- **Queued Plan — `neighbourhoodPartition.ts` Pure-Move Split (Awaiting `"Go"`):**
+  1. `src/engine/city/neighbourhoodBlocks.ts` (~580 lines): `AtomicBlock`, `LandmarkProtectInput`, `tileFootprintWeight`, `getTargetFootprint`, `buildLandmarkGroupMap`, `extractIslandComponents`, `keepLandmarksWholeAcrossParts`, `splitLargeParcel`, `buildMainlandAtomicBlocks` (lines `1–580`).
+  2. `src/engine/city/neighbourhoodMerge.ts` (~465 lines): `shapeCompactness`, `mergeBlocksIntoWards` (lines `581–1043`).
+  3. `src/engine/city/neighbourhoodPartition.ts` (~200 lines): `alignDividedRoadBorders` (lines `1044–1226`) + barrel re-exports from `neighbourhoodBlocks.ts` and `neighbourhoodMerge.ts` so zero external imports break.
+- **Follow-ups After Split:** Casa Loma western pocket border nudge; Portlands population-proximity merge rule (only merge into an adjacent district when that district's population sits near the Portlands border).
+
+---
+
+## Appended Batch — `neighbourhoodPartition.ts` Split + Pass 4 Boundary Notch Smoothing (`Beta 1.13.8`, `AISTUDIO_LAPTOP`)
+
+- **New & Modified Files:**
+  - `src/engine/city/neighbourhoodBlocks.ts` (**New**, `574` lines): Extracted `AtomicBlock`, `LandmarkProtectInput`, `isDevelopedZone`, `tileFootprintWeight`, `getTargetFootprint`, `buildLandmarkGroupMap`, `extractIslandComponents`, `keepLandmarksWholeAcrossParts`, `splitLargeParcel`, and `buildMainlandAtomicBlocks`.
+  - `src/engine/city/neighbourhoodMerge.ts` (**New**, `544` lines): Extracted `MergeEdge`, `shapeCompactness`, and `mergeBlocksIntoWards`; added **Pass 4 (boundary notch/tab smoothing)** (up to `24` steps) reassigning small non-landmark street-bounded pockets (`<= 140` tiles, `<= 25%` of donor ward, keeping donor `>= 95` tiles & contiguous) when shared non-barrier neighbour border `>= 1.25×` donor border and combined compactness improves (`deltaCompact >= 0.04`).
+  - `src/engine/city/neighbourhoodPartition.ts` (`201` lines): Retains `alignDividedRoadBorders` plus barrel re-exports from `neighbourhoodBlocks.ts` and `neighbourhoodMerge.ts` (zero external import changes).
+- **Verification:**
+  - Pure-move parity checked internally across seeds `1001, 1006, 1013, 1024, 1025` before adding Pass 4: **100% identical** ward counts, tile counts, min/max pop, and `ward_1..6` samples.
+  - Final `compile_applet`, `lint_applet` (`tsc --noEmit`), and 5-seed check passed cleanly (`224` total wards, `emptyGeom: 0`, `adjConflicts: 0`; Seed `1013` smoothed jutting pocket tabs across `ward_2`/`ward_3`/`ward_4`).
+- **Remaining `> 1,000`-Line Watchlist:** `src/App.tsx` (`1,157`), `src/engine/city/neighbourhoodHelpers.ts` (`1,134`), `src/engine/city/neighbourhoodGen.ts` (`1,085`), `src/types/game.ts` (`997`).
+- **Immediate Next Step:** Visual check of Casa Loma / smoothed borders; awaiting `"Go"` for **Portlands population-proximity merge rule** or **Fare Policy Notebook Batch 2**.
+
+---
+
+## Appended Batch — Fare Policy Notebook Batch 2: `Luxembourg` + `London` (`Beta 1.13.8`, `AISTUDIO_LAPTOP`)
+- **Scope:** Implemented `Luxembourg` (2 pages: `Overview` · read-only `Subsidy Ledger`) and `London` (3 pages: `Overview` · upright `4:3` `Zone Map & Slider` · `Prices & Passes`), expanding the workbook from `10` → **`15` pages**. **Zurich** remains postponed; **`AGENTS.md`** untouched.
+- **New Files:**
+  - `src/components/governance/fares/FareLondonMap.tsx` (**New**, `377` lines): Upright `4:3` inked sketch `<canvas>`, faint water/coast/arterials/highways/wards, dashed Regional Rail, `DT`/`AIR`/`UNI`/`PORT` markers, faded-red live vs `#1d4ed8` draft rings, `Zones: 3 · 4 · 5` selector, multi-thumb horizontal slider (`minGap: 10`, range `12..136`), `data-fare-field` eraser revert hooks, and **`Preview on Map`** magnifying-glass button.
+  - `src/engine/render/renderLondonRingPreview.ts` (**New**, `83` lines): White/silver-cased (`rgba(241, 245, 249, 0.92)`) faded-red (`Live`) and `#1d4ed8` (`Draft`) concentric rings with NE-diagonal `Zone N` labels for main-map preview.
+- **Modified Files:**
+  - `src/types/game.ts` (`1,037` lines — **> 1,000 watch**): Added `'luxembourg'` to `FareModelId`; added London fields to `FareModelPricing`; exported `LuxSubsidyMonthRecord`, `LuxSubsidyState`, `LondonRingPreview`; added `luxSubsidy?: LuxSubsidyState` on `GameState`.
+  - `src/utils/storage.ts` (`789` lines): Persisted/validated optional `luxSubsidy` in `normalizeLoadedState`.
+  - `src/engine/fareModels.ts` (`1,013` lines — **> 1,000 watch**): Added `luxembourg` & `london` presets/metrics/pricing/diffing, `LUX_BASE_GRANT_PER_RIDER = 2.65`, `getDefaultLondonRadii`, `normalizeLondonRadii`, `getLondonZoneCenter`, `getMonthKeyFromDay`, `formatMonthKeyLabel`, `computeLuxembourgMonthlyGrant`, `ensureLuxSubsidyState`, `recordDailyLuxMetrics`, `closeAndRollLuxMonth`, `payoutLuxMonthGrant`, `isLuxNoticeLocked`.
+  - `src/engine/simulation.ts` (`905` lines): Hooked daily Lux metrics, midnight month rollover, and Launch Day opening cheque on `pendingFareChange` activation.
+  - `src/components/governance/fares/FareCityPage.tsx` (`659` lines): Added Luxembourg Page 2 read-only subsidy ledger (`$0.00` waived fares, formula cards, Last Audit / In Progress / Next Deposit `Month N − 2`), London Page 2 `FareLondonMap`, and London Page 3 `Extra Zone Fee` + `Flat Bus Fare`.
+  - `src/components/governance/fares/FareGeneralPage.tsx` (`454` lines): Locked `Instant`/`2w`/`1m` notice buttons when switching into Luxembourg via `isLuxNoticeLocked`.
+  - `src/components/governance/fares/FareNotebook.tsx` (`991` lines — near `1,000`): Expanded `BOOK_PAGES` to `15` pages & `NOTEBOOK_TABS` to 6 tabs; added `london_*` eraser revert handlers; auto-bumped/clamped notice to `'2m'` for Luxembourg activation; wired `onPreviewLondonMap`.
+  - `src/components/governance/FaresTab.tsx` (`375` lines) & `src/components/GovernanceModal.tsx` (`376` lines): Forwarded `onPreviewLondonMap`; applied CSS `hidden` on modal outer wrapper during `hiddenForMapPreview` so notebook draft/page state stays mounted.
+  - `src/engine/render/renderUtils.ts` (`465` lines), `src/engine/renderer.ts` (`63` lines), & `src/App.tsx` (`1,190` lines — **> 1,000 watch**): Added `londonRingPreview` render option & state, invoked `renderLondonRingPreview`, and rendered floating `Live`/`Draft` legend + **`← Back to Fare Policy`** return chip.
+- **Verification:** `compile_applet` and `lint_applet` (`tsc --noEmit`) passed with zero errors. `npx tsx -e` unit checks passed: `isLuxNoticeLocked`, `normalizeLondonRadii` (`[12, 22]`, `[12, 22, 32, 136]`), `luxembourg` (`$0`, `1.44×` boost), `london` (flat bus `$3.53` vs non-flat `$3.94`), and lagged payout sequence (`Y1 M3: +$2,756 from Y1 M1`, `Y1 M4: +$7,060 from Y1 M2`, `Y1 M5: +$10,976 from Y1 M3`, duplicate blocked).
+- **Watchlist (`> 1,000` lines):** `src/App.tsx` (`1,190`), `src/engine/city/neighbourhoodHelpers.ts` (`1,134`), `src/engine/city/neighbourhoodGen.ts` (`1,085`), `src/types/game.ts` (`1,037`), `src/engine/fareModels.ts` (`1,013`), `src/components/governance/fares/FareNotebook.tsx` (`991`).
+- **Immediate Next Step:** Visual check of Luxembourg Subsidy Ledger and London Zone Map / `Preview on Map` overlay; await `"Go"` for **Zurich** or **Portlands population-proximity merge rule**.
+
+---
+
+## Appended Copy Polish — Fare Model Text & `centred` Preference (`Beta 1.13.8`, `AISTUDIO_LAPTOP`)
+- **Modified Files:**
+  - `src/engine/fareModels.ts` (`1,013` lines): Updated `summary` and `howItWorks` copy for `toronto`, `sydney`, `dc`, `luxembourg`, and `london` (`"value"` in Toronto, `"centred"` in London, removed `(1.00× default)` in Sydney, removed `"Launch Day pays..."` bullet in Luxembourg, simplified DC tap-off bullet).
+  - `src/components/governance/fares/FareCityPage.tsx` (`655` lines): Removed muted launch-day payout footer note on Luxembourg Page 2 (`Subsidy Ledger`).
+- **User Preference Logged (Canadian English House Style):** `-our` (`colour`, `favour`, `honour`, `harbour`), `-re` (`centre`/`centred`, `metre`/`kilometre` for distance; `meter` for device/verb), double-`l` (`travelled`, `cancelled`/`cancelling`), `cheque`, `neighbourhood`, `grey`, and standard Canadian `-ize` endings (`customize`, `organize`, etc.).
+  - Patched existing stragglers: `src/engine/stations.ts` (`Centre Transfer Corridor`), `src/components/panels/DepotsPanel.tsx` (`Centre Map on Facility`), `src/engine/fareModels.ts` (`travelled`), `src/components/panels/routes/RouteInspector.tsx` (`Colour` / `Custom Colour Wheel`), `src/components/placement/TrackAndProjectPlacementCards.tsx` (`metres`).
+- **Queued Idea:** Editable transfer window duration (`2:00` / `2h 00m`, fractional hours editable via blue pen in **General** rules) — separate follow-up batch if requested.
+
+---
+
+## Appended Batch — London Map/Zoom Polish & Portlands Population-Proximity Merge (`Beta 1.13.8`, `AISTUDIO_LAPTOP`)
+- **Modified Files:**
+  - `src/hooks/useCanvasInteraction.ts` (`889` lines) & `src/App.tsx` (`1,190` lines): Lowered global zoom-out floor from `0.28` → **`0.10`** (wheel, pinch, zoom-out button, keyboard zoom/pan divisor).
+  - `src/engine/render/renderLondonRingPreview.ts` (`83` lines): Lowered `invZ` clamp from `0.2` → **`0.08`** so rings stay crisp at full map zoom-out.
+  - `src/engine/fareModels.ts` (`1,013` lines): Raised `LONDON_MAX_RING_RADIUS` from `136` → **`180`**; updated notebook titles to en-dash set (`Toronto – Flat Fares`, `Sydney – Tiered Rates`, `DC – Distance & Peak Premiums` with `"Washington DC"` in summary & tab `'DC'`, `Luxembourg – Free Transit`, `London – Ring Zones`).
+  - `src/components/governance/fares/FareLondonMap.tsx` (`497` lines): Added inked paper bottom-left **`Live`** checkbox stamp + ultra-faint faded-red rings (`0.25` alpha, `0.95px`), and replaced dot markers with stamped vector icons (`Airport` plane, `University` mortarboard, `PORT` cargo ship) with edge-safe cream halos.
+  - `src/components/governance/fares/FareGeneralPage.tsx` (`454` lines): Renamed heading to `Universal Fare Settings`.
+  - `src/components/governance/fares/FareNotebook.tsx` (`992` lines): Stretched teal **`< Back`** button alongside both `Current Fare Model:` label and its green LCD screen.
+  - `src/engine/city/neighbourhoodGen.ts` (`1,161` lines — **> 1,000 watch**): Implemented **Portlands population-proximity merge rule** (`PROX_RADIUS = 10` Manhattan tiles): fragmented donor slivers only merge into an adjacent mainland district when that district's population actually sits near the border (`nearPop >= 500 || nearPop / candPop >= 0.25`); otherwise retained with Portlands if contiguous (`bestAnyW` fallback if disconnected).
+- **Verification:** `compile_applet` & `lint_applet` (`tsc --noEmit`) passed cleanly; `normalizeLondonRadii([30, 60, 110, 180], 5)` returned `[30, 60, 110, 180]`; 5-seed Portlands check (`1001, 1003, 1004, 1005, 1008`): `232` total wards, **`emptyGeom: 0`**.
+- **Watchlist (`> 1,000` lines):** `src/App.tsx` (`1,190`), `src/engine/city/neighbourhoodGen.ts` (`1,161`), `src/engine/city/neighbourhoodHelpers.ts` (`1,134`), `src/types/game.ts` (`1,037`), `src/engine/fareModels.ts` (`1,013`), `src/components/governance/fares/FareNotebook.tsx` (`992`).
+- **Immediate Next Step:** Await user choice for Batch 3 (**Zurich**, **Custom**, global fare additions such as Japan/Korea/China/India, and/or Universal transfer window & concession tiers).
+

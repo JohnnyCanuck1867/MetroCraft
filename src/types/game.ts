@@ -511,7 +511,14 @@ export interface PaymentMethodsPolicy {
   tapCard: boolean;
 }
 
-export type FareModelId = 'toronto' | 'sydney' | 'dc' | 'london' | 'zurich' | 'custom';
+export type FareModelId =
+  | 'toronto'
+  | 'sydney'
+  | 'dc'
+  | 'luxembourg'
+  | 'london'
+  | 'zurich'
+  | 'custom';
 export type FareTransitionNotice = 'instant' | '2w' | '1m' | '2m' | '3m' | '6m';
 
 export interface FareModelPricing {
@@ -529,6 +536,39 @@ export interface FareModelPricing {
   perTileRate?: number;
   peakSurchargePct?: number;
   offPeakDiscountPct?: number;
+  // London concentric fare zones
+  londonZoneCount?: number;
+  londonZoneRadii?: number[];
+  londonExtraZoneFee?: number;
+  londonFlatBusFare?: boolean;
+}
+
+export interface LuxSubsidyMonthRecord {
+  monthKey: number;
+  label: string;
+  riders: number;
+  avgRep: number;
+  grantAmount: number;
+  growthFactor: number;
+  repMultiplier: number;
+}
+
+export interface LuxSubsidyState {
+  inProgressMonthKey: number;
+  inProgressRiders: number;
+  inProgressRepSum: number;
+  inProgressDays: number;
+  history: LuxSubsidyMonthRecord[];
+  lastPayoutMonthKey?: number;
+  lastPayoutAmount?: number;
+}
+
+export interface LondonRingPreview {
+  liveRadii: number[];
+  draftRadii: number[];
+  zoneCount: number;
+  centerX: number;
+  centerY: number;
 }
 
 export interface FareNotebookSnapshot {
@@ -749,6 +789,7 @@ export interface GameState {
   fareModelPricing?: Partial<Record<FareModelId, Partial<FareModelPricing>>>;
   pendingFareChange?: PendingFareChange | null;
   fareChangeLog?: FareChangeLogEntry[];
+  luxSubsidy?: LuxSubsidyState;
   serviceDayStartHour: number;
   serviceDayEndHour: number;
   amPeakStartHour: number;

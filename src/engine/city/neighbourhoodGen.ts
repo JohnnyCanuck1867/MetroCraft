@@ -291,6 +291,7 @@ export function generateCityNeighbourhoods(input: GenerateNeighbourhoodsInput): 
         let compPop = 0;
         const adjCounts = new Map<number, number>();
         let qHead = 0;
+        let touchesPort = false;
         while (qHead < q.length) {
           const ci = q[qHead++];
           compPop += tilePopulation(zoneArr[ci], densityArr[ci]);
@@ -306,10 +307,11 @@ export function generateCityNeighbourhoods(input: GenerateNeighbourhoodsInput): 
               visited.add(ni);
               q.push(ni);
               comp.push(ni);
+            } else if (nw === portWardIdx) {
+              touchesPort = true;
             } else if (
               nw >= 0 &&
               nw !== donorW &&
-              nw !== portWardIdx &&
               !emptiedWards.has(nw) &&
               wardMetas[nw]?.kind !== 'island'
             ) {
@@ -317,18 +319,92 @@ export function generateCityNeighbourhoods(input: GenerateNeighbourhoodsInput): 
             }
           }
         }
-        let bestW = -1;
-        let bestShared = 0;
-        for (const [candW, shared] of adjCounts.entries()) {
-          if (shared > bestShared) {
-            bestShared = shared;
-            bestW = candW;
+
+        // Population-proximity rule: only merge a fragmented donor sliver into an adjacent
+        // mainland district when that district's population actually sits near the Portlands border.
+        const PROX_RADIUS = 10;
+        let cMinX = GRID_W;
+        let cMaxX = 0;
+        let cMinY = GRID_H;
+        let cMaxY = 0;
+        const borderSample: [number, number][] = [];
+        for (let i = 0; i < comp.length; i++) {
+          const ci = comp[i];
+          const cx = ci % GRID_W;
+          const cy = Math.floor(ci / GRID_W);
+          if (cx < cMinX) cMinX = cx;
+          if (cx > cMaxX) cMaxX = cx;
+          if (cy < cMinY) cMinY = cy;
+          if (cy > cMaxY) cMaxY = cy;
+          if (i % 2 === 0) borderSample.push([cx, cy]);
+        }
+        const nearPopByCand = new Map<number, number>();
+        if (adjCounts.size > 0) {
+          const bx0 = Math.max(0, Math.min(cMinX, pMinX) - PROX_RADIUS);
+          const bx1 = Math.min(GRID_W - 1, Math.max(cMaxX, pMaxX) + PROX_RADIUS);
+          const by0 = Math.max(0, Math.min(cMinY, pMinY) - PROX_RADIUS);
+          const by1 = Math.min(GRID_H - 1, Math.max(cMaxY, pMaxY) + PROX_RADIUS);
+          for (let y = by0; y <= by1; y++) {
+            for (let x = bx0; x <= bx1; x++) {
+              const ti = idxOf(x, y);
+              const nw = wardArr[ti];
+              if (!adjCounts.has(nw)) continue;
+              const tp = tilePopulation(zoneArr[ti], densityArr[ti]);
+              if (tp <= 0) continue;
+              let near = false;
+              for (let k = 0; k < borderSample.length; k++) {
+                if (
+                  Math.abs(x - borderSample[k][0]) + Math.abs(y - borderSample[k][1]) <= PROX_RADIUS
+                ) {
+                  near = true;
+                  break;
+                }
+              }
+              if (!near) {
+                for (let k = 0; k < portTileList.length; k += 4) {
+                  const pt = portTileList[k];
+                  if (
+                    Math.abs(x - (pt % GRID_W)) + Math.abs(y - Math.floor(pt / GRID_W)) <=
+                    PROX_RADIUS
+                  ) {
+                    near = true;
+                    break;
+                  }
+                }
+              }
+              if (near) nearPopByCand.set(nw, (nearPopByCand.get(nw) || 0) + tp);
+            }
           }
         }
+
+        let bestProxW = -1;
+        let bestProxShared = 0;
+        let bestProxPop = 0;
+        let bestAnyW = -1;
+        let bestAnyShared = 0;
+        for (const [candW, shared] of adjCounts.entries()) {
+          if (shared > bestAnyShared) {
+            bestAnyShared = shared;
+            bestAnyW = candW;
+          }
+          const nearPop = nearPopByCand.get(candW) || 0;
+          const candPop = wardMetas[candW]?.pop || 0;
+          const qualifies = nearPop >= 500 || (candPop > 0 && nearPop / candPop >= 0.25);
+          if (
+            qualifies &&
+            (shared > bestProxShared || (shared === bestProxShared && nearPop > bestProxPop))
+          ) {
+            bestProxShared = shared;
+            bestProxPop = nearPop;
+            bestProxW = candW;
+          }
+        }
+        const targetW =
+          bestProxW >= 0 ? bestProxW : touchesPort ? portWardIdx : bestAnyW >= 0 ? bestAnyW : portWardIdx;
         compAssignments.push({
           comp,
           compPop,
-          targetW: bestW >= 0 ? bestW : portWardIdx,
+          targetW,
         });
       }
 

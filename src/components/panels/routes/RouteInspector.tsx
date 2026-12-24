@@ -347,7 +347,7 @@ export const RouteInspector: React.FC<RouteInspectorProps> = ({
                   : 'border-black/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]'
               }`}
               style={{ backgroundColor: col }}
-              aria-label={`Color ${col}`}
+              aria-label={`Colour ${col}`}
             />
           ))}
           <input
@@ -355,7 +355,7 @@ export const RouteInspector: React.FC<RouteInspectorProps> = ({
             value={draft.color}
             onChange={(e) => onUpdateDraft({ color: e.target.value })}
             className="w-7 h-6 rounded bg-[#0b1016] border border-zinc-700 cursor-pointer"
-            title="Custom Color Wheel"
+            title="Custom Colour Wheel"
           />
         </div>
       </div>

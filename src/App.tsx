@@ -11,6 +11,7 @@ import {
   GRID_H,
   GRID_W,
   INFRA_SPECS,
+  LondonRingPreview,
   OverlayMode,
   RouteScheduleByDay,
   SysMapFilter,
@@ -104,6 +105,7 @@ export default function App() {
   const [showLedgerModal, setShowLedgerModal] = useState<boolean>(false);
   const [showRedevelopmentModal, setShowRedevelopmentModal] = useState<boolean>(false);
   const [governanceTab, setGovernanceTab] = useState<GovernanceTab | null>(null);
+  const [londonRingPreview, setLondonRingPreview] = useState<LondonRingPreview | null>(null);
   const [trackPopover, setTrackPopover] = useState<TrackTechOverlayData | null>(null);
   const [stationPopover, setStationPopover] = useState<StationOverlayData | null>(null);
   const [loopOrIslandPopover, setLoopOrIslandPopover] = useState<LoopOrIslandOverlayData | null>(
@@ -360,6 +362,7 @@ export default function App() {
             showNeighbourhoods,
             selectedStopRef,
             hoveredStopClusterId: hoveredStopClusterIdRef.current,
+            londonRingPreview,
           });
         }
 
@@ -386,6 +389,7 @@ export default function App() {
     rampDirIdx,
     showAllStops,
     selectedStopRef,
+    londonRingPreview,
     syncHud,
     showToast,
     canvasRef,
@@ -844,7 +848,7 @@ export default function App() {
           (camRef.current.zoom = Math.min(2.6, camRef.current.zoom * 1.2))
         }
         onZoomOut={() =>
-          (camRef.current.zoom = Math.max(0.28, camRef.current.zoom * 0.82))
+          (camRef.current.zoom = Math.max(0.1, camRef.current.zoom * 0.82))
         }
         onResetZoom={() => (camRef.current.zoom = 0.78)}
         topOffsetPx={topHeaderBottom + 6}
@@ -1001,6 +1005,8 @@ export default function App() {
           gameState={gameState}
           initialTab={governanceTab}
           showAllStops={showAllStops}
+          hiddenForMapPreview={Boolean(londonRingPreview)}
+          onPreviewLondonMap={(preview) => setLondonRingPreview(preview)}
           onToggleShowAllStops={() => setShowAllStops((v) => !v)}
           onUpdatePolicies={(patch) => {
             Object.assign(gameState, patch);
@@ -1101,9 +1107,36 @@ export default function App() {
             gameStateRef.current = null;
             setGameState(null);
           }}
-          onClose={() => setGovernanceTab(null)}
+          onClose={() => {
+            setLondonRingPreview(null);
+            setGovernanceTab(null);
+          }}
           onToast={showToast}
         />
+      )}
+      {londonRingPreview && (
+        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-slate-950/90 border border-slate-300/60 shadow-[0_8px_24px_rgba(0,0,0,0.55)] backdrop-blur-sm text-[11px] font-semibold text-slate-100 whitespace-nowrap">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block w-3.5 h-0 border-t-2 border-dashed border-[#ef4444]" />
+            <span>Live</span>
+          </span>
+          {londonRingPreview.draftRadii.some(
+            (r, i) => Math.abs(r - (londonRingPreview.liveRadii[i] ?? r)) > 0
+          ) || londonRingPreview.draftRadii.length !== londonRingPreview.liveRadii.length ? (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block w-3.5 h-0 border-t-2 border-[#3b82f6]" />
+              <span>Draft</span>
+            </span>
+          ) : null}
+          <span className="w-px h-3.5 bg-slate-600" />
+          <button
+            type="button"
+            onClick={() => setLondonRingPreview(null)}
+            className="px-2.5 py-0.5 rounded-full bg-[#faf6ed] hover:bg-white text-stone-950 font-extrabold text-[11px] cursor-pointer shadow-sm"
+          >
+            ← Back to Fare Policy
+          </button>
+        </div>
       )}
         </div>
       )}
