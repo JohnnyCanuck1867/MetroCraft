@@ -11,11 +11,16 @@ import {
   TRANSITION_NOTICE_OPTIONS,
   computeEffectiveFareDay,
   formatGameDateShort,
+  formatTransferWindow,
   getModelLabel,
   isLuxNoticeLocked,
+  isZurichCoFareLocked,
+  parseTransferWindow,
 } from '../../../engine/fareModels';
 import {
   FareInkCheckbox,
+  FarePaperDurationField,
+  FarePaperNumberField,
   FarePaperSectionTitle,
   FarePaperTextField,
   ScribblyBlueX,
@@ -80,6 +85,7 @@ export const FareGeneralPage: React.FC<FareGeneralPageProps> = ({
     { id: 'weekly_spend', label: 'Weekly $ Spend Cap', desc: 'Free after $ cap in a week' },
     { id: 'monthly_rides', label: 'Monthly Ride Cap', desc: 'Free after # paid rides in a month' },
     { id: 'monthly_spend', label: 'Monthly $ Spend Cap', desc: 'Free after $ cap in a month' },
+    { id: 'monthly_tiered', label: 'Tiered Monthly Discount', desc: '2-tier % off after $ spend in a month' },
   ];
 
   // Page 3: Policy Change History Ledger
@@ -169,7 +175,7 @@ export const FareGeneralPage: React.FC<FareGeneralPageProps> = ({
             className={`min-w-0 ${flashKey === 'cap_mode' ? 'bg-pink-200/70 rounded-sm p-0.5' : ''}`}
           >
             <FarePaperSectionTitle>Fare Cap Type</FarePaperSectionTitle>
-            <div className="space-y-1.5 pt-0.5">
+            <div className="space-y-1 pt-0.5">
               {capOptions.map((c) => {
                 const isSelected = draft.fareCapMode === c.id;
                 const wasOriginal = orig.fareCapMode === c.id;
@@ -380,12 +386,12 @@ export const FareGeneralPage: React.FC<FareGeneralPageProps> = ({
         </div>
       </div>
 
-      {/* Passes Offered — single line title, description underneath */}
+      {/* Passes Offered — 2x2 grid keeps all 4 legible on narrow phones */}
       <div>
         <FarePaperSectionTitle note="Prices set in city tab">
           Passes Offered
         </FarePaperSectionTitle>
-        <div className="grid grid-cols-3 gap-x-1 pt-0.5">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-[1px] pt-0.5">
           <FareInkCheckbox
             fieldKey="pass_day"
             label="Day"
@@ -413,6 +419,17 @@ export const FareGeneralPage: React.FC<FareGeneralPageProps> = ({
             scrubFlash={flashKey === 'pass_policy'}
             onToggle={() => togglePassPolicy(draftWeekly, !draftMonthly)}
           />
+          <FareInkCheckbox
+            fieldKey="pass_annual"
+            label="Annual"
+            checked={Boolean(draft.annualPassEnabled)}
+            originalChecked={Boolean(orig.annualPassEnabled)}
+            editMode={editMode}
+            scrubFlash={flashKey === 'pass_annual'}
+            onToggle={() =>
+              onUpdateDraft((prev) => ({ ...prev, annualPassEnabled: !prev.annualPassEnabled }))
+            }
+          />
         </div>
       </div>
 
@@ -422,8 +439,8 @@ export const FareGeneralPage: React.FC<FareGeneralPageProps> = ({
         <div className="space-y-0.5">
           <FareInkCheckbox
             fieldKey="transfer_policy"
-            label="2-Hour Timed Unlimited"
-            sublabel="Pay per boarding if left unchecked"
+            label="Timed Window"
+            sublabel="Uncheck for transfer count (0 = per board)"
             checked={draft.transferPolicy === 'timed2h'}
             originalChecked={orig.transferPolicy === 'timed2h'}
             editMode={editMode}
@@ -435,16 +452,66 @@ export const FareGeneralPage: React.FC<FareGeneralPageProps> = ({
               }))
             }
           />
+          {draft.transferPolicy === 'timed2h' ? (
+            <FarePaperDurationField
+              fieldKey="transfer_window"
+              label="Duration"
+              sublabel="0:30–4:00"
+              minutes={draft.transferWindowMinutes ?? 120}
+              originalMinutes={orig.transferWindowMinutes ?? 120}
+              editMode={editMode}
+              scrubFlash={flashKey === 'transfer_window'}
+              formatFn={formatTransferWindow}
+              parseFn={parseTransferWindow}
+              onChange={(nextMins) =>
+                onUpdateDraft((prev) => ({ ...prev, transferWindowMinutes: nextMins }))
+              }
+            />
+          ) : (
+            <div className="pl-5">
+              <FarePaperNumberField
+                fieldKey="max_free_transfers"
+                label="Max Free Transfers"
+                sublabel="0 = pay per boarding"
+                value={draft.maxFreeTransfers ?? 0}
+                originalValue={orig.maxFreeTransfers ?? 0}
+                editMode={editMode}
+                min={0}
+                max={5}
+                step={1}
+                decimals={0}
+                compact
+                scrubFlash={flashKey === 'max_free_transfers'}
+                onChange={(nextVal) =>
+                  onUpdateDraft((prev) => ({
+                    ...prev,
+                    maxFreeTransfers: Math.max(0, Math.min(5, Math.round(nextVal))),
+                  }))
+                }
+              />
+            </div>
+          )}
           <FareInkCheckbox
             fieldKey="regional_cofare"
             label="Regional Rail Co-Fare"
-            sublabel="Reduced transfer link"
-            checked={draft.regionalCoFare}
-            originalChecked={orig.regionalCoFare}
+            sublabel={
+              isZurichCoFareLocked(draft.activeFareModel)
+                ? 'Included in Zurich unified zone ticket'
+                : 'Reduced transfer link'
+            }
+            checked={isZurichCoFareLocked(draft.activeFareModel) ? true : draft.regionalCoFare}
+            originalChecked={
+              isZurichCoFareLocked(orig.activeFareModel) ? true : orig.regionalCoFare
+            }
+            disabled={isZurichCoFareLocked(draft.activeFareModel)}
             editMode={editMode}
             scrubFlash={flashKey === 'regional_cofare'}
             onToggle={() =>
-              onUpdateDraft((prev) => ({ ...prev, regionalCoFare: !prev.regionalCoFare }))
+              onUpdateDraft((prev) =>
+                isZurichCoFareLocked(prev.activeFareModel)
+                  ? prev
+                  : { ...prev, regionalCoFare: !prev.regionalCoFare }
+              )
             }
           />
         </div>

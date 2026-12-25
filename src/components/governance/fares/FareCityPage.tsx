@@ -4,13 +4,19 @@ import {
   Batch1FareModelId,
   FARE_MODEL_PRESETS,
   LUX_BASE_GRANT_PER_RIDER,
+  areZurichAssignmentsEqual,
+  clampZurichShortHopMinutes,
+  clampZurichZoneCount,
   computeLuxembourgMonthlyGrant,
   formatGameDateShort,
   formatMonthKeyLabel,
   getDefaultLondonRadii,
   getMonthKeyFromDay,
   getNextFirstOfMonthDay,
+  getZurichCoreWardId,
   normalizeLondonRadii,
+  normalizeZurichAssignments,
+  normalizeZurichPremiumZones,
   resolveModelPricing,
 } from '../../../engine/fareModels';
 import {
@@ -19,6 +25,7 @@ import {
   FarePaperSectionTitle,
 } from './FareInkFields';
 import { FareLondonMap } from './FareLondonMap';
+import { FareZurichMap } from './FareZurichMap';
 
 interface FareCityPageProps {
   gameState: GameState;
@@ -31,6 +38,12 @@ interface FareCityPageProps {
   onActivateModel: (id: Batch1FareModelId) => void;
   onUpdateDraft: (fn: (prev: FareNotebookSnapshot) => FareNotebookSnapshot) => void;
   onPreviewLondonMap?: () => void;
+  onPreviewZurichMap?: () => void;
+  showLondonRingOverlay?: boolean;
+  onToggleLondonRingOverlay?: () => void;
+  showZurichZoneOverlay?: boolean;
+  onToggleZurichZoneOverlay?: () => void;
+  onNotify?: (msg: string) => void;
 }
 
 export const FareCityPage: React.FC<FareCityPageProps> = ({
@@ -44,6 +57,12 @@ export const FareCityPage: React.FC<FareCityPageProps> = ({
   onActivateModel,
   onUpdateDraft,
   onPreviewLondonMap,
+  onPreviewZurichMap,
+  showLondonRingOverlay,
+  onToggleLondonRingOverlay,
+  showZurichZoneOverlay,
+  onToggleZurichZoneOverlay,
+  onNotify,
 }) => {
   const preset = FARE_MODEL_PRESETS[modelId];
   const isDraftActiveModel = draft.activeFareModel === modelId;
@@ -59,7 +78,12 @@ export const FareCityPage: React.FC<FareCityPageProps> = ({
       | 'dayPassPrice'
       | 'weeklyPassPrice'
       | 'monthlyPassPrice'
+      | 'annualPassPrice'
       | 'fareCapValue'
+      | 'tier1SpendThreshold'
+      | 'tier1DiscountPct'
+      | 'tier2SpendThreshold'
+      | 'tier2DiscountPct'
       | 'busMultiplier'
       | 'streetcarMultiplier'
       | 'lrtMultiplier'
@@ -67,7 +91,10 @@ export const FareCityPage: React.FC<FareCityPageProps> = ({
       | 'perTileRate'
       | 'peakSurchargePct'
       | 'offPeakDiscountPct'
-      | 'londonExtraZoneFee',
+      | 'londonExtraZoneFee'
+      | 'zurichExtraZoneFee'
+      | 'zurichShortHopPrice'
+      | 'zurichShortHopMinutes',
     nextVal: number
   ) => {
     onUpdateDraft((prev) => {
@@ -83,7 +110,12 @@ export const FareCityPage: React.FC<FareCityPageProps> = ({
         field === 'dayPassPrice' ||
         field === 'weeklyPassPrice' ||
         field === 'monthlyPassPrice' ||
-        field === 'fareCapValue';
+        field === 'annualPassPrice' ||
+        field === 'fareCapValue' ||
+        field === 'tier1SpendThreshold' ||
+        field === 'tier1DiscountPct' ||
+        field === 'tier2SpendThreshold' ||
+        field === 'tier2DiscountPct';
       return {
         ...prev,
         activeFareModel: modelId,
@@ -154,14 +186,6 @@ export const FareCityPage: React.FC<FareCityPageProps> = ({
             <li key={line}>{line}</li>
           ))}
         </ul>
-
-        <div className="mt-auto text-[9.5px] font-semibold text-stone-600 text-right shrink-0">
-          {modelId === 'luxembourg'
-            ? 'Continue for subsidy ledger'
-            : modelId === 'london'
-            ? 'Continue for zone map'
-            : 'Continue for prices'}
-        </div>
       </div>
     );
   }
@@ -205,6 +229,9 @@ export const FareCityPage: React.FC<FareCityPageProps> = ({
           <p className="text-[8.5px] text-stone-600 mt-[1px]">
             No subsidy slider — the city pays an audited monthly block grant on Day 1 from{' '}
             <strong>Month N − 2</strong> ridership &amp; reputation.
+            {(draft.annualPassEnabled || draft.fareCapMode === 'monthly_tiered') && (
+              <> Annual pass &amp; tiered discounts ignored while $0.00.</>
+            )}
           </p>
         </div>
 
@@ -331,6 +358,103 @@ export const FareCityPage: React.FC<FareCityPageProps> = ({
           }));
         }}
         onPreviewOnMap={() => onPreviewLondonMap?.()}
+        showRingOverlay={showLondonRingOverlay}
+        onToggleRingOverlay={onToggleLondonRingOverlay}
+      />
+    );
+  }
+
+  // Zurich Page 2: Upright 4:3 Custom Neighbourhood Zone Grid Map & Gold Star Stickers
+  if (modelId === 'zurich' && page === 2) {
+    const liveZoneCount = clampZurichZoneCount(origP.zurichZoneCount ?? 4);
+    const draftZoneCount = clampZurichZoneCount(draftP.zurichZoneCount ?? 4);
+    const liveAssign = normalizeZurichAssignments(
+      origP.zurichZoneAssignments,
+      gameState,
+      liveZoneCount,
+      false
+    );
+    const draftAssign = normalizeZurichAssignments(
+      draftP.zurichZoneAssignments,
+      gameState,
+      draftZoneCount,
+      true
+    );
+    const draftPrem = normalizeZurichPremiumZones(
+      draftP.zurichPremiumZones,
+      draftP.zurichDoubleCore,
+      draftZoneCount
+    );
+    const livePrem = normalizeZurichPremiumZones(
+      origP.zurichPremiumZones,
+      origP.zurichDoubleCore,
+      liveZoneCount
+    );
+    const zonesDirty =
+      liveZoneCount !== draftZoneCount ||
+      !areZurichAssignmentsEqual(liveAssign, draftAssign, gameState.neighbourhoods) ||
+      livePrem.join(',') !== draftPrem.join(',');
+
+    return (
+      <FareZurichMap
+        gameState={gameState}
+        zoneCount={draftZoneCount}
+        liveAssignments={liveAssign}
+        draftAssignments={draftAssign}
+        premiumZones={draftPrem}
+        editMode={editMode}
+        isDirty={zonesDirty}
+        onChangeCustomZones={(nextCount, nextAssignments, nextPremium) => {
+          const zc = clampZurichZoneCount(nextCount);
+          onUpdateDraft((prev) => {
+            const currZh = resolveModelPricing(prev, 'zurich');
+            const resolvedPrem = normalizeZurichPremiumZones(
+              nextPremium !== undefined ? nextPremium : currZh.zurichPremiumZones,
+              currZh.zurichDoubleCore,
+              zc
+            );
+            return {
+              ...prev,
+              activeFareModel: 'zurich',
+              regionalCoFare: true,
+              fareModelPricing: {
+                ...prev.fareModelPricing,
+                zurich: {
+                  ...currZh,
+                  zurichZoneCount: zc,
+                  zurichCoreWardId: getZurichCoreWardId(gameState),
+                  zurichZoneAssignments: { ...nextAssignments },
+                  zurichPremiumZones: resolvedPrem,
+                  zurichDoubleCore: resolvedPrem.length > 0,
+                },
+              },
+            };
+          });
+        }}
+        onChangePremiumZones={(nextPremium) => {
+          onUpdateDraft((prev) => {
+            const currZh = resolveModelPricing(prev, 'zurich');
+            const zc = clampZurichZoneCount(currZh.zurichZoneCount ?? draftZoneCount);
+            const resolvedPrem = normalizeZurichPremiumZones(nextPremium, undefined, zc);
+            return {
+              ...prev,
+              activeFareModel: 'zurich',
+              regionalCoFare: true,
+              fareModelPricing: {
+                ...prev.fareModelPricing,
+                zurich: {
+                  ...currZh,
+                  zurichPremiumZones: resolvedPrem,
+                  zurichDoubleCore: resolvedPrem.length > 0,
+                },
+              },
+            };
+          });
+        }}
+        onPreviewOnMap={() => onPreviewZurichMap?.()}
+        showZoneOverlay={showZurichZoneOverlay}
+        onToggleZoneOverlay={onToggleZurichZoneOverlay}
+        onNotify={onNotify}
       />
     );
   }
@@ -339,7 +463,11 @@ export const FareCityPage: React.FC<FareCityPageProps> = ({
     <div className="flex-1 min-h-0 flex flex-col gap-1.5 overflow-hidden">
       <div className="border-b-2 border-stone-900 pb-0.5 pr-16 shrink-0">
         <h3 className="text-[14px] font-extrabold text-stone-950 tracking-tight leading-tight truncate">
-          {modelId === 'london' ? 'London Prices & Passes' : `${preset.tabLabel} Pricing`}
+          {modelId === 'london'
+            ? 'London Prices & Passes'
+            : modelId === 'zurich'
+            ? 'Zurich Prices & Short-Hop'
+            : `${preset.tabLabel} Pricing`}
         </h3>
       </div>
 
@@ -355,6 +483,8 @@ export const FareCityPage: React.FC<FareCityPageProps> = ({
               ? 'Base Bus tier (1.00×)'
               : modelId === 'london'
               ? 'Zone 1 / Flat Bus fare'
+              : modelId === 'zurich'
+              ? 'Single-zone base ticket'
               : undefined
           }
           prefix="$"
@@ -369,58 +499,79 @@ export const FareCityPage: React.FC<FareCityPageProps> = ({
           onChange={(v) => updatePriceField('baseFare', v)}
         />
 
-        {draft.dayPassEnabled && (
-          <FarePaperNumberField
-            fieldKey={`${modelId}_day`}
-            label="Day Pass"
-            prefix="$"
-            value={draftP.dayPassPrice}
-            originalValue={origP.dayPassPrice}
-            editMode={editMode}
-            min={3}
-            max={40}
-            decimals={2}
-            compact
-            scrubFlash={flashKey === `${modelId}_day`}
-            onChange={(v) => updatePriceField('dayPassPrice', v)}
-          />
+        {(draft.dayPassEnabled || hasWeekly || hasMonthly || Boolean(draft.annualPassEnabled)) && (
+          <div className="grid grid-cols-2 gap-x-2.5">
+            {draft.dayPassEnabled && (
+              <FarePaperNumberField
+                fieldKey={`${modelId}_day`}
+                label="Day"
+                prefix="$"
+                value={draftP.dayPassPrice}
+                originalValue={origP.dayPassPrice}
+                editMode={editMode}
+                min={3}
+                max={40}
+                decimals={2}
+                compact
+                scrubFlash={flashKey === `${modelId}_day`}
+                onChange={(v) => updatePriceField('dayPassPrice', v)}
+              />
+            )}
+
+            {hasWeekly && (
+              <FarePaperNumberField
+                fieldKey={`${modelId}_weekly`}
+                label="Weekly"
+                prefix="$"
+                value={draftP.weeklyPassPrice}
+                originalValue={origP.weeklyPassPrice}
+                editMode={editMode}
+                min={10}
+                max={150}
+                decimals={2}
+                compact
+                scrubFlash={flashKey === `${modelId}_weekly`}
+                onChange={(v) => updatePriceField('weeklyPassPrice', v)}
+              />
+            )}
+
+            {hasMonthly && (
+              <FarePaperNumberField
+                fieldKey={`${modelId}_monthly`}
+                label="Monthly"
+                prefix="$"
+                value={draftP.monthlyPassPrice}
+                originalValue={origP.monthlyPassPrice}
+                editMode={editMode}
+                min={40}
+                max={400}
+                decimals={2}
+                compact
+                scrubFlash={flashKey === `${modelId}_monthly`}
+                onChange={(v) => updatePriceField('monthlyPassPrice', v)}
+              />
+            )}
+
+            {Boolean(draft.annualPassEnabled) && (
+              <FarePaperNumberField
+                fieldKey={`${modelId}_annual`}
+                label="Annual"
+                prefix="$"
+                value={draftP.annualPassPrice ?? 1480}
+                originalValue={origP.annualPassPrice ?? 1480}
+                editMode={editMode}
+                min={200}
+                max={5000}
+                decimals={0}
+                compact
+                scrubFlash={flashKey === `${modelId}_annual`}
+                onChange={(v) => updatePriceField('annualPassPrice', v)}
+              />
+            )}
+          </div>
         )}
 
-        {hasWeekly && (
-          <FarePaperNumberField
-            fieldKey={`${modelId}_weekly`}
-            label="Weekly Pass"
-            prefix="$"
-            value={draftP.weeklyPassPrice}
-            originalValue={origP.weeklyPassPrice}
-            editMode={editMode}
-            min={10}
-            max={150}
-            decimals={2}
-            compact
-            scrubFlash={flashKey === `${modelId}_weekly`}
-            onChange={(v) => updatePriceField('weeklyPassPrice', v)}
-          />
-        )}
-
-        {hasMonthly && (
-          <FarePaperNumberField
-            fieldKey={`${modelId}_monthly`}
-            label="Monthly Pass"
-            prefix="$"
-            value={draftP.monthlyPassPrice}
-            originalValue={origP.monthlyPassPrice}
-            editMode={editMode}
-            min={40}
-            max={400}
-            decimals={2}
-            compact
-            scrubFlash={flashKey === `${modelId}_monthly`}
-            onChange={(v) => updatePriceField('monthlyPassPrice', v)}
-          />
-        )}
-
-        {draft.fareCapMode !== 'none' && (
+        {draft.fareCapMode !== 'none' && draft.fareCapMode !== 'monthly_tiered' && (
           <FarePaperNumberField
             fieldKey={`${modelId}_cap`}
             label={
@@ -470,6 +621,72 @@ export const FareCityPage: React.FC<FareCityPageProps> = ({
             scrubFlash={flashKey === `${modelId}_cap`}
             onChange={(v) => updatePriceField('fareCapValue', v)}
           />
+        )}
+
+        {draft.fareCapMode === 'monthly_tiered' && (
+          <div className="pt-0.5 space-y-0.5">
+            <div className="text-[8.5px] font-extrabold uppercase tracking-wider text-stone-600 px-0.5">
+              Tiered Monthly Discount
+            </div>
+            <div className="grid grid-cols-2 gap-x-2.5">
+              <FarePaperNumberField
+                fieldKey={`${modelId}_t1_spend`}
+                label="Tier 1 After"
+                prefix="$"
+                value={draftP.tier1SpendThreshold ?? 100}
+                originalValue={origP.tier1SpendThreshold ?? 100}
+                editMode={editMode}
+                min={20}
+                max={300}
+                decimals={0}
+                compact
+                scrubFlash={flashKey === `${modelId}_t1_spend`}
+                onChange={(v) => updatePriceField('tier1SpendThreshold', v)}
+              />
+              <FarePaperNumberField
+                fieldKey={`${modelId}_t1_pct`}
+                label="Tier 1 Off"
+                suffix="%"
+                value={draftP.tier1DiscountPct ?? 20}
+                originalValue={origP.tier1DiscountPct ?? 20}
+                editMode={editMode}
+                min={5}
+                max={90}
+                decimals={0}
+                compact
+                scrubFlash={flashKey === `${modelId}_t1_pct`}
+                onChange={(v) => updatePriceField('tier1DiscountPct', v)}
+              />
+              <FarePaperNumberField
+                fieldKey={`${modelId}_t2_spend`}
+                label="Tier 2 After"
+                prefix="$"
+                value={draftP.tier2SpendThreshold ?? 150}
+                originalValue={origP.tier2SpendThreshold ?? 150}
+                editMode={editMode}
+                min={40}
+                max={500}
+                decimals={0}
+                compact
+                scrubFlash={flashKey === `${modelId}_t2_spend`}
+                onChange={(v) => updatePriceField('tier2SpendThreshold', v)}
+              />
+              <FarePaperNumberField
+                fieldKey={`${modelId}_t2_pct`}
+                label="Tier 2 Off"
+                suffix="%"
+                value={draftP.tier2DiscountPct ?? 50}
+                originalValue={origP.tier2DiscountPct ?? 50}
+                editMode={editMode}
+                min={10}
+                max={100}
+                decimals={0}
+                compact
+                scrubFlash={flashKey === `${modelId}_t2_pct`}
+                onChange={(v) => updatePriceField('tier2DiscountPct', v)}
+              />
+            </div>
+          </div>
         )}
       </div>
 
@@ -639,6 +856,89 @@ export const FareCityPage: React.FC<FareCityPageProps> = ({
           />
         </div>
       )}
+
+      {modelId === 'zurich' && (() => {
+        const zc = clampZurichZoneCount(draftP.zurichZoneCount ?? 4);
+        const draftPrem = normalizeZurichPremiumZones(draftP.zurichPremiumZones, draftP.zurichDoubleCore, zc);
+        return (
+        <div className="shrink-0 space-y-0.5">
+          <FarePaperSectionTitle note={`${zc} zones · ${draftPrem.length} ★ (+1) · co-fare ON`}>
+            Zone Grid &amp; Short-Hop
+          </FarePaperSectionTitle>
+          <FarePaperNumberField
+            fieldKey="zurich_zurichExtraZoneFee"
+            label="Extra Zone Fee"
+            sublabel="Added per additional zone"
+            prefix="$"
+            value={draftP.zurichExtraZoneFee ?? 1.2}
+            originalValue={origP.zurichExtraZoneFee ?? 1.2}
+            editMode={editMode}
+            min={0.25}
+            max={6.0}
+            decimals={2}
+            compact
+            scrubFlash={flashKey === 'zurich_zurichExtraZoneFee'}
+            onChange={(v) => updatePriceField('zurichExtraZoneFee', v)}
+          />
+          <FareInkCheckbox
+            fieldKey="zurich_zurichShortHopEnabled"
+            label="Short-Hop Timed Ticket"
+            sublabel="Cheaper quick local ride"
+            checked={draftP.zurichShortHopEnabled ?? true}
+            originalChecked={origP.zurichShortHopEnabled ?? true}
+            editMode={editMode}
+            scrubFlash={flashKey === 'zurich_zurichShortHopEnabled'}
+            onToggle={() =>
+              onUpdateDraft((prev) => ({
+                ...prev,
+                activeFareModel: 'zurich',
+                regionalCoFare: true,
+                fareModelPricing: {
+                  ...prev.fareModelPricing,
+                  zurich: {
+                    ...resolveModelPricing(prev, 'zurich'),
+                    zurichShortHopEnabled: !(resolveModelPricing(prev, 'zurich').zurichShortHopEnabled ?? true),
+                  },
+                },
+              }))
+            }
+          />
+          {(draftP.zurichShortHopEnabled ?? true) && (
+            <div className="grid grid-cols-2 gap-x-2.5 pl-4">
+              <FarePaperNumberField
+                fieldKey="zurich_zurichShortHopPrice"
+                label="Price"
+                prefix="$"
+                value={draftP.zurichShortHopPrice ?? 2.6}
+                originalValue={origP.zurichShortHopPrice ?? 2.6}
+                editMode={editMode}
+                min={0.5}
+                max={8.0}
+                decimals={2}
+                compact
+                scrubFlash={flashKey === 'zurich_zurichShortHopPrice'}
+                onChange={(v) => updatePriceField('zurichShortHopPrice', v)}
+              />
+              <FarePaperNumberField
+                fieldKey="zurich_zurichShortHopMinutes"
+                label="Window"
+                suffix=" min"
+                value={clampZurichShortHopMinutes(draftP.zurichShortHopMinutes ?? 30)}
+                originalValue={clampZurichShortHopMinutes(origP.zurichShortHopMinutes ?? 30)}
+                editMode={editMode}
+                min={15}
+                max={60}
+                step={5}
+                decimals={0}
+                compact
+                scrubFlash={flashKey === 'zurich_zurichShortHopMinutes'}
+                onChange={(v) => updatePriceField('zurichShortHopMinutes', clampZurichShortHopMinutes(v))}
+              />
+            </div>
+          )}
+        </div>
+        );
+      })()}
     </div>
   );
 };

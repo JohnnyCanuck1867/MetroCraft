@@ -8,6 +8,7 @@ import {
   LondonRingPreview,
   OverlayMode,
   TILE_SIZE,
+  ZurichZonePreview,
   isDividedTwoTileRoadTier,
   isSurfaceRoadTier,
 } from '../../types/game';
@@ -36,6 +37,7 @@ export interface RenderOptions {
   selectedStopRef?: { routeId: string; stopId: string } | null;
   hoveredStopClusterId?: string | null;
   londonRingPreview?: LondonRingPreview | null;
+  zurichZonePreview?: ZurichZonePreview | null;
 }
 
 export interface RenderBounds {

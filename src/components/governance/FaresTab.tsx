@@ -5,6 +5,7 @@ import {
   LondonRingPreview,
   PassPolicy,
   PaymentMethodsPolicy,
+  ZurichZonePreview,
 } from '../../types/game';
 import { NumericInput } from '../NumericInput';
 import { HardSwitchKey, RockerSwitch } from '../console/ConsolePrimitives';
@@ -38,6 +39,11 @@ interface FaresTabProps {
   onToggleSandboxTabs?: () => void;
   onCloseModal?: () => void;
   onPreviewLondonMap?: (preview: LondonRingPreview) => void;
+  onPreviewZurichMap?: (preview: ZurichZonePreview) => void;
+  showLondonRingOverlay?: boolean;
+  onToggleLondonRingOverlay?: () => void;
+  showZurichZoneOverlay?: boolean;
+  onToggleZurichZoneOverlay?: () => void;
 }
 
 export const FaresTab: React.FC<FaresTabProps> = ({
@@ -49,6 +55,11 @@ export const FaresTab: React.FC<FaresTabProps> = ({
   onToggleSandboxTabs,
   onCloseModal,
   onPreviewLondonMap,
+  onPreviewZurichMap,
+  showLondonRingOverlay,
+  onToggleLondonRingOverlay,
+  showZurichZoneOverlay,
+  onToggleZurichZoneOverlay,
 }) => {
   if (gameState.gameMode === 'sandbox') {
     return (
@@ -61,6 +72,11 @@ export const FaresTab: React.FC<FaresTabProps> = ({
         onToggleSandboxTabs={onToggleSandboxTabs}
         onCloseModal={onCloseModal}
         onPreviewLondonMap={onPreviewLondonMap}
+        onPreviewZurichMap={onPreviewZurichMap}
+        showLondonRingOverlay={showLondonRingOverlay}
+        onToggleLondonRingOverlay={onToggleLondonRingOverlay}
+        showZurichZoneOverlay={showZurichZoneOverlay}
+        onToggleZurichZoneOverlay={onToggleZurichZoneOverlay}
       />
     );
   }

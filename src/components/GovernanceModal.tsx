@@ -6,6 +6,7 @@ import {
   LondonRingPreview,
   RouteScheduleByDay,
   TransitRoute,
+  ZurichZonePreview,
 } from '../types/game';
 import {
   BookOpen,
@@ -60,6 +61,11 @@ interface GovernanceModalProps {
   onToast: (msg: string) => void;
   hiddenForMapPreview?: boolean;
   onPreviewLondonMap?: (preview: LondonRingPreview) => void;
+  onPreviewZurichMap?: (preview: ZurichZonePreview) => void;
+  showLondonRingOverlay?: boolean;
+  onToggleLondonRingOverlay?: () => void;
+  showZurichZoneOverlay?: boolean;
+  onToggleZurichZoneOverlay?: () => void;
 }
 
 export const GovernanceModal: React.FC<GovernanceModalProps> = ({
@@ -79,6 +85,11 @@ export const GovernanceModal: React.FC<GovernanceModalProps> = ({
   onToast,
   hiddenForMapPreview = false,
   onPreviewLondonMap,
+  onPreviewZurichMap,
+  showLondonRingOverlay,
+  onToggleLondonRingOverlay,
+  showZurichZoneOverlay,
+  onToggleZurichZoneOverlay,
 }) => {
   const [activeTab, setActiveTab] = useState<GovernanceTab>(initialTab);
   const [openHelpKey, setOpenHelpKey] = useState<string | null>(null);
@@ -262,6 +273,11 @@ export const GovernanceModal: React.FC<GovernanceModalProps> = ({
                 onToggleSandboxTabs={() => setShowSandboxFareTabs((v) => !v)}
                 onCloseModal={requestClose}
                 onPreviewLondonMap={onPreviewLondonMap}
+                onPreviewZurichMap={onPreviewZurichMap}
+                showLondonRingOverlay={showLondonRingOverlay}
+                onToggleLondonRingOverlay={onToggleLondonRingOverlay}
+                showZurichZoneOverlay={showZurichZoneOverlay}
+                onToggleZurichZoneOverlay={onToggleZurichZoneOverlay}
               />
             )}
 

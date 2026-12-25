@@ -503,7 +503,8 @@ export type FareCapMode =
   | 'weekly_rides'
   | 'weekly_spend'
   | 'monthly_rides'
-  | 'monthly_spend';
+  | 'monthly_spend'
+  | 'monthly_tiered';
 
 export interface PaymentMethodsPolicy {
   cash: boolean;
@@ -526,7 +527,13 @@ export interface FareModelPricing {
   dayPassPrice: number;
   weeklyPassPrice: number;
   monthlyPassPrice: number;
+  annualPassPrice?: number;
   fareCapValue: number;
+  // 2-tier monthly spend discounts (Beijing / Shanghai style)
+  tier1SpendThreshold?: number;
+  tier1DiscountPct?: number;
+  tier2SpendThreshold?: number;
+  tier2DiscountPct?: number;
   // Sydney mode-tiered multipliers relative to baseFare
   busMultiplier?: number;
   streetcarMultiplier?: number;
@@ -541,6 +548,16 @@ export interface FareModelPricing {
   londonZoneRadii?: number[];
   londonExtraZoneFee?: number;
   londonFlatBusFare?: boolean;
+  // Zurich municipal zone-grid (ZVV-style unified ticket)
+  zurichZoneCount?: number;
+  zurichZoneAssignments?: Record<string, number>;
+  zurichCoreWardId?: string;
+  zurichDoubleCore?: boolean;
+  zurichPremiumZones?: number[];
+  zurichExtraZoneFee?: number;
+  zurichShortHopEnabled?: boolean;
+  zurichShortHopPrice?: number;
+  zurichShortHopMinutes?: number;
 }
 
 export interface LuxSubsidyMonthRecord {
@@ -571,20 +588,37 @@ export interface LondonRingPreview {
   centerY: number;
 }
 
+export interface ZurichZonePreview {
+  liveAssignments: Record<string, number>;
+  draftAssignments: Record<string, number>;
+  zoneCount: number;
+  coreWardId?: string;
+  doubleCore: boolean;
+  premiumZones: number[];
+}
+
 export interface FareNotebookSnapshot {
   activeFareModel: FareModelId;
   baseFare: number;
   transferPolicy: 'timed2h' | 'per_board';
+  transferWindowMinutes?: number;
+  maxFreeTransfers?: number;
   regionalCoFare: boolean;
   paymentMethods: PaymentMethodsPolicy;
   smartcardName?: string;
   passPolicy: PassPolicy;
   dayPassEnabled: boolean;
+  annualPassEnabled?: boolean;
   dayPassPrice: number;
   weeklyPassPrice: number;
   monthlyPassPrice: number;
+  annualPassPrice?: number;
   fareCapMode: FareCapMode;
   fareCapValue: number;
+  tier1SpendThreshold?: number;
+  tier1DiscountPct?: number;
+  tier2SpendThreshold?: number;
+  tier2DiscountPct?: number;
   fareTransitionNotice: FareTransitionNotice;
   fareModelPricing: Partial<Record<FareModelId, Partial<FareModelPricing>>>;
 }
@@ -783,8 +817,16 @@ export interface GameState {
   fareCapValue: number;
   activeFareModel?: FareModelId;
   smartcardName?: string;
+  transferWindowMinutes?: number;
+  maxFreeTransfers?: number;
   dayPassEnabled?: boolean;
+  annualPassEnabled?: boolean;
   dayPassPrice?: number;
+  annualPassPrice?: number;
+  tier1SpendThreshold?: number;
+  tier1DiscountPct?: number;
+  tier2SpendThreshold?: number;
+  tier2DiscountPct?: number;
   fareTransitionNotice?: FareTransitionNotice;
   fareModelPricing?: Partial<Record<FareModelId, Partial<FareModelPricing>>>;
   pendingFareChange?: PendingFareChange | null;

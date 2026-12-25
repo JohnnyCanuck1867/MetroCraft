@@ -3,9 +3,9 @@ From: AISTUDIO_LAPTOP
 # HANDOFF.md — Session Handoff
 
 - **App Version:** `Beta 1.13.8` (`1.13.8`, single source in `src/version.ts`)
-- **Last Session Focus:** **Fare Policy Notebook Batch 2 — `Luxembourg` + `London`** (`Beta 1.13.8`, `AISTUDIO_LAPTOP`).
-- **Current Build Status:** `compile_applet` (`npm run build`) and `lint_applet` (`tsc --noEmit`) both passed cleanly. `npx tsx -e` unit checks passed for notice lock, London radii clamping, fare metrics, and exact 1-month lagged Luxembourg grant timeline.
-- **Immediate Next Step:** Visual check of Luxembourg Subsidy Ledger + London Zone Map / main-map preview; awaiting `"Go"` for **Zurich** (postponed Batch 3) or **Portlands population-proximity merge rule**.
+- **Last Session Focus:** **Batch B — FareCraft UX Polish** (`Beta 1.13.8`, `AISTUDIO_MOBILE`).
+- **Current Build Status:** `compile_applet` (`npm run build`), `lint_applet` (`tsc --noEmit`), and sample receipt / 8-digit serial checks (`RECEIPT_CHECKS_OK`) passed cleanly.
+- **Immediate Next Step:** User visual check on top-edge tabs, Help page 2, escalating pen jiggle, torn thermal Sample Receipt (`#XXXXXXXX`), London Page 14 parity, and Analytics `Fare Zones` toggle — then awaiting `"Go"` to plan **Batch 4 (`Custom` Fare Builder + Named Blueprints & History Archive)**.
 
 ---
 
@@ -337,3 +337,189 @@ From: AISTUDIO_LAPTOP
 - **Watchlist (`> 1,000` lines):** `src/App.tsx` (`1,190`), `src/engine/city/neighbourhoodGen.ts` (`1,161`), `src/engine/city/neighbourhoodHelpers.ts` (`1,134`), `src/types/game.ts` (`1,037`), `src/engine/fareModels.ts` (`1,013`), `src/components/governance/fares/FareNotebook.tsx` (`992`).
 - **Immediate Next Step:** Await user choice for Batch 3 (**Zurich**, **Custom**, global fare additions such as Japan/Korea/China/India, and/or Universal transfer window & concession tiers).
 
+---
+
+## Appended Batch — Fare Policy Notebook Batch 3A: Universal Settings Additions (`Beta 1.13.8`, `AISTUDIO_MOBILE`)
+- **Scope:** Folded the three minor global variants directly into **Pages 02–03** (`Universal Fare Settings` / `Caps & Notice Period`) and existing city pricing pages (kept book at `15` pages; Budget mode untouched).
+- **Modified Files & Line Counts:**
+  - `src/types/game.ts` (`1,060` lines — **> 1,000 watch**): Added `'monthly_tiered'` to `FareCapMode`; added optional `annualPassEnabled`, `annualPassPrice`, `transferWindowMinutes`, `maxFreeTransfers`, `tier1SpendThreshold`, `tier1DiscountPct`, `tier2SpendThreshold`, and `tier2DiscountPct` on `FareModelPricing`, `FareNotebookSnapshot`, and `GameState`.
+  - `src/utils/storage.ts` (`805` lines): Normalized/persisted Batch 3A optional fields with safe bounds (`transferWindowMinutes` `30..240` default `120`, `maxFreeTransfers` `0..5` default `0`).
+  - `src/engine/fareModels.ts` (`1,205` lines — **> 1,000 watch, approaching `1,250` split trigger!**): Added preset defaults (`luxembourg` zeroed), `TRANSFER_WINDOW_MIN_MINUTES`/`MAX`, `formatTransferWindow`, `parseTransferWindow`; updated `resolveModelPricing`, `snapshotFromGameState`, `syncComparableFaresOnSave`, `applyFareSnapshotToGameState`, `summarizeDraftChanges`, and `computeEffectiveFareMetrics` (Annual Pass lift + pass revenue, timed window scaling around `120m = 0.78`, `0–5` free-transfer count mode, 2-tier monthly spend discount with top-level field precedence over `fareModelPricing`, and Luxembourg automatically ignoring Annual/Tiered at `$0.00`).
+  - `src/components/governance/fares/FareInkFields.tsx` (`607` lines): Added `FarePaperDurationField` (`H:MM`, `0:30–4:00`) using the same black → faded red → `#1d4ed8` blue ink lifecycle and local focus buffer.
+  - `src/components/governance/fares/FareGeneralPage.tsx` (`509` lines): Switched **Passes Offered** to a `2×2` grid adding **Annual**; upgraded **Transfers** to **Timed Window** (`"Uncheck for transfer count (0 = per board)"`) swapping nested `Duration` (`0:30–4:00`) vs `Max Free Transfers` (`0–5`); added **Tiered Monthly Discount** as the 6th radio option on Page 03.
+  - `src/components/governance/fares/FareCityPage.tsx` (`755` lines): Compacted passes into a `2`-column grid adding **Annual Pass**, added 2-row **Tiered Monthly Discount** (`Tier 1/2 After $` & `Off %`) when `monthly_tiered` is selected, and added a note on Luxembourg's Subsidy Ledger when either is enabled.
+  - `src/components/governance/fares/FareNotebook.tsx` (`1,032` lines — **> 1,000 watch**): Added Batch 3A sync deps, eraser revert cases (`pass_annual`, `transfer_window`, `max_free_transfers`, `*_annual`, `*_t1_*`, `*_t2_*`), and `handleActivateCityModel` top-level syncing.
+- **Verification:** `compile_applet`, `lint_applet` (`tsc --noEmit`), and `npx tsx -e` unit checks all passed (`ALL_3A_CHECKS_OK`: `mBase: 2.968`, `mAnnual: 3.038`, `mShortWin: 0.855`, `mLongWin: 0.68`, `mBoard2: 0.896`, `mTier: 0.922`, `mTierSteeper: 0.88`, `mLux: 0`). Fixed a shadowing bug caught by the unit test where `fareModelPricing[model].tier*` was read before top-level `src.tier*`.
+- **Watchlist (`> 1,000` lines):** **`src/engine/fareModels.ts` (`1,205` — near `1,250` split trigger)**, `src/App.tsx` (`1,190`), `src/engine/city/neighbourhoodGen.ts` (`1,161`), `src/engine/city/neighbourhoodHelpers.ts` (`1,134`), `src/types/game.ts` (`1,060`), `src/components/governance/fares/FareNotebook.tsx` (`1,032`).
+- **Immediate Next Step:** User visual check on Pages 02–03 and city pricing pages; awaiting `"Go"` for **Batch 3B (`Zurich` – Municipal Zone-Grid)** (note: splitting `fareModels.ts` before adding Zurich/Custom is recommended).
+
+---
+
+## Appended Batch — Pure-Move Split of `src/engine/fareModels.ts` (`Beta 1.13.8`, `AISTUDIO_MOBILE`)
+- **Scope:** Pure code move only (zero behaviour changes); barrel re-exports retained in `src/engine/fareModels.ts` so zero external imports changed.
+- **New & Modified Files:**
+  - `src/engine/fares/farePresets.ts` (**New**, `319` lines): `Batch1FareModelId`, `FareModelPreset`, `DEFAULT_TRANSITION_NOTICE`, `TRANSITION_NOTICE_OPTIONS`, `FARE_MODEL_PRESETS`, `BATCH1_CITY_IDS`, `LONDON_MIN_RING_RADIUS`/`MAX`/`GAP`, `getDefaultLondonRadii`, `normalizeLondonRadii`, `getLondonZoneCenter`, `getModelLabel`, `getDefaultPricingForModel`.
+  - `src/engine/fares/fareHelpers.ts` (**New**, `200` lines): `LUX_BASE_GRANT_PER_RIDER`, `getMonthKeyFromDay`, `formatMonthKeyLabel`, `computeLuxembourgMonthlyGrant`, `ensureLuxSubsidyState`, `recordDailyLuxMetrics`, `closeAndRollLuxMonth`, `payoutLuxMonthGrant`, `isLuxNoticeLocked`, `roundToNickel`, `TRANSFER_WINDOW_MIN_MINUTES`/`MAX`, `formatTransferWindow`, `parseTransferWindow`, `formatGameDateShort`, `getNextFirstOfMonthDay`, `computeEffectiveFareDay`.
+  - `src/engine/fareModels.ts` (`1,205` → **`714` lines**): Keeps `resolveModelPricing`, `snapshotFromGameState`, `cloneSnapshot`, `syncComparableFaresOnSave`, `EffectiveFareMetrics`, `computeEffectiveFareMetrics`, `FareImpactProjection`, `projectFareImpact`, `applyFareSnapshotToGameState`, `summarizeDraftChanges`, and `buildPendingFareChange`, plus `export *` from both new modules.
+- **Verification:** `compile_applet`, `lint_applet` (`tsc --noEmit`), and `npx tsx -e` parity check (`SPLIT_PARITY_OK`) all passed identically against Batch 3A baselines.
+- **Watchlist (`> 1,000` lines):** `src/App.tsx` (`1,190`), `src/engine/city/neighbourhoodGen.ts` (`1,161`), `src/engine/city/neighbourhoodHelpers.ts` (`1,134`), `src/types/game.ts` (`1,060`), `src/components/governance/fares/FareNotebook.tsx` (`1,032`). (`fareModels.ts` cleared!)
+- **Immediate Next Step:** User verification gate for pure-move split; awaiting `"Go"` for **Batch 3B (`Zurich` – Municipal Zone-Grid)**.
+
+---
+
+## Appended Batch — Fare Policy Notebook Batch 3B: `Zurich` (`ZVV` Municipal Zone-Grid) (`Beta 1.13.8`, `AISTUDIO_MOBILE`)
+- **Scope:** Added 3-page **`Zurich`** tab (`15` → **`18` pages**: `Overview`, interactive tap-to-paint `Zone Grid Map`, `Prices & Short-Hop`) in Sandbox Fare Policy Notebook; Budget mode untouched; Canadian English copy.
+- **New & Modified Files (Line Counts):**
+  - `src/engine/fares/zurichZones.ts` (**New**, `296` lines): `ZURICH_MIN_ZONES` (`4`), `ZURICH_MAX_ZONES` (`5`), `ZURICH_SHORT_HOP_MIN_MINUTES` (`15`)/`MAX` (`60`), `ZURICH_ZONE_SWATCHES`, `clampZurichZoneCount`, `clampZurichShortHopMinutes`, `getZurichCoreWardId`, `autoSeedZurichZones` (Zone 1 city-centre core + balanced angular outer regional wedges; islands join nearest coastal block), `normalizeZurichAssignments`, `areZurichAssignmentsEqual`, `computeZurichTripZoneStats` (`doubleCore` counts Zone 1 as 2 zones = **`+1` zone**, not `2×` total fare), and `getZurichZoneLabelCentroid`.
+  - `src/components/governance/fares/FareZurichMap.tsx` (**New**, `483` lines): Upright `4:3` cream-paper canvas mirroring `FareLondonMap`, zone-tinted neighbourhood polygons, crisp zone seams, `DT · 2×` landmark stamp, tap-to-paint `[Z1]..[Zn]` brushes (edit mode), `Zones: 4 · 5`, `Auto` reset, bottom-left **`Live`** diff outlines (dashed red / solid blue), and bottom-right **`Preview on Map`** button.
+  - `src/engine/render/renderZurichZonePreview.ts` (**New**, `192` lines): Live interactive map overlay with cached `GRID_W×GRID_H` tint canvas, white-cased zone seams, dashed red / solid blue changed-ward outlines, `Zone N` centroid badges, and `City Centre · +1 Zone` pill on core ward when `doubleCore` is active.
+  - `src/types/game.ts` (`1,077` lines — **> 1,000 watch**): Added Zurich fields on `FareModelPricing` and exported `ZurichZonePreview`.
+  - `src/engine/fares/farePresets.ts` (`373` lines): Added `'zurich'` to `Batch1FareModelId`, `BATCH1_CITY_IDS`, `FARE_MODEL_PRESETS`, and `getDefaultPricingForModel`.
+  - `src/engine/fares/fareHelpers.ts` (`205` lines): Added `isZurichCoFareLocked`.
+  - `src/engine/fareModels.ts` (`846` lines): Re-exported `zurichZones`; added Zurich support to `resolveModelPricing`, `snapshotFromGameState`, `cloneSnapshot`, `syncComparableFaresOnSave`, `computeEffectiveFareMetrics` (unified ticket locks `regionalBonus = 1.012`, `+1` core zone math, optional timed Short-Hop ticket blend), `applyFareSnapshotToGameState` (forces `regionalCoFare = true`), `projectFareImpact` (optional `zurichContext`), and `summarizeDraftChanges` (`zurich_*` keys).
+  - `src/engine/render/renderUtils.ts` (`467` lines) & `src/engine/renderer.ts` (`65` lines): Added `zurichZonePreview` option and rendered `renderZurichZonePreview`.
+  - `src/components/governance/fares/FareGeneralPage.tsx` (`521` lines): Auto-locked **`Regional Rail Co-Fare`** checkbox ON & disabled (`"Included in Zurich unified zone ticket"`) when Zurich is active.
+  - `src/components/governance/fares/FareCityPage.tsx` (`944` lines): Added Zurich Page 1 hint, Page 2 `<FareZurichMap />`, and Page 3 `Zurich Prices & Short-Hop` (`Extra Zone Fee`, `City Centre counts as 2 zones (+1 zone)`, `Short-Hop Timed Ticket` + `Price` `$` & `Window` `15–60 min`).
+  - `src/components/governance/fares/FareNotebook.tsx` (`1,109` lines — **> 1,000 watch**): Expanded `BOOK_PAGES` (`15` → **`18`**) & `NOTEBOOK_TABS` (`7` tabs), added Zurich eraser revert handlers, forced `regionalCoFare = true` on Zurich activation/stamp, passed `gameState` as `zurichContext` to `projectFareImpact`, and wired `onPreviewZurichMap`.
+  - `src/components/governance/FaresTab.tsx` (`379` lines) & `src/components/GovernanceModal.tsx` (`380` lines): Forwarded `onPreviewZurichMap`.
+  - `src/App.tsx` (`1,220` lines — **> 1,000 watch, near `1,250` split trigger!**): Added `zurichZonePreview` state, `hiddenForMapPreview` guard, canvas option, clear-on-close, and floating legend + `← Back to Fare Policy` chip.
+- **Verification:** `compile_applet`, `lint_applet` (`tsc --noEmit`), and `npx tsx -e` (`ALL_3B_CHECKS_OK`: `avgExtraOff: 0.5`, `avgExtraOn: 1.17`, `mBaseFare: 3.369`, `mCoreFare: 3.835`, `mShortFare: 3.641`, `mShortPax: 1.2`, `mCorePax: 1.18`, co-fare lock enforced, Batch 3A annual pass regression clean).
+- **Watchlist (`> 1,000` lines):** **`src/App.tsx` (`1,220` — near `1,250` split trigger)**, `src/engine/city/neighbourhoodGen.ts` (`1,161`), `src/engine/city/neighbourhoodHelpers.ts` (`1,134`), `src/components/governance/fares/FareNotebook.tsx` (`1,109`), `src/types/game.ts` (`1,077`).
+- **Immediate Next Step:** User visual check on Zurich (`Pages 16–18`), locked co-fare, and live zone preview; awaiting `"Go"` for **Batch 4 (`Custom` Fare Builder)**. (Consider splitting `src/App.tsx` as its own pure-move batch soon.)
+
+---
+
+## Appended Batch — Fare Policy Notebook Cover Art & Semi-Gloss Finish (`Beta 1.13.8`, `AISTUDIO_MOBILE`)
+- **Modified File:** `src/components/governance/fares/FareNotebook.tsx` (`1,109` → `1,130` lines — **> 1,000 watch**).
+- **Change:** Replaced the closed-cover navy placeholder inside `!isOpen` with `/assets/aistudio/FareCraft-1_b014c154.png` (`h-[456px]`, `pl-[12px]` left coil clearance on `bg-black` spine strip, `object-contain` for zero edge clipping) plus layered semi-gloss laminate sheen (diagonal reflection, upper-right overhead highlight, spine crease shadow & hinge strip, top gloss lip, subtle corner vignette), nudged vertical side-tab labels from `text-[9.5px] py-1` to `text-[8.5px] py-0.5` so `Luxembourg` fits comfortably, and shortened the gunmetal LCD label from `Current Fare Model:` to `Current Model:` to prevent mobile truncation.
+- **Verification:** `compile_applet` and `lint_applet` (`tsc --noEmit`) passed cleanly.
+- **Immediate Next Step:** User visual check on the semi-gloss closed cover; awaiting `"Go"` for **Batch 4 (`Custom` Fare Builder)** or `src/App.tsx` pure-move split.
+
+---
+
+## Appended Batch — Zurich Open-Ended Custom Zones, Gold Star Stickers & Page 18 Polish (`Beta 1.13.8`, `AISTUDIO_MOBILE`)
+- **Scope:** Upgraded Zurich `Pages 17–18` with open-ended custom zones (`1..50`, `Auto` stays `4`/`5`), blank-start zone building with locking / double-tap clear / `Done` leftover sweep, draggable reusable metallic gold star sticker for multi-zone Premium `+1` selection (with hover glow + `Reset`), balanced centred saved rows (no horizontal scroll), and Page 18 narrow-phone polish. Budget mode untouched; version stays **`Beta 1.13.8`**.
+- **Modified Files (Line Counts):**
+  - `src/types/game.ts` (`1,079` — **> 1,000 watch**): Added `zurichPremiumZones?: number[]` on `FareModelPricing` and `premiumZones: number[]` on `ZurichZonePreview`.
+  - `src/engine/fares/zurichZones.ts` (`468`): Added `ZURICH_MIN_ZONES` (`1`), `ZURICH_MAX_ZONES` (`50`), `getZurichZoneSwatch` (hand-tuned `1..5` + cached golden-angle HSL for `6+`), `normalizeZurichPremiumZones`, `areZurichPremiumZonesEqual`, `buildBalancedZoneRows`, `createBlankZurichAssignments`, `countUnassignedZurichWards`, `finalizeUnassignedZurichZones`, `allowUnassigned` option in `normalizeZurichAssignments`, and multi-zone `computeZurichTripZoneStats`.
+  - `src/engine/fares/farePresets.ts` (`377`) & `src/engine/fareModels.ts` (`882`): Wired `zurichPremiumZones` default/clone/resolve/sync/metrics/diff (`zurichDoubleCore` stays synced to `premiumZones.length > 0` for backward compatibility).
+  - `src/components/governance/fares/FareZurichMap.tsx` (`988`): Clean 2-row edit toolbar (`Auto 4`, `Auto 5`, `Custom (Blank)`, `+ Add Zone`, `Done`), `380ms` double-tap to clear active zone's locked wards back to `0`, uniform `w-[42px]` chips (`flex-wrap` in edit mode, `buildBalancedZoneRows(zoneCount, 5)` centred in saved mode), `GoldStarStickerSvg` (die-cut foil in edit mode) vs `GoldStarInkSvg` (flat gold ink + `#1c1917` keyline stroke in saved mode), draggable reusable gold star sticker with map/chip hit-testing + warm gold hover glow, and `Reset` button.
+  - `src/engine/render/renderZurichZonePreview.ts` (`208`): Uses `getZurichZoneSwatch`, skips blank (`0`) tiles, and draws `#1c1917`-stroked gold stars + `(+1)` directly on every premium zone badge.
+  - `src/components/governance/fares/FareCityPage.tsx` (`953`): Wired atomic `onChangeCustomZones` & `onChangePremiumZones` on Page 17; removed `City Centre counts as 2 zones (+1 zone)` checkbox from Page 18; removed `inlineSublabel` on `Short-Hop Timed Ticket`; shortened 2-col pass labels to `Day`, `Weekly`, `Monthly`, `Annual` so `$` no longer overlaps on narrow phones.
+  - `src/components/governance/fares/FareNotebook.tsx` (`1,177` — **> 1,000 watch**): Wired `zurich_zurichPremiumZones` revert/activate/preview, guarded `approveWithStamp` against explicit unassigned (`0`) custom wards, and passed `onNotify={onToast}` to `FareCityPage`.
+  - `src/App.tsx` (`1,222` — **> 1,000 watch, near `1,250` split trigger**): Updated floating `zurichZonePreview` pill to show premium `★` count.
+- **Verification:** `compile_applet`, `lint_applet` (`tsc --noEmit`), and `npx tsx -e` (`ALL_ZURICH_UPGRADE_CHECKS_OK`: balanced row grids `6..11`, `20` distinct swatches, `Done` sweep, `allowUnassigned`, multi-star zone stats ordering, and `summarizeDraftChanges` diff key) all passed cleanly.
+- **Watchlist (`> 1,000` lines):** **`src/App.tsx` (`1,222` — near `1,250` split trigger)**, `src/components/governance/fares/FareNotebook.tsx` (`1,177`), `src/engine/city/neighbourhoodGen.ts` (`1,161`), `src/engine/city/neighbourhoodHelpers.ts` (`1,134`), `src/types/game.ts` (`1,079`), `src/components/governance/fares/FareZurichMap.tsx` (`988`).
+- **Immediate Next Step:** User visual check on Zurich `Pages 17–18`; awaiting `"Go"` for **Batch 4 (`Custom` Fare Builder)** (or pure-move split of `src/App.tsx`).
+
+---
+
+## Appended Polish — Zurich Page 17 Unobstructed Map, Edit Borders & 3-Button Stack (`Beta 1.13.8`, `AISTUDIO_MOBILE`)
+- **Modified File:** `src/components/governance/fares/FareZurichMap.tsx` (`988` → `999` lines).
+- **Changes:**
+  - Removed overlaid `Live` and `Preview on Map` buttons from inside the map canvas (`max-h-[176px]`) so every neighbourhood (including coastal/island wards) is easy to tap.
+  - Edit mode now draws internal neighbourhood lines in crisp green ink (`rgba(22, 163, 74, 0.72)`, `lineWidth: 1.0`) and outer zone perimeters (`az !== wz`) in blue pen ink (`#1d4ed8`, `lineWidth: 1.5`); saved/view mode keeps faint grey internal lines and charcoal outer seams.
+  - `Show current zones` now draws only the dashed red outer borders of the current saved (`normLive`) zones when assignments differ — zero internal red/blue clutter inside a single zone.
+  - Replaced bottom sticker row with a 2-column strip: prompt + centred draggable metallic gold star sticker on the left, and a compact 3-button stack on the right (`Show current zones`, 2-line `Preview zones / on map`, and `Redo stickers`).
+- **Verification:** `compile_applet` and `lint_applet` (`tsc --noEmit`) passed cleanly.
+- **Watchlist (`> 1,000` lines):** `src/App.tsx` (`1,222` — near `1,250` split trigger), `src/components/governance/fares/FareNotebook.tsx` (`1,177`), `src/engine/city/neighbourhoodGen.ts` (`1,161`), `src/engine/city/neighbourhoodHelpers.ts` (`1,134`), `src/types/game.ts` (`1,079`). (`FareZurichMap.tsx` at `999`.)
+- **Immediate Next Step:** User visual check on Zurich Page 17; awaiting `"Go"` for **Batch 4 (`Custom` Fare Builder)** (or pure-move split of `src/App.tsx`).
+
+---
+
+## Appended Polish — BIC Pen Art, `Z1–Z12` Palette, Persistent Zone Overlay & Pending Plan Amending (`Beta 1.13.8`, `AISTUDIO_MOBILE`)
+- **Modified Files (Line Counts):**
+  - `src/engine/fares/zurichZones.ts` (`468` → `524`): Expanded hand-tuned cartographic palette through **`Z12`** (`Z5` violet `#6d28d9`, `Z6` coral `#b91c1c`, `Z7` rose/magenta `#be185d`, `Z8` slate cyan, `Z9` warm gold, `Z10` forest emerald, `Z11` rust, `Z12` indigo) + offset golden-angle sweep for `Z13+`.
+  - `src/components/governance/fares/FareToolArt.tsx` (`119` → `219`): Added translucent `BluePenSvg` (clear hexagonal barrel, dark blue inner ink cartridge with air gap/meniscus, warm brass tip cone, chrome point, blue cap & pocket clip) tucked **inside** the spiral coils.
+  - `src/components/governance/fares/FareZurichMap.tsx` (`999` → `1,024` — **> 1,000 watch**): Fixed stray red river/coastline seams in `Show current zones` (`la > 0 && la !== lw`, auto-off on `Custom (Blank)`), hid sticker prompt/buttons/`Redo stickers` in saved view (replaced with clean **`Show zones on play map`** persistent toggle; saved map grows to `max-h-[208px]`), and tightened edit-mode fit (`max-h-[152px]`, tighter toolbar gaps) so the gold star never clips behind the Stamp box on 2+ zone rows.
+  - `src/components/governance/fares/FareInkFields.tsx` (`608` → `662`): Added `PendingPreviewContext` rendering upcoming scheduled changes in **green ink** (`#15803d`) with subtle struck-through baseline when viewing `Show changes as of [date]`.
+  - `src/components/governance/fares/FareNotebook.tsx` (`1,177` → **`1,252` — `1,250` SPLIT TRIGGER**): Mounted `BluePenSvg` inside the coil spine; turned the stamped box into a **`Show changes as of [date]`** ↔ **`Back to current fares`** green-ink toggle when `pendingFareChange` exists; pre-loaded pending plans on re-entering edit mode with the amendment rule (same city model & notice period keeps `effectiveDay` if `> 14d` out or Luxembourg, adds **`+3d`** if `<= 14d` out; different city model or changed notice recomputes fresh).
+  - `src/components/governance/fares/FareCityPage.tsx` (`959`), `src/components/governance/FaresTab.tsx` (`385`), `src/components/GovernanceModal.tsx` (`386`): Forwarded `showZurichZoneOverlay` & `onToggleZurichZoneOverlay`.
+  - `src/App.tsx` (`1,222` → **`1,254` — `1,250` SPLIT TRIGGER**): Added `showZurichZoneOverlay` state & `effectiveZurichPreview` memo so saved Zurich zones remain pinned on the play map until toggled off.
+- **Verification:** `compile_applet`, `lint_applet` (`tsc --noEmit`), and `npx tsx -e` (`Z5: #6d28d9 Z6: #b91c1c Z7: #be185d SWATCHES_20_DISTINCT_OK`) passed cleanly.
+- **Watchlist / Split Triggers:** **`src/App.tsx` (`1,254` — TRIGGER HIT)**, **`src/components/governance/fares/FareNotebook.tsx` (`1,252` — TRIGGER HIT)**, `src/engine/city/neighbourhoodGen.ts` (`1,161`), `src/engine/city/neighbourhoodHelpers.ts` (`1,134`), `src/types/game.ts` (`1,079`), `src/components/governance/fares/FareZurichMap.tsx` (`1,024`).
+- **Immediate Next Step:** User visual check on this batch; recommend explicit `"Go"` for a pure-move split of `src/App.tsx` and/or `FareNotebook.tsx` before **Batch 4 (`Custom` Fare Builder)**.
+
+---
+
+## Appended Batch — Batch A Pure-Move Split: `App.tsx` & `FareNotebook.tsx` (`Beta 1.13.8`, `AISTUDIO_MOBILE`)
+- **Disposition:** Pure code moves only (zero behaviour changes, version strictly **`Beta 1.13.8`**).
+- **Split 1 — `FareNotebook.tsx` (`1,253` → `746` lines):**
+  - `src/components/governance/fares/fareNotebookHelpers.ts` (**New**, `275` lines): Moved `NotebookTabId`, `DragToolState`, `BOOK_PAGES`, `MAX_BOOK_PAGE`, `getBookPageForTab`, `NOTEBOOK_TABS`, `revertFareSnapshotField` (from `revertSingleField`), and `activateCityModelOnDraft` (from `handleActivateCityModel`).
+  - `src/components/governance/fares/FareNotebookChrome.tsx` (**New**, `348` lines): Moved `FareTopBezel` (with `renderProjSpan`), `FareClosedCover`, `FareQuickGuidePage`, and `FareFloatingDragTool`.
+  - `src/components/governance/fares/FareNotebook.tsx` (**Modified**, `746` lines): Rewired to extracted helpers and chrome; re-exports `type { NotebookTabId }`.
+- **Split 2 — `App.tsx` (`1,255` → `784` lines):**
+  - `src/hooks/useAppSimulationLoop.ts` (**New**, `179` lines): Moved `effectiveZurichPreview` memo and main `requestAnimationFrame` simulation/render loop. Imports `CameraState` from `src/engine/render/renderUtils.ts`.
+  - `src/hooks/useLaunchTransition.ts` (**New**, `115` lines): Moved `NewCityLaunchOpts`, launch/preview tunnel state, timers, reveal `rAF` effect, and start/finish callbacks.
+  - `src/components/AppMapOverlays.tsx` (**New**, `245` lines): Moved `applyToggleStopTerminus`, `TutorialTracker`, `CurbStopOverlays`, `TerminalOverlays`, `StationOverlays`, `LoopOrIslandOverlay`, `TrackTechOverlays`, and toast pill. Derives overlay prop types via `React.ComponentProps`.
+  - `src/components/AppModals.tsx` (**New**, `321` lines): Moved `LedgerModal`, `RedevelopmentModal`, `GovernanceModal` (plus policy/schedule/settings/default-colour handlers), London/Zurich floating preview pills, and `AppLaunchTunnel`. Imports `TutorialMode` from `src/engine/tutorial.ts`.
+  - `src/App.tsx` (**Modified**, `784` lines): Rewired to extracted hooks and overlay/modal hosts.
+- **Verification:** `compile_applet` and `lint_applet` (`tsc --noEmit`) passed cleanly with zero errors.
+- **Remaining `> 1,000` Watchlist (All Under `1,250` Trigger):** `src/engine/city/neighbourhoodGen.ts` (`1,161`), `src/engine/city/neighbourhoodHelpers.ts` (`1,134`), `src/types/game.ts` (`1,079`), `src/components/governance/fares/FareZurichMap.tsx` (`1,024`).
+- **Immediate Next Step:** User visual/functional verification gate on the pure-move splits, then awaiting `"Go"` to plan/execute **Batch B (FareCraft UX Polish)** (top-edge `Help` + flipped-past tabs + right-side `History` tab, 2nd Help page, escalating pen jiggle on locked black ink, torn thermal sample receipt popup, London Page 14 parity + Analytics `Fare Zones` toggle).
+
+---
+
+## Appended Batch — Batch B: FareCraft UX Polish (`Beta 1.13.8`, `AISTUDIO_MOBILE`)
+- **Modified & Created Files (Line Counts):**
+  - `src/index.css` (`184` lines): Added 3-tier escalating pen-jiggle keyframes (`mcPenJiggle1/2/3`, `.animate-pen-jiggle-1/2/3`) with `prefers-reduced-motion: reduce`.
+  - `src/components/governance/fares/fareNotebookHelpers.ts` (`282` lines): Added `'history'` tab id, `shortLabel` (`Gen`, `TOR`, `SYD`, `DC`, `LUX`, `LDN`, `ZRH`), `getTabOrderIndex`, 2nd `guide` sub-page, and re-numbered `BOOK_PAGES` (`19` pages: `Help` p1–2, `Gen` p3–4, `TOR` p5–6, `SYD` p7–8, `DC` p9–10, `LUX` p11–12, `LDN` p13–15, `ZRH` p16–18, `History` p19).
+  - `src/components/governance/fares/FareNotebookChrome.tsx` (`479` lines): Added `FareTopTabs` (`Help` left, `History` right, flipped-past sections parked in between) and `FareQuickGuidePage` Page 2 (*Pending Changes & Maps*).
+  - `src/components/governance/fares/FareSampleReceipt.tsx` (**New**, `412` lines): Slightly askew torn thermal receipt popup (`rotate-[-1.4deg]`, serrated top/bottom SVG edges, faint paper grain/barcode), fixed 8-digit zero-padded serial number (`generateReceiptSerial()`), and `computeSampleReceipt` across 3 trips (`Short Hop`, `Downtown`, `Airport`).
+  - `src/components/governance/fares/FareNotebook.tsx` (`858` lines): Wired `FareTopTabs`, upcoming-only right-edge tabs, `history` tab reusing `FareGeneralPage` timeline, capture-phase escalating pen jiggle on locked black-ink taps (excluding stamp box, `Close Book`, `Receipt`, footer nav, and play-map overlay toggles via `data-allow-view-click="true"`), edit-mode **`Receipt`** button + `FareSampleReceiptOverlay`, and forwarded `showLondonRingOverlay` / `onToggleLondonRingOverlay`.
+  - `src/components/governance/fares/FareInkFields.tsx` (`665` lines) & `src/components/governance/fares/FareZurichMap.tsx` (`1,025` lines — **> 1,000 watch**): Added `data-allow-view-click="true"` on footer nav and persistent `Show zones on play map` button.
+  - `src/components/governance/fares/FareLondonMap.tsx` (`531` lines): Removed overlaid `Live`/`Preview on Map` canvas buttons; edit mode shows `Show current rings` + 2-line `Preview rings / on map` below the map, saved mode shows persistent `Show rings on play map` toggle (matching Zurich parity).
+  - `src/components/governance/fares/FareCityPage.tsx` (`965`), `src/components/governance/FaresTab.tsx` (`391`), `src/components/GovernanceModal.tsx` (`392`), `src/components/AppModals.tsx` (`333`), `src/hooks/useAppSimulationLoop.ts` (`198`), `src/App.tsx` (`808`): Added `showLondonRingOverlay` state, `effectiveLondonPreview` memo, and prop forwarding.
+  - `src/components/UtilityDrawer.tsx` (`828` lines): Added conditional **`Fare Zones`** toggle directly under **`Neighbourhoods`** in Analytics → `Boundaries` whenever `london` or `zurich` is active.
+- **Verification:** `compile_applet`, `lint_applet` (`tsc --noEmit`), and `npx tsx -e` receipt/serial check passed cleanly (`toronto [3.25,3.25,3.25]`, `sydney [3.25,4.71,4.71]`, `dc [3.03,5.24,6.59]`, `luxembourg [0.00,0.00,0.00]`, `london [3.25,4.50,7.00]`, `zurich [2.60,5.65,8.05]`, 100/100 8-digit serials `RECEIPT_CHECKS_OK`).
+- **Remaining `> 1,000` Watchlist (All Under `1,250` Trigger):** `src/engine/city/neighbourhoodGen.ts` (`1,161`), `src/engine/city/neighbourhoodHelpers.ts` (`1,134`), `src/types/game.ts` (`1,079`), `src/components/governance/fares/FareZurichMap.tsx` (`1,025`).
+- **Immediate Next Step:** User visual check on Batch B, then awaiting `"Go"` to plan **Batch 4 (`Custom` Fare Builder + Named Structural Blueprints & History Archive + Settings Import)**.
+
+---
+
+## Appended Polish — Fixed Tab Slots, Closed Top Tabs & Ballpoint Tip (`Beta 1.13.8`, `AISTUDIO_MOBILE`)
+- **`src/components/governance/fares/FareToolArt.tsx`:** Split `BluePenSvg` into a 3-part flex column (unstretched fixed-aspect cap SVG, stretchable clear barrel + ink tube, sleek unstretched BIC brass ballpoint tip + fine steel nib).
+- **`src/components/governance/fares/FareNotebookChrome.tsx`:** Added `closed` mode on `FareTopTabs` showing **`Help`** (left) and **`History`** (right) above the closed cover; tucked protruding blue pen cap inside closed-cover coils (`-top-3.5`).
+- **`src/components/governance/fares/FareNotebook.tsx`:** Mounted `<FareTopTabs closed ... />` above `FareClosedCover`, raised open-book pen cap (`-top-3.5`), and locked right-edge tabs to 7 fixed equal slots (`empty` spacers for flipped-past sections so remaining tabs never stretch).
+- **Verification:** `compile_applet` and `lint_applet` (`tsc --noEmit`) passed cleanly.
+
+---
+
+## Appended Polish — Closed-Cover Cap Peek, Vertical Pen Jiggle & Rubber Grip (`Beta 1.13.8`, `AISTUDIO_MOBILE`)
+- **`src/components/governance/fares/FareNotebookChrome.tsx` (`488` lines):** Clipped the closed-cover `BluePenSvg` container to `-top-3.5 h-[15px] overflow-hidden` so only the tip of the blue cap peeks above the top edge while closed (hiding the barrel from the left spine).
+- **`src/index.css` (`184` lines):** Updated `mcPenJiggle1/2/3` to escalating vertical `translateY` bounces (`-2.5px` / `-5px` / `-7.5px`) with subtle wobble (`±0.8°` / `±1.4°` / `±2°`, minimal `translateX` `±0.2–0.4px`) so the pen stays contained inside the spiral coils.
+- **`src/components/governance/fares/FareToolArt.tsx` (`254` lines):** Inserted a fixed-aspect matte royal-to-navy blue rubber grip SVG (`h-[54px]`) with 7 horizontal ribs between the stretchable clear barrel and the brass ballpoint tip.
+- **Verification:** `compile_applet` and `lint_applet` (`tsc --noEmit`) passed cleanly.
+
+---
+
+## Appended Polish — Centered Vertical Pen Jiggle, Flush Cap Height, Deeper Cover Spine & `-20°` Roundel Watermark (`Beta 1.13.8`, `AISTUDIO_MOBILE`)
+- **`src/index.css` (`184` lines):** Removed duplicate `translateX(-50%)` from `mcPenJiggle1/2/3` so Tailwind v4's standalone `translate` property keeps the pen strictly centered in the coils while bouncing vertically with subtle rotation.
+- **`src/components/governance/fares/FareNotebookChrome.tsx` (`601` lines):** Raised the closed-cover cap peek to `-top-[18px] h-[19px]` to align with the thin top tabs, extended the black cover deeper beneath the coils (`-mr-2.5` → `-mr-4`, `pl-[12px]` → `pl-[18px]`, hinge crease `left-[14px]` → `left-[20px]`), and added masked single-ink `FarePageWatermark` (`-20°` transit roundel with smart two-line city/agency split).
+- **`src/components/governance/fares/FareNotebook.tsx` (`876` lines):** Raised the open-book pen cap to `-top-[18px]` to match closed-cover/tab height and mounted `FarePageWatermark` at `z-0` beneath a `relative z-[1]` content wrapper so text and opaque map graphics sit naturally on top.
+- **Verification:** `compile_applet` and `lint_applet` (`tsc --noEmit`) passed cleanly.
+
+---
+
+## Appended Polish — Active Right-Side Tab, Rigid Pen Cap, Flush Cap Position & Model-Specific Receipts (`Beta 1.13.8`, `AISTUDIO_MOBILE`)
+- **`src/components/governance/fares/FareNotebookChrome.tsx` (`600` lines):** Changed `FareTopTabs` `parkedTabs` check from `<=` to `<` so only flipped-past chapters park on top; raised closed-cover cap peek to `-top-[22px] h-[23px]` and nudged right `left-[calc(50%+4px)]`.
+- **`src/components/governance/fares/FareToolArt.tsx` (`256` lines):** Removed `justify-between`, isolated `BluePenSvg` into a single GPU-composited layer (`isolate transform-gpu [backface-visibility:hidden]`), overlapped cap/barrel/grip/tip seams (`-mb-[3px]` / `-mt-[2px] -mb-[2px]`), and halved the upper ink air gap so the cap never visually separates during jiggle.
+- **`src/components/governance/fares/FareSampleReceipt.tsx` (`492` lines):** Added `tripLabels` and optional `modelOverride`; replaced generic trips with model-specific 3-tab receipt sets (`toronto`, `sydney` using `lrtMultiplier`, `dc`, `luxembourg`, `london`, `zurich` with `★Z_ Premium (+1 zone)` flagged on `2 Zones` and `Cross-Zone` whenever a premium zone is enabled).
+- **`src/components/governance/fares/FareNotebook.tsx` (`889` lines):** Changed right-edge spacer check from `<=` to `<` (highlighting active chapter tab on the right edge), matched open-book cap height to `-top-[22px]` without transition conflict during jiggle, and passed the currently viewed city chapter tab as `modelOverride` to `computeSampleReceipt`.
+- **Verification:** `compile_applet`, `lint_applet` (`tsc --noEmit`), and `npx tsx -e` receipt checks passed cleanly (`sydney ['Bus','Light Rail','Subway']`, `zurich 2Z Z1 → ★Z2` with `★Z2 Premium (+1 zone)`).
+
+---
+
+## Appended Polish — Exact-Aspect Pen Segments & Below-Stamp `Continue to view` Hints (`Beta 1.13.8`, `AISTUDIO_MOBILE`)
+- **`src/components/governance/fares/FareToolArt.tsx` (`258` lines):** Replaced fixed heights (`h-[54px]` / `h-[22px]`) on cap, grip, and tip SVGs with exact `viewBox` aspect ratios (`aspect-[28/66]`, `aspect-[28/72]`, `aspect-[28/32]`) to eliminate letterbox gaps, overlapped the cap `-mb-[4px]` over the barrel, and added a subtle top contact shadow inside the barrel so it visibly tucks inside the cap.
+- **`src/components/governance/fares/FareCityPage.tsx` (`956` lines):** Removed the inline page-1 `"Continue ..."` hint.
+- **`src/components/governance/fares/FareNotebook.tsx` (`903` lines):** Moved the right-aligned `"Continue to view ..."` line directly below the Stamp Approval Box (above the footer) on city overview pages using updated copy (`rates` for Toronto/Sydney/DC, `subsidies` for Luxembourg, `zone map` for London & Zurich).
+- **Verification:** `compile_applet` and `lint_applet` (`tsc --noEmit`) passed cleanly.
+
+---
+
+## Appended Fix — Asset Cleanup (`197 MB → 1.3 MB`), Cover Relocation & Mobile Loop Throttling (`Beta 1.13.8`, `AISTUDIO_MOBILE`)
+- **Moved Cover & Cleaned Uploads:** Moved `public/assets/aistudio/FareCraft-1_b014c154.png` → **`public/assets/farecraft-cover.png`** (`1.3 MB`) and deleted all 286 obsolete files in `public/assets/aistudio/` (shrinking `dist/` to **`6.5 MB`** total).
+- **`src/components/governance/fares/FareNotebookChrome.tsx` (`600` lines):** Updated cover `<img src>` to `/assets/farecraft-cover.png`.
+- **`src/hooks/useAppSimulationLoop.ts` (`205` lines) & `src/App.tsx` (`810` lines):** Added `blockingModalOpen` gating so the loop draws one fresh frame behind a blocking modal then skips redundant 60 fps canvas redraws, and only triggers periodic `syncHud()` re-renders (relaxed `0.18s → 0.25s`) when `spd > 0 && !blockingModalOpen`.
+- **Verification:** `compile_applet`, `lint_applet` (`tsc --noEmit`), and `restart_dev_server` passed cleanly (`dist/` `6.5 MB`).

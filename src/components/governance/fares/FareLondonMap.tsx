@@ -19,6 +19,8 @@ interface FareLondonMapProps {
   onChangeZoneCount: (nextCount: number) => void;
   onChangeRadii: (nextRadii: number[]) => void;
   onPreviewOnMap: () => void;
+  showRingOverlay?: boolean;
+  onToggleRingOverlay?: () => void;
 }
 
 export const FareLondonMap: React.FC<FareLondonMapProps> = ({
@@ -31,6 +33,8 @@ export const FareLondonMap: React.FC<FareLondonMapProps> = ({
   onChangeZoneCount,
   onChangeRadii,
   onPreviewOnMap,
+  showRingOverlay = false,
+  onToggleRingOverlay,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -384,33 +388,63 @@ export const FareLondonMap: React.FC<FareLondonMapProps> = ({
         </h3>
       </div>
 
-      {/* Upright 4:3 Sketch Map matching 256×192 city grid */}
-      <div className="relative w-full aspect-[4/3] max-h-[214px] mx-auto shrink-0 rounded-[2px] overflow-hidden shadow-[inset_0_0_0_1px_rgba(41,37,36,0.35)]">
+      {/* Upright 4:3 Sketch Map matching 256×192 city grid — unobstructed */}
+      <div
+        className={`relative w-full aspect-[4/3] mx-auto shrink-0 rounded-[2px] overflow-hidden shadow-[inset_0_0_0_1px_rgba(41,37,36,0.35)] ${
+          editMode ? 'max-h-[174px]' : 'max-h-[214px]'
+        }`}
+      >
         <canvas ref={canvasRef} className="w-full h-full block" />
-        {(editMode || radiiChanged) && (
+      </div>
+
+      {/* Mode-matched compact action strip below map (matches Zurich Page 17 parity) */}
+      {editMode ? (
+        <div className="grid grid-cols-2 gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setShowLiveRings((v) => !v)}
-            className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] border border-stone-800/80 bg-[#faf5e8]/95 hover:bg-white text-[8.5px] font-extrabold text-stone-900 shadow-sm cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-2 py-1 rounded-[2px] border border-stone-800/80 bg-[#faf5e8] hover:bg-white text-[8.5px] font-extrabold text-stone-900 shadow-sm cursor-pointer leading-tight"
             title="Show or hide live red rings behind draft rings"
           >
-            <span className="inline-flex items-center justify-center w-2.5 h-2.5 border border-stone-800 bg-[#fdfbf6] text-[7px] leading-none font-black text-[#b91c1c]">
+            <span className="inline-flex items-center justify-center w-3 h-3 border border-stone-800 bg-[#fdfbf6] text-[8px] leading-none font-black text-[#b91c1c] shrink-0">
               {showLiveRings ? '✓' : ''}
             </span>
-            <span className="inline-block w-2.5 h-0 border-t border-dashed border-[#b91c1c]/60" />
-            <span>Live</span>
+            <span className="truncate">Show current rings</span>
           </button>
-        )}
-        <button
-          type="button"
-          onClick={onPreviewOnMap}
-          className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] border border-stone-800/85 bg-[#faf5e8]/95 hover:bg-white text-[8.5px] font-extrabold text-stone-900 shadow-sm cursor-pointer"
-          title="Open live city map with zone rings"
-        >
-          <Search className="w-2.5 h-2.5 text-[#1d4ed8]" />
-          <span>Preview on Map</span>
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={onPreviewOnMap}
+            className="inline-flex items-center justify-center gap-1 px-2 py-1 rounded-[2px] border border-stone-800/85 bg-[#faf5e8] hover:bg-white text-[8.5px] font-extrabold text-stone-900 shadow-sm cursor-pointer leading-tight text-center"
+            title="Open live city map with concentric ring overlay"
+          >
+            <Search className="w-2.5 h-2.5 text-[#1d4ed8] shrink-0" />
+            <span>
+              Preview rings
+              <br />
+              on map
+            </span>
+          </button>
+        </div>
+      ) : (
+        onToggleRingOverlay && (
+          <button
+            type="button"
+            data-allow-view-click="true"
+            onClick={onToggleRingOverlay}
+            className={`w-full inline-flex items-center justify-center gap-1.5 px-2 py-1 rounded-[2px] border text-[9px] font-extrabold shadow-sm cursor-pointer shrink-0 transition-colors ${
+              showRingOverlay
+                ? 'border-[#1d4ed8] bg-[#dbeafe] text-[#1e3a8a]'
+                : 'border-stone-800/80 bg-[#faf5e8] hover:bg-white text-stone-900'
+            }`}
+            title="Keep live fare rings visible while playing"
+          >
+            <span className="inline-flex items-center justify-center w-3 h-3 border border-stone-800 bg-[#fdfbf6] text-[8px] leading-none font-black text-[#1d4ed8]">
+              {showRingOverlay ? '✓' : ''}
+            </span>
+            <span>Show rings on play map</span>
+          </button>
+        )
+      )}
 
       {/* Zone Count selector */}
       <div

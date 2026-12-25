@@ -216,8 +216,24 @@ export function normalizeLoadedState(raw: Partial<GameState>): GameState {
       typeof raw.smartcardName === 'string' && raw.smartcardName.trim()
         ? raw.smartcardName.trim().slice(0, 18)
         : 'Smartcard',
+    transferWindowMinutes:
+      typeof raw.transferWindowMinutes === 'number' && Number.isFinite(raw.transferWindowMinutes)
+        ? Math.max(30, Math.min(240, Math.round(raw.transferWindowMinutes)))
+        : 120,
+    maxFreeTransfers:
+      typeof raw.maxFreeTransfers === 'number' && Number.isFinite(raw.maxFreeTransfers)
+        ? Math.max(0, Math.min(5, Math.round(raw.maxFreeTransfers)))
+        : 0,
     dayPassEnabled: typeof raw.dayPassEnabled === 'boolean' ? raw.dayPassEnabled : false,
+    annualPassEnabled: typeof raw.annualPassEnabled === 'boolean' ? raw.annualPassEnabled : false,
     dayPassPrice: typeof raw.dayPassPrice === 'number' ? raw.dayPassPrice : 13.5,
+    annualPassPrice: typeof raw.annualPassPrice === 'number' ? raw.annualPassPrice : 1480,
+    tier1SpendThreshold:
+      typeof raw.tier1SpendThreshold === 'number' ? raw.tier1SpendThreshold : 100,
+    tier1DiscountPct: typeof raw.tier1DiscountPct === 'number' ? raw.tier1DiscountPct : 20,
+    tier2SpendThreshold:
+      typeof raw.tier2SpendThreshold === 'number' ? raw.tier2SpendThreshold : 150,
+    tier2DiscountPct: typeof raw.tier2DiscountPct === 'number' ? raw.tier2DiscountPct : 50,
     fareTransitionNotice: raw.fareTransitionNotice || '2m',
     fareModelPricing:
       raw.fareModelPricing && typeof raw.fareModelPricing === 'object' ? raw.fareModelPricing : undefined,

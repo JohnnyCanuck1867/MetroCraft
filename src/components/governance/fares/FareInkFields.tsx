@@ -1,5 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+
+/** True when viewing a scheduled future fare plan ("Show changes as of [date]") in green ink. */
+export const PendingPreviewContext = React.createContext<boolean>(false);
 
 interface FarePaperNumberFieldProps {
   fieldKey: string;
@@ -49,6 +52,7 @@ export const FarePaperNumberField: React.FC<FarePaperNumberFieldProps> = ({
   compact = false,
   onChange,
 }) => {
+  const previewGreen = useContext(PendingPreviewContext);
   const isDirty = Math.abs(value - originalValue) > 0.001;
   const [text, setText] = useState<string>(() => (isDirty ? formatNum(value, decimals) : ''));
   const [focused, setFocused] = useState(false);
@@ -103,9 +107,13 @@ export const FarePaperNumberField: React.FC<FarePaperNumberFieldProps> = ({
       </div>
 
       {/* Snug right-aligned number slot so $ hugs the digits */}
-      <div className={`relative shrink-0 flex flex-col items-end justify-end ${editMode && isDirty ? 'pt-2.5' : 'pt-0.5'}`}>
-        {editMode && isDirty && (
-          <span className="absolute top-0 right-0 text-[9px] font-mono-num text-[#b91c1c]/80 line-through leading-none pointer-events-none select-none whitespace-nowrap">
+      <div className={`relative shrink-0 flex flex-col items-end justify-end ${(editMode || previewGreen) && isDirty ? 'pt-2.5' : 'pt-0.5'}`}>
+        {(editMode || previewGreen) && isDirty && (
+          <span
+            className={`absolute top-0 right-0 text-[9px] font-mono-num line-through leading-none pointer-events-none select-none whitespace-nowrap ${
+              editMode ? 'text-[#b91c1c]/80' : 'text-stone-500/80'
+            }`}
+          >
             {prefix}
             {formatNum(originalValue, decimals)}
             {suffix}
@@ -113,9 +121,15 @@ export const FarePaperNumberField: React.FC<FarePaperNumberFieldProps> = ({
         )}
 
         {!editMode ? (
-          <div className="text-right text-[12px] font-mono-num font-bold text-stone-900 border-b border-stone-400/70 pb-[1px] px-0.5 whitespace-nowrap">
+          <div
+            className={`text-right text-[12px] font-mono-num font-bold border-b pb-[1px] px-0.5 whitespace-nowrap ${
+              previewGreen && isDirty
+                ? 'text-[#15803d] border-[#15803d]/70'
+                : 'text-stone-900 border-stone-400/70'
+            }`}
+          >
             {prefix}
-            {formatNum(originalValue, decimals)}
+            {formatNum(previewGreen && isDirty ? value : originalValue, decimals)}
             {suffix}
           </div>
         ) : (
@@ -221,6 +235,7 @@ export const FarePaperTextField: React.FC<FarePaperTextFieldProps> = ({
   scrubFlash = false,
   onChange,
 }) => {
+  const previewGreen = useContext(PendingPreviewContext);
   const safeOrig = originalValue.trim() || 'Smartcard';
   const currentCommitted = value ?? safeOrig;
   const isDirty = currentCommitted.trim() !== '' && currentCommitted.trim() !== safeOrig;
@@ -250,15 +265,25 @@ export const FarePaperTextField: React.FC<FarePaperTextFieldProps> = ({
         {label}
       </span>
 
-      <div className={`relative min-w-0 flex-1 max-w-[160px] flex flex-col items-end ${editMode && isDirty ? 'pt-2' : ''}`}>
-        {editMode && isDirty && (
-          <span className="absolute top-0 right-0 text-[8.5px] font-mono-num text-[#b91c1c]/80 line-through leading-none pointer-events-none select-none truncate max-w-full">
+      <div className={`relative min-w-0 flex-1 max-w-[160px] flex flex-col items-end ${(editMode || previewGreen) && isDirty ? 'pt-2' : ''}`}>
+        {(editMode || previewGreen) && isDirty && (
+          <span
+            className={`absolute top-0 right-0 text-[8.5px] font-mono-num line-through leading-none pointer-events-none select-none truncate max-w-full ${
+              editMode ? 'text-[#b91c1c]/80' : 'text-stone-500/80'
+            }`}
+          >
             {safeOrig}
           </span>
         )}
         {!editMode ? (
-          <div className="w-full text-right text-[11px] font-semibold text-stone-900 border-b border-stone-400/70 pb-[1px] px-0.5 truncate">
-            {safeOrig}
+          <div
+            className={`w-full text-right text-[11px] font-semibold border-b pb-[1px] px-0.5 truncate ${
+              previewGreen && isDirty
+                ? 'text-[#15803d] border-[#15803d]/70'
+                : 'text-stone-900 border-stone-400/70'
+            }`}
+          >
+            {previewGreen && isDirty ? currentCommitted : safeOrig}
           </div>
         ) : (
           <input
@@ -297,6 +322,150 @@ export const FarePaperTextField: React.FC<FarePaperTextFieldProps> = ({
               }
             }}
             className={`w-full bg-transparent text-right focus:outline-none select-text border-b-[1.5px] pb-[1px] px-0.5 font-handwriting text-[14.5px] leading-[1.05] text-[#1d4ed8] font-bold placeholder:font-sans placeholder:text-[10.5px] placeholder:font-semibold placeholder:text-[#b91c1c]/40 ${
+              focused
+                ? 'border-[#1d4ed8]'
+                : showBlueState
+                ? 'border-[#1d4ed8]/80'
+                : 'border-[#b91c1c]/55 border-dashed'
+            }`}
+          />
+        )}
+      </div>
+    </div>
+  );
+};
+
+interface FarePaperDurationFieldProps {
+  fieldKey: string;
+  label: string;
+  sublabel?: string;
+  minutes: number;
+  originalMinutes: number;
+  editMode: boolean;
+  scrubFlash?: boolean;
+  formatFn: (mins: number) => string;
+  parseFn: (raw: string) => number | null;
+  onChange: (nextMinutes: number) => void;
+}
+
+/**
+ * Compact H:MM duration input (used for the editable transfer window, 0:30–4:00)
+ * using the same black -> faded red -> royal blue handwriting lifecycle.
+ */
+export const FarePaperDurationField: React.FC<FarePaperDurationFieldProps> = ({
+  fieldKey,
+  label,
+  sublabel,
+  minutes,
+  originalMinutes,
+  editMode,
+  scrubFlash = false,
+  formatFn,
+  parseFn,
+  onChange,
+}) => {
+  const previewGreen = useContext(PendingPreviewContext);
+  const safeOrig = Math.max(30, Math.min(240, Math.round(originalMinutes)));
+  const safeVal = Math.max(30, Math.min(240, Math.round(minutes)));
+  const isDirty = safeVal !== safeOrig;
+  const origLabel = formatFn(safeOrig);
+  const valLabel = formatFn(safeVal);
+  const [focused, setFocused] = useState(false);
+  const [text, setText] = useState<string>(() => (isDirty ? valLabel : ''));
+
+  useEffect(() => {
+    if (!focused) {
+      setText(isDirty ? valLabel : '');
+    }
+  }, [valLabel, isDirty, focused]);
+
+  const showBlueState = focused ? text.length > 0 : isDirty;
+
+  return (
+    <div
+      data-fare-field={fieldKey}
+      className={`flex items-center justify-between gap-2 pl-5 pr-0.5 py-[1px] rounded-sm transition-colors ${
+        scrubFlash ? 'bg-pink-200/70' : ''
+      }`}
+    >
+      <div className="min-w-0 flex items-baseline gap-1.5">
+        <span
+          className={`text-[10px] font-semibold text-stone-700 whitespace-nowrap px-0.5 rounded-[2px] ${
+            editMode && isDirty ? 'bg-[#fef08a]/85 shadow-[0_0_0_1px_rgba(254,240,138,0.5)]' : ''
+          }`}
+        >
+          {label}
+        </span>
+        {sublabel && (
+          <span className="text-[8.5px] text-stone-500 whitespace-nowrap">{sublabel}</span>
+        )}
+      </div>
+
+      <div className={`relative shrink-0 flex flex-col items-end ${(editMode || previewGreen) && isDirty ? 'pt-2' : ''}`}>
+        {(editMode || previewGreen) && isDirty && (
+          <span
+            className={`absolute top-0 right-0 text-[8.5px] font-mono-num line-through leading-none pointer-events-none select-none ${
+              editMode ? 'text-[#b91c1c]/80' : 'text-stone-500/80'
+            }`}
+          >
+            {origLabel}
+          </span>
+        )}
+        {!editMode ? (
+          <div
+            className={`text-right text-[11px] font-mono-num font-bold border-b pb-[1px] px-0.5 whitespace-nowrap ${
+              previewGreen && isDirty
+                ? 'text-[#15803d] border-[#15803d]/70'
+                : 'text-stone-900 border-stone-400/70'
+            }`}
+          >
+            {previewGreen && isDirty ? valLabel : origLabel}
+          </div>
+        ) : (
+          <input
+            type="text"
+            inputMode="text"
+            maxLength={5}
+            value={focused ? text : isDirty ? valLabel : ''}
+            placeholder={origLabel}
+            aria-label={label}
+            onFocus={() => {
+              setFocused(true);
+              setText(isDirty ? valLabel : '');
+            }}
+            onChange={(e) => {
+              const cleaned = e.target.value.replace(/[^0-9:.]/g, '').slice(0, 5);
+              setText(cleaned);
+              if (cleaned === '') {
+                onChange(safeOrig);
+                return;
+              }
+              const parsed = parseFn(cleaned);
+              if (parsed !== null && cleaned.includes(':')) {
+                onChange(parsed);
+              }
+            }}
+            onBlur={() => {
+              setFocused(false);
+              const parsed = parseFn(text);
+              if (parsed === null) {
+                setText('');
+                onChange(safeOrig);
+              } else {
+                setText(parsed === safeOrig ? '' : formatFn(parsed));
+                onChange(parsed);
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+              else if (e.key === 'Escape') {
+                setText('');
+                onChange(safeOrig);
+                (e.target as HTMLInputElement).blur();
+              }
+            }}
+            style={{ width: '4.2em' }}
+            className={`bg-transparent text-right focus:outline-none select-text border-b-[1.5px] pb-[1px] px-0.5 font-handwriting text-[14.5px] leading-[1.05] text-[#1d4ed8] font-bold placeholder:font-mono-num placeholder:text-[10.5px] placeholder:font-bold placeholder:text-[#b91c1c]/40 ${
               focused
                 ? 'border-[#1d4ed8]'
                 : showBlueState
@@ -362,6 +531,7 @@ export const FareInkCheckbox: React.FC<FareInkCheckboxProps> = ({
   scrubFlash = false,
   onToggle,
 }) => {
+  const previewGreen = useContext(PendingPreviewContext);
   const isDirty = checked !== originalChecked;
 
   return (
@@ -382,9 +552,27 @@ export const FareInkCheckbox: React.FC<FareInkCheckboxProps> = ({
           editMode && !disabled ? 'border-stone-800 shadow-[inset_0_1px_2px_rgba(0,0,0,0.08)]' : 'border-stone-600'
         }`}
       >
-        {!editMode && originalChecked && (
+        {!editMode && !previewGreen && originalChecked && (
           <svg viewBox="0 0 18 18" className="w-3 h-3 text-stone-900" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M3.5 9.5L7.3 13.3L14.5 5" />
+          </svg>
+        )}
+
+        {!editMode && previewGreen && originalChecked && !isDirty && (
+          <svg viewBox="0 0 18 18" className="w-3 h-3 text-stone-900" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3.5 9.5L7.3 13.3L14.5 5" />
+          </svg>
+        )}
+
+        {!editMode && previewGreen && !originalChecked && checked && (
+          <svg viewBox="0 0 18 18" className="w-3.5 h-3.5 text-[#15803d]" fill="none" stroke="currentColor" strokeWidth="3.1" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3 10L7.1 13.8L15 4.2" />
+          </svg>
+        )}
+
+        {!editMode && previewGreen && originalChecked && !checked && (
+          <svg viewBox="0 0 18 18" className="w-3 h-3 text-[#15803d]" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
+            <path d="M3.5 3.5L14.5 14.5M14.5 3.5L3.5 14.5" />
           </svg>
         )}
 
@@ -451,6 +639,7 @@ export const FarePageFooter: React.FC<{
   <div className="pt-1.5 border-t border-stone-400/60 flex items-center justify-between gap-1.5 text-[9.5px] font-mono-num text-stone-600 select-none shrink-0">
     <button
       type="button"
+      data-allow-view-click="true"
       disabled={bookPage <= 1}
       onClick={onPrev}
       className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-stone-400/80 text-stone-800 font-bold whitespace-nowrap disabled:opacity-30 hover:bg-stone-900/5 active:translate-y-px cursor-pointer disabled:cursor-default shrink-0"
@@ -463,6 +652,7 @@ export const FarePageFooter: React.FC<{
     </span>
     <button
       type="button"
+      data-allow-view-click="true"
       disabled={bookPage >= maxPage}
       onClick={onNext}
       className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-stone-400/80 text-stone-800 font-bold whitespace-nowrap disabled:opacity-30 hover:bg-stone-900/5 active:translate-y-px cursor-pointer disabled:cursor-default shrink-0"

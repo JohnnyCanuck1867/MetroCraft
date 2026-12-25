@@ -18,6 +18,8 @@ interface UtilityDrawerProps {
   onSetOverlayMode: (mode: OverlayMode) => void;
   showNeighbourhoods: boolean;
   onToggleNeighbourhoods: () => void;
+  showFareZones?: boolean;
+  onToggleFareZones?: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
   onResetZoom: () => void;
@@ -356,6 +358,8 @@ export const UtilityDrawer: React.FC<UtilityDrawerProps> = ({
   onSetOverlayMode,
   showNeighbourhoods,
   onToggleNeighbourhoods,
+  showFareZones = false,
+  onToggleFareZones,
   onZoomIn,
   onZoomOut,
   onResetZoom,
@@ -435,8 +439,13 @@ export const UtilityDrawer: React.FC<UtilityDrawerProps> = ({
     activeElevationView !== 'all' ||
     showAllStops ||
     !showStreetLabels;
+  const hasFareZonesModel =
+    gameState.activeFareModel === 'london' || gameState.activeFareModel === 'zurich';
   const analyticsActive =
-    openSection === 'analytics' || overlayMode !== 'none' || showNeighbourhoods;
+    openSection === 'analytics' ||
+    overlayMode !== 'none' ||
+    showNeighbourhoods ||
+    (hasFareZonesModel && showFareZones);
 
   return (
     <div
@@ -758,23 +767,46 @@ export const UtilityDrawer: React.FC<UtilityDrawerProps> = ({
             >
               Boundaries
             </div>
-            <HardSwitchKey
-              compact
-              active={showNeighbourhoods}
-              tone="frost"
-              onClick={onToggleNeighbourhoods}
-              className="w-full justify-between px-2.5 py-1.5 text-left"
-            >
-              <div>
-                <div className="text-[11px] font-bold leading-tight">Neighbourhoods</div>
-                <div className="text-[9px] opacity-80 leading-tight font-normal">
-                  Ward borders &amp; names
+            <div className="space-y-1">
+              <HardSwitchKey
+                compact
+                active={showNeighbourhoods}
+                tone="frost"
+                onClick={onToggleNeighbourhoods}
+                className="w-full justify-between px-2.5 py-1.5 text-left"
+              >
+                <div>
+                  <div className="text-[11px] font-bold leading-tight">Neighbourhoods</div>
+                  <div className="text-[9px] opacity-80 leading-tight font-normal">
+                    Ward borders &amp; names
+                  </div>
                 </div>
-              </div>
-              <span className="text-[9.5px] font-lcd font-bold uppercase tracking-wider">
-                {showNeighbourhoods ? 'ON' : 'OFF'}
-              </span>
-            </HardSwitchKey>
+                <span className="text-[9.5px] font-lcd font-bold uppercase tracking-wider">
+                  {showNeighbourhoods ? 'ON' : 'OFF'}
+                </span>
+              </HardSwitchKey>
+              {hasFareZonesModel && onToggleFareZones && (
+                <HardSwitchKey
+                  compact
+                  active={showFareZones}
+                  tone="frost"
+                  onClick={onToggleFareZones}
+                  className="w-full justify-between px-2.5 py-1.5 text-left"
+                >
+                  <div>
+                    <div className="text-[11px] font-bold leading-tight">Fare Zones</div>
+                    <div className="text-[9px] opacity-80 leading-tight font-normal">
+                      {gameState.activeFareModel === 'london'
+                        ? 'Concentric ring borders'
+                        : 'Municipal zone grid'}
+                    </div>
+                  </div>
+                  <span className="text-[9.5px] font-lcd font-bold uppercase tracking-wider">
+                    {showFareZones ? 'ON' : 'OFF'}
+                  </span>
+                </HardSwitchKey>
+              )}
+            </div>
           </div>
         </ConsolePlate>
       )}
