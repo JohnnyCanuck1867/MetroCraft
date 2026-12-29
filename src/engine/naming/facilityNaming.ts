@@ -158,14 +158,71 @@ function normalizeNameKey(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
+const DIRECTION_FULL: Record<string, string> = {
+  n: 'North',
+  s: 'South',
+  e: 'East',
+  w: 'West',
+  north: 'North',
+  south: 'South',
+  east: 'East',
+  west: 'West',
+};
+
+const ROAD_SUFFIX_RE =
+  /\s+(St|Street|Ave|Avenue|Rd|Road|Blvd|Boulevard|Dr|Drive|Pkwy|Parkway|Cres|Crescent|Ln|Lane|Ct|Court|Way|Pl|Place|Terr|Terrace|Cir|Circle)\.?$/i;
+
+const DIR_SUFFIX_RE = /\s+(N|S|E|W|North|South|East|West)\.?$/i;
+
+/**
+ * Strips trailing road-type suffixes (St, Ave, Rd, etc.) and expands directional suffixes
+ * in full (e.g. "Dufferin St S" -> "Dufferin South", "Warden St" -> "Warden").
+ */
+export function stripRoadSuffixForStation(rawName: string): string {
+  let clean = rawName.trim().replace(/\s+/g, ' ');
+  if (!clean) return clean;
+  let dirLabel = '';
+  const dirMatch = clean.match(DIR_SUFFIX_RE);
+  if (dirMatch) {
+    dirLabel = DIRECTION_FULL[dirMatch[1].toLowerCase()] || '';
+    clean = clean.slice(0, dirMatch.index).trim();
+  }
+  clean = clean.replace(ROAD_SUFFIX_RE, '').trim();
+  if (!clean) clean = rawName.trim();
+  return dirLabel ? `${clean} ${dirLabel}` : clean;
+}
+
+/** Formats a station name cleanly for list/map/toast display (keeps "Stn"). */
+export function formatStationListName(rawName: string): string {
+  const trimmed = rawName.trim().replace(/\s+/g, ' ');
+  if (!trimmed) return 'Station';
+  if (/\b(Union|Terminal|Hub)$/i.test(trimmed)) return trimmed;
+  const withoutTag = trimmed.replace(/\s+(Stn|Station)\.?$/i, '').trim();
+  const base = stripRoadSuffixForStation(withoutTag);
+  return `${base} Stn`;
+}
+
+/** Strips trailing "Stn" / "Station" and road suffixes for the compact cutaway LCD field. */
+export function formatStationLcdName(rawName: string): string {
+  const trimmed = rawName.trim().replace(/\s+/g, ' ');
+  if (!trimmed) return '';
+  if (/\b(Union|Terminal|Hub)$/i.test(trimmed)) return trimmed;
+  const withoutTag = trimmed.replace(/\s+(Stn|Station)\.?$/i, '').trim();
+  return stripRoadSuffixForStation(withoutTag);
+}
+
 function formatWithSuffix(base: string, suffix: string): string {
-  const cleanBase = base.trim();
   const cleanSuffix = suffix.trim();
-  if (!cleanSuffix) return cleanBase;
-  if (cleanBase.toLowerCase().endsWith(cleanSuffix.toLowerCase())) {
+  const isStation = /^(station|stn)$/i.test(cleanSuffix);
+  const stripRoad =
+    isStation || /^(yard|carhouse|garage|division|depot|terminal)$/i.test(cleanSuffix);
+  const cleanBase = stripRoad ? stripRoadSuffixForStation(base) : base.trim();
+  const effSuffix = isStation ? 'Stn' : cleanSuffix;
+  if (!effSuffix) return cleanBase;
+  if (cleanBase.toLowerCase().endsWith(effSuffix.toLowerCase())) {
     return cleanBase;
   }
-  return `${cleanBase} ${cleanSuffix}`;
+  return `${cleanBase} ${effSuffix}`;
 }
 
 function collectTakenFacilityNames(

@@ -9,6 +9,8 @@ import {
 } from '../types/game';
 import { getModeBuildColor, hexToRgba } from '../utils/format';
 import { StationBoxEditor } from './StationBoxEditor';
+import { CutawayStationEditor } from './station/cutaway/CutawayStationEditor';
+import { CutawayCommitPayload, isCutawayEditTool } from './station/cutaway/cutawayUiHelpers';
 import { isFreeformCurvedSpec } from '../engine/trackCurves';
 import { TrackAndProjectPlacementCards } from './placement/TrackAndProjectPlacementCards';
 import { ActiveToolBannerCard } from './placement/ActiveToolBannerCard';
@@ -35,6 +37,8 @@ interface PlacementControlsProps {
   onConfirmPortalGhost?: () => void;
   onUpdateStationBox: (next: Extract<ActiveTool, { kind: 'edit_station_box' }>) => void;
   onConfirmStationBox: () => void;
+  onCommitCutawayStation?: (payload: CutawayCommitPayload) => void;
+  onSwitchProjectStation?: (stationId: string) => void;
   onUpdateBusTerminal: (next: Extract<ActiveTool, { kind: 'build_bus_terminal' }>) => void;
   onUndoBusTerminalTile: () => void;
   onConfirmBusTerminal: () => void;
@@ -49,6 +53,7 @@ interface PlacementControlsProps {
   onConfirmSuggestRowStops: () => void;
   onConfirmCorridorTrack: () => void;
   onConfirmTrackWidening: () => void;
+  onSelectUpgradeTrack?: (specId: 'upgrade_crossover' | 'upgrade_tail_track') => void;
 }
 
 function resolveToolBuildMode(
@@ -111,6 +116,8 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
   onConfirmPortalGhost,
   onUpdateStationBox,
   onConfirmStationBox,
+  onCommitCutawayStation,
+  onSwitchProjectStation,
   onUpdateBusTerminal,
   onUndoBusTerminalTile,
   onConfirmBusTerminal,
@@ -125,6 +132,7 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
   onConfirmSuggestRowStops,
   onConfirmCorridorTrack,
   onConfirmTrackWidening,
+  onSelectUpgradeTrack,
 }) => {
   const isSandbox = gameState.gameMode === 'sandbox';
   const buildMode = resolveToolBuildMode(gameState, activeTool);
@@ -141,8 +149,21 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
     </div>
   ) : null;
 
-  // 0. 3D Jenga Underground Station Box Editor (Corner Pods)
+  // 0. 3D Station Box / Sandbox Isometric Cutaway Builder
   if (activeTool?.kind === 'edit_station_box') {
+    if (isCutawayEditTool(gameState, activeTool) && onCommitCutawayStation) {
+      return (
+        <CutawayStationEditor
+          gameState={gameState}
+          tool={activeTool}
+          isDrafting={Boolean(gameState.activeDraftProjectId)}
+          inlineToast={inlineToast}
+          onCommit={onCommitCutawayStation}
+          onSwitchProjectStation={onSwitchProjectStation}
+          onCancel={onCancelTool}
+        />
+      );
+    }
     return (
       <StationBoxEditor
         gameState={gameState}
@@ -186,6 +207,7 @@ export const PlacementControls: React.FC<PlacementControlsProps> = ({
         onConfirmSuggestRowStops={onConfirmSuggestRowStops}
         onConfirmCorridorTrack={onConfirmCorridorTrack}
         onConfirmTrackWidening={onConfirmTrackWidening}
+        onSelectUpgradeTrack={onSelectUpgradeTrack}
       />
     );
   }

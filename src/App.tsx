@@ -9,6 +9,7 @@ import {
   INFRA_SPECS,
   LondonRingPreview,
   OverlayMode,
+  Station,
   SysMapFilter,
   TILE_SIZE,
   ZurichZonePreview,
@@ -24,6 +25,7 @@ import { BottomNav } from './components/BottomNav';
 import { SideDrawer } from './components/SideDrawer';
 import { PlacementControls } from './components/PlacementControls';
 import { ProjectCornerHud } from './components/ProjectCornerHud';
+import { DepotOverlayData } from './components/DepotOverlay';
 import { LoopOrIslandOverlayData } from './components/InlineFacilityRename';
 import { StationOverlayData, TrackTechOverlayData } from './components/TerminalOverlays';
 import { GovernanceTab } from './components/GovernanceModal';
@@ -89,13 +91,51 @@ export default function App() {
   const [showZurichZoneOverlay, setShowZurichZoneOverlay] = useState<boolean>(false);
   const [trackPopover, setTrackPopover] = useState<TrackTechOverlayData | null>(null);
   const [stationPopover, setStationPopover] = useState<StationOverlayData | null>(null);
+  const [depotPopover, setDepotPopover] = useState<DepotOverlayData | null>(null);
   const [loopOrIslandPopover, setLoopOrIslandPopover] = useState<LoopOrIslandOverlayData | null>(
     null
   );
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [topHeaderBottom, setTopHeaderBottom] = useState<number>(76);
+  const [isMobileTyping, setIsMobileTyping] = useState<boolean>(false);
+  const [projectHudExpanded, setProjectHudExpanded] = useState<boolean>(
+    () => typeof window !== 'undefined' && window.innerWidth >= 640
+  );
+  const [utilityBarCollapsed, setUtilityBarCollapsed] = useState<boolean>(false);
   const toastTimeoutRef = useRef<number | null>(null);
   const lastAnnouncedRedevIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const isEditable = (el: EventTarget | null) => {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      if (tag === 'TEXTAREA') return true;
+      if (tag === 'INPUT') {
+        const type = ((el as HTMLInputElement).type || 'text').toLowerCase();
+        return !['checkbox', 'radio', 'range', 'button', 'submit', 'color', 'file'].includes(type);
+      }
+      return el.isContentEditable;
+    };
+    const updateTyping = (target: EventTarget | null, focused: boolean) => {
+      const narrow = window.innerWidth < 768;
+      if (focused && narrow && isEditable(target)) {
+        setIsMobileTyping(true);
+      } else if (!focused) {
+        window.setTimeout(() => {
+          const ae = document.activeElement;
+          setIsMobileTyping(window.innerWidth < 768 && isEditable(ae));
+        }, 60);
+      }
+    };
+    const onFocusIn = (e: FocusEvent) => updateTyping(e.target, true);
+    const onFocusOut = (e: FocusEvent) => updateTyping(e.target, false);
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
+    return () => {
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusout', onFocusOut);
+    };
+  }, []);
 
   // Keep refs synced
   useEffect(() => {
@@ -104,7 +144,31 @@ export default function App() {
 
   useEffect(() => {
     activeToolRef.current = activeTool;
+    const narrow = window.innerWidth < 640;
+    if (activeTool) {
+      setProjectHudExpanded(false);
+      if (narrow) setUtilityBarCollapsed(true);
+    } else if (!narrow) {
+      setProjectHudExpanded(true);
+      setUtilityBarCollapsed(false);
+    } else {
+      setUtilityBarCollapsed(false);
+    }
   }, [activeTool]);
+
+  const handleProjectHudExpandedChange = useCallback((next: boolean) => {
+    setProjectHudExpanded(next);
+    if (next && window.innerWidth < 640) {
+      setUtilityBarCollapsed(true);
+    }
+  }, []);
+
+  const handleUtilityBarCollapsedChange = useCallback((next: boolean) => {
+    setUtilityBarCollapsed(next);
+    if (!next && window.innerWidth < 640) {
+      setProjectHudExpanded(false);
+    }
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -178,6 +242,7 @@ export default function App() {
       setHoveredTerminal(null);
       setTerminalPopover(null);
       setStationPopover(null);
+      setDepotPopover(null);
       setTrackPopover(null);
       setFocusedDivisionId(null);
       setActiveDraftPhaseIdx(0);
@@ -299,6 +364,11 @@ export default function App() {
     [showToast]
   );
 
+  const openStationBoxEditorRef = useRef<((stn: Station) => void) | null>(null);
+  const handleTileInspectOpenStation = useCallback((stn: Station) => {
+    openStationBoxEditorRef.current?.(stn);
+  }, []);
+
   const { applyTileAction } = useMapTileActions({
     gameStateRef,
     activeToolRef,
@@ -315,6 +385,7 @@ export default function App() {
     setHoveredTerminal,
     setTerminalPopover,
     setStationPopover,
+    setDepotPopover,
     setTrackPopover,
     setLoopOrIslandPopover,
     findCurbClusterAtWorld,
@@ -322,6 +393,7 @@ export default function App() {
     chargeCapital,
     showToast,
     syncHud,
+    onOpenStationBoxEditor: handleTileInspectOpenStation,
   });
 
   useEffect(() => {
@@ -370,6 +442,7 @@ export default function App() {
     handleConfirmBusTerminal,
     handleStartExpandTerminal,
     handleConfirmStationBox,
+    handleCommitCutawayStation,
     handleRenameDepot,
     handleBuyVehicles,
     handleSellVehicle,
@@ -377,6 +450,7 @@ export default function App() {
     handleExitDraftMode,
     handleAddPhaseToProject,
     handleSplitProjectIntoPhases,
+    handleMoveProjectItemToPhase,
     handleRenameProject,
     handleFinalizeProject,
     handleDiscardProject,
@@ -391,6 +465,8 @@ export default function App() {
     handleBuyStationWashroom,
     handleBuyStationRetail,
     handleOpenStationBoxEditor,
+    handleOpenProjectStationIn3D,
+    handleRemoveDraftProjectStation,
     handleBuyStationBikeRacks,
     handleStartBuildBikeHub,
     handleToggleStationBusker,
@@ -424,6 +500,7 @@ export default function App() {
     showToast,
     syncHud,
   });
+  openStationBoxEditorRef.current = handleOpenStationBoxEditor;
 
   const handleToggleStopTerminus = useCallback(
     (routeId: string, stopId: string) => {
@@ -452,12 +529,18 @@ export default function App() {
     showRedevelopmentModal,
     setShowRedevelopmentModal,
     hasOpenPopover: Boolean(
-      stopPopover || terminalPopover || stationPopover || trackPopover || loopOrIslandPopover
+      stopPopover ||
+        terminalPopover ||
+        stationPopover ||
+        depotPopover ||
+        trackPopover ||
+        loopOrIslandPopover
     ),
     onCloseAllPopovers: () => {
       setStopPopover(null);
       setTerminalPopover(null);
       setStationPopover(null);
+      setDepotPopover(null);
       setTrackPopover(null);
       setLoopOrIslandPopover(null);
     },
@@ -523,20 +606,6 @@ export default function App() {
             onOpenLedgerModal={() => setShowLedgerModal(true)}
             onOpenRedevelopmentModal={() => setShowRedevelopmentModal(true)}
             onHeaderBottomChange={setTopHeaderBottom}
-          />
-
-          {/* Corner Project Cost/Time & Active Construction HUD */}
-          <ProjectCornerHud
-            gameState={gameState}
-            activeDraftPhaseIdx={activeDraftPhaseIdx}
-            hasActiveTool={Boolean(activeTool)}
-            onFinalizeProject={handleFinalizeProject}
-            onDiscardProject={handleDiscardProject}
-            onOpenProjectsDrawer={() => {
-              setActiveTool(null);
-              setActiveDrawer('infra');
-            }}
-            topOffsetPx={topHeaderBottom + 6}
           />
 
           {/* Left/Bottom Responsive Management Drawer */}
@@ -613,6 +682,7 @@ export default function App() {
             onSelectDraftPhaseIdx={setActiveDraftPhaseIdx}
             onAddPhaseToProject={handleAddPhaseToProject}
             onSplitProjectIntoPhases={handleSplitProjectIntoPhases}
+            onMoveProjectItemToPhase={handleMoveProjectItemToPhase}
             onRenameProject={handleRenameProject}
             onFinalizeProject={handleFinalizeProject}
             onDiscardProject={handleDiscardProject}
@@ -643,6 +713,8 @@ export default function App() {
             onConfirmPortalGhost={handleConfirmPortalGhost}
             onUpdateStationBox={(nextTool) => setActiveTool(nextTool)}
             onConfirmStationBox={handleConfirmStationBox}
+            onCommitCutawayStation={handleCommitCutawayStation}
+            onSwitchProjectStation={(id) => handleOpenProjectStationIn3D(id)}
             onUpdateBusTerminal={(nextTool) => setActiveTool(nextTool)}
             onUndoBusTerminalTile={handleUndoBusTerminalTile}
             onConfirmBusTerminal={handleConfirmBusTerminal}
@@ -657,62 +729,91 @@ export default function App() {
             onConfirmSuggestRowStops={handleConfirmSuggestRowStops}
             onConfirmCorridorTrack={handleConfirmCorridorTrack}
             onConfirmTrackWidening={handleConfirmTrackWidening}
+            onSelectUpgradeTrack={(specId) =>
+              setActiveTool({ kind: 'upgrade_track', specId })
+            }
           />
 
-          {/* Compact Top-Right Utility Pill Bar (Zoom, Speed, Map Layers, Analytics, Map Key) */}
-          <UtilityDrawer
-            gameState={gameState}
-            simSpeed={simSpeed}
-            onSetSimSpeed={setSimSpeed}
-            activeElevationView={activeElevationView}
-            onSetElevationView={setActiveElevationView}
-            overlayMode={overlayMode}
-            onSetOverlayMode={setOverlayMode}
-            showNeighbourhoods={showNeighbourhoods}
-            onToggleNeighbourhoods={() => setShowNeighbourhoods((v) => !v)}
-            showFareZones={
-              gameState.activeFareModel === 'london'
-                ? showLondonRingOverlay
-                : showZurichZoneOverlay
-            }
-            onToggleFareZones={() => {
-              if (gameState.activeFareModel === 'london') {
-                setShowLondonRingOverlay((v) => {
-                  const next = !v;
-                  showToast(next ? 'London fare rings shown.' : 'London fare rings hidden.');
-                  return next;
-                });
-              } else {
-                setShowZurichZoneOverlay((v) => {
-                  const next = !v;
-                  showToast(next ? 'Zurich fare zones shown.' : 'Zurich fare zones hidden.');
-                  return next;
-                });
+          {/* Shared Top Row: Draft/Active Project HUD (left) & Collapsible 5-Button Map Tools (right) */}
+          <div
+            style={{ top: `${Math.max(54, topHeaderBottom + 6)}px` }}
+            className="fixed inset-x-2 sm:inset-x-4 z-25 flex items-start justify-between gap-2 transition-[top] duration-150 pointer-events-none"
+          >
+            <ProjectCornerHud
+              inline
+              gameState={gameState}
+              activeDraftPhaseIdx={activeDraftPhaseIdx}
+              hasActiveTool={Boolean(activeTool)}
+              expanded={projectHudExpanded}
+              onExpandedChange={handleProjectHudExpandedChange}
+              onFinalizeProject={handleFinalizeProject}
+              onDiscardProject={handleDiscardProject}
+              onOpenProjectsDrawer={() => {
+                setActiveTool(null);
+                setActiveDrawer('infra');
+              }}
+              onOpenProjectStationIn3D={handleOpenProjectStationIn3D}
+              onRemoveDraftProjectStation={handleRemoveDraftProjectStation}
+              topOffsetPx={topHeaderBottom + 6}
+            />
+
+            <UtilityDrawer
+              inline
+              collapsed={utilityBarCollapsed}
+              onCollapsedChange={handleUtilityBarCollapsedChange}
+              gameState={gameState}
+              simSpeed={simSpeed}
+              onSetSimSpeed={setSimSpeed}
+              activeElevationView={activeElevationView}
+              onSetElevationView={setActiveElevationView}
+              overlayMode={overlayMode}
+              onSetOverlayMode={setOverlayMode}
+              showNeighbourhoods={showNeighbourhoods}
+              onToggleNeighbourhoods={() => setShowNeighbourhoods((v) => !v)}
+              showFareZones={
+                gameState.activeFareModel === 'london'
+                  ? showLondonRingOverlay
+                  : showZurichZoneOverlay
               }
-            }}
-            onZoomIn={() =>
-              (camRef.current.zoom = Math.min(2.6, camRef.current.zoom * 1.2))
-            }
-            onZoomOut={() =>
-              (camRef.current.zoom = Math.max(0.1, camRef.current.zoom * 0.82))
-            }
-            onResetZoom={() => (camRef.current.zoom = 0.78)}
-            topOffsetPx={topHeaderBottom + 6}
-            showAllStops={showAllStops}
-            onToggleShowAllStops={() => setShowAllStops((v) => !v)}
-            showStreetLabels={gameState.settings?.showStreetLabels ?? true}
-            onToggleStreetLabels={() => {
-              const cur = gameState.settings?.showStreetLabels ?? true;
-              gameState.settings = mergeAgencySettings({
-                ...gameState.settings,
-                showStreetLabels: !cur,
-              });
-              syncHud();
-            }}
-          />
+              onToggleFareZones={() => {
+                if (gameState.activeFareModel === 'london') {
+                  setShowLondonRingOverlay((v) => {
+                    const next = !v;
+                    showToast(next ? 'London fare rings shown.' : 'London fare rings hidden.');
+                    return next;
+                  });
+                } else {
+                  setShowZurichZoneOverlay((v) => {
+                    const next = !v;
+                    showToast(next ? 'Zurich fare zones shown.' : 'Zurich fare zones hidden.');
+                    return next;
+                  });
+                }
+              }}
+              onZoomIn={() =>
+                (camRef.current.zoom = Math.min(2.6, camRef.current.zoom * 1.2))
+              }
+              onZoomOut={() =>
+                (camRef.current.zoom = Math.max(0.1, camRef.current.zoom * 0.82))
+              }
+              onResetZoom={() => (camRef.current.zoom = 0.78)}
+              topOffsetPx={topHeaderBottom + 6}
+              showAllStops={showAllStops}
+              onToggleShowAllStops={() => setShowAllStops((v) => !v)}
+              showStreetLabels={gameState.settings?.showStreetLabels ?? true}
+              onToggleStreetLabels={() => {
+                const cur = gameState.settings?.showStreetLabels ?? true;
+                gameState.settings = mergeAgencySettings({
+                  ...gameState.settings,
+                  showStreetLabels: !cur,
+                });
+                syncHud();
+              }}
+            />
+          </div>
 
-          {/* Bottom Navigation Bar (hidden while placing/editing tools are active) */}
-          {!activeTool && (
+          {/* Bottom Navigation Bar (hidden while placing/editing tools are active or mobile keyboard is open) */}
+          {!activeTool && !isMobileTyping && (
             <BottomNav activeDrawer={activeDrawer} onSelectDrawer={handleSelectDrawer} />
           )}
 
@@ -726,6 +827,7 @@ export default function App() {
             hoveredTerminal={hoveredTerminal}
             terminalPopover={terminalPopover}
             stationPopover={stationPopover}
+            depotPopover={depotPopover}
             loopOrIslandPopover={loopOrIslandPopover}
             trackPopover={trackPopover}
             onLocateTile={handleLocateTile}
@@ -735,10 +837,12 @@ export default function App() {
             setStopPopover={setStopPopover}
             setTerminalPopover={setTerminalPopover}
             setStationPopover={setStationPopover}
+            setDepotPopover={setDepotPopover}
             setLoopOrIslandPopover={setLoopOrIslandPopover}
             setTrackPopover={setTrackPopover}
             setSelectedRouteId={setSelectedRouteId}
             setHighlightRouteStopsId={setHighlightRouteStopsId}
+            setFocusedDivisionId={setFocusedDivisionId}
             setActiveDrawer={setActiveDrawer}
             onRenameStopCluster={handleRenameStopCluster}
             onToggleStopTerminus={handleToggleStopTerminus}
@@ -756,6 +860,9 @@ export default function App() {
             onToggleAboveGroundPlatformLayout={handleToggleAboveGroundPlatformLayout}
             onOpenStationBoxEditor={handleOpenStationBoxEditor}
             onRenameLoopOrIsland={handleRenameLoopOrIsland}
+            onRenameDepot={handleRenameDepot}
+            onBuyVehicles={handleBuyVehicles}
+            onSellVehicle={handleSellVehicle}
           />
 
           <AppModals

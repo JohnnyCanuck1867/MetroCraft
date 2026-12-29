@@ -329,7 +329,10 @@ export function computeSampleReceipt(
 }
 
 /** Serrated torn thermal paper edge SVG strip. */
-const TornEdgeSvg: React.FC<{ flip?: boolean }> = ({ flip = false }) => {
+const TornEdgeSvg: React.FC<{ flip?: boolean; fill?: string }> = ({
+  flip = false,
+  fill = '#faf8f2',
+}) => {
   const pts: string[] = [];
   const teeth = 18;
   const w = 280;
@@ -358,8 +361,73 @@ const TornEdgeSvg: React.FC<{ flip?: boolean }> = ({ flip = false }) => {
       className="w-full h-[9px] block shrink-0"
       aria-hidden="true"
     >
-      <polygon points={pts.join(' ')} fill="#f8f6f0" />
+      <polygon points={pts.join(' ')} fill={fill} />
     </svg>
+  );
+};
+
+/** Procedural thermal-paper crinkles, soft pocket creases, roll-curl shading & coated sheen. */
+const ThermalPaperTexture: React.FC<{ serial: string }> = ({ serial }) => {
+  const seed = (parseInt(serial, 10) || 17) % 97;
+  const filterId = `mc-thermal-crinkle-${seed}`;
+  const sheenShift = 18 + (seed % 28); // % offset for glossy sweep
+  const creaseA = 24 + (seed % 22);
+  const creaseB = 56 + ((seed * 3) % 24);
+  const angleA = -16 + (seed % 14);
+  const angleB = 9 + (seed % 13);
+
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+      {/* Procedural subtle paper crumple relief */}
+      <svg className="absolute inset-0 w-full h-full opacity-[0.22] mix-blend-multiply">
+        <defs>
+          <filter id={filterId} x="0%" y="0%" width="100%" height="100%">
+            <feTurbulence
+              type="fractalNoise"
+              baseFrequency="0.018 0.024"
+              numOctaves="3"
+              seed={seed}
+              result="noise"
+            />
+            <feDiffuseLighting
+              in="noise"
+              lightingColor="#fdfcf8"
+              surfaceScale="1.35"
+              diffuseConstant="0.92"
+              result="relief"
+            >
+              <feDistantLight azimuth={42 + (seed % 30)} elevation={54} />
+            </feDiffuseLighting>
+          </filter>
+        </defs>
+        <rect width="100%" height="100%" filter={`url(#${filterId})`} />
+      </svg>
+
+      {/* Two faint pocket-fold ridge/valley creases */}
+      <div
+        className="absolute inset-0"
+        style={{
+          backgroundImage: `linear-gradient(${angleA}deg, transparent ${creaseA - 5}%, rgba(92,83,70,0.085) ${creaseA - 0.8}%, rgba(255,255,255,0.42) ${creaseA + 0.6}%, transparent ${creaseA + 6}%), linear-gradient(${angleB}deg, transparent ${creaseB - 6}%, rgba(92,83,70,0.06) ${creaseB - 0.9}%, rgba(255,255,255,0.34) ${creaseB + 0.7}%, transparent ${creaseB + 6}%)`,
+        }}
+      />
+
+      {/* Coated thermal-paper diagonal specular sheen */}
+      <div
+        className="absolute inset-0"
+        style={{
+          backgroundImage: `linear-gradient(122deg, transparent ${sheenShift - 18}%, rgba(255,255,255,0.48) ${sheenShift}%, rgba(255,255,255,0.16) ${sheenShift + 10}%, transparent ${sheenShift + 26}%)`,
+        }}
+      />
+
+      {/* Subtle top/bottom spindle roll curl + side edge warmth */}
+      <div
+        className="absolute inset-0"
+        style={{
+          backgroundImage:
+            'linear-gradient(180deg, rgba(255,255,255,0.32) 0%, rgba(120,113,108,0.06) 9%, transparent 24%, transparent 78%, rgba(120,113,108,0.09) 93%, rgba(87,83,78,0.14) 100%), linear-gradient(90deg, rgba(120,113,108,0.06) 0%, transparent 7%, transparent 93%, rgba(120,113,108,0.07) 100%)',
+        }}
+      />
+    </div>
   );
 };
 
@@ -386,107 +454,111 @@ export const FareSampleReceiptOverlay: React.FC<FareSampleReceiptProps> = ({
       className="relative w-full max-w-[274px] -rotate-[1.4deg] drop-shadow-[0_22px_32px_rgba(0,0,0,0.68)] transition-transform select-text"
       onClick={(e) => e.stopPropagation()}
     >
-      <TornEdgeSvg />
+      <TornEdgeSvg fill="#faf8f2" />
       <div
-        className="relative px-4 py-3 text-stone-900 font-mono-num text-[10px] leading-snug"
+        className="relative px-4 py-3 text-stone-900 font-mono-num text-[10px] leading-snug overflow-hidden"
         style={{
           background:
-            'repeating-linear-gradient(0deg, rgba(120,113,108,0.03) 0px, rgba(120,113,108,0.03) 1px, transparent 1px, transparent 3px), linear-gradient(180deg, #faf8f2 0%, #f2efe6 52%, #f8f6ef 100%)',
+            'repeating-linear-gradient(0deg, rgba(120,113,108,0.03) 0px, rgba(120,113,108,0.03) 1px, transparent 1px, transparent 3px), linear-gradient(180deg, #faf8f2 0%, #f3f0e7 52%, #f4f1e8 100%)',
         }}
       >
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close sample receipt"
-          className="absolute top-1.5 right-2 p-0.5 rounded text-stone-500 hover:text-stone-950 hover:bg-stone-900/10 cursor-pointer"
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
+        <ThermalPaperTexture serial={serial} />
 
-        {/* Receipt Header */}
-        <div className="text-center border-b border-dashed border-stone-500/80 pb-2 mb-2 pr-3">
-          <div className="text-[11.5px] font-black uppercase tracking-[0.12em] text-stone-950">
-            {agencyName || 'MetroCraft Transit'}
-          </div>
-          <div className="text-[8.5px] uppercase tracking-[0.14em] text-stone-600 mt-0.5">
-            Draft Fare Preview · {data.modelLabel}
-          </div>
-          <div className="text-[8.5px] text-stone-600 mt-1 flex items-center justify-center gap-2">
-            <span>{data.sampleTime}</span>
-          </div>
-          <div className="text-[8.5px] font-bold tracking-[0.16em] text-stone-700 mt-0.5">
-            SERIAL #{serial}
-          </div>
-        </div>
+        <div className="relative z-10">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close sample receipt"
+            className="absolute -top-1.5 -right-2 p-0.5 rounded text-stone-500 hover:text-stone-950 hover:bg-stone-900/10 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
 
-        {/* Trip Header */}
-        <div className="mb-2">
-          <div className="text-[9.5px] font-extrabold uppercase text-stone-950 tracking-wide">
-            {data.tripTitle}
-          </div>
-          <div className="text-[8.5px] text-stone-600 leading-tight">{data.routeSummary}</div>
-        </div>
-
-        {/* Itemized Lines */}
-        <div className="border-y border-dashed border-stone-500/80 py-1.5 space-y-1">
-          {data.lines.map((line, i) => (
-            <div key={i} className="flex items-start justify-between gap-2 text-[9.5px]">
-              <div className="min-w-0">
-                <div className="text-stone-900 font-semibold leading-tight">{line.label}</div>
-                {line.sublabel && (
-                  <div className="text-[7.5px] text-stone-500 leading-tight">{line.sublabel}</div>
-                )}
-              </div>
-              <span className="shrink-0 font-bold text-stone-950 tabular-nums">
-                {line.amount < 0 ? `−$${Math.abs(line.amount).toFixed(2)}` : fmtMoney(line.amount)}
-              </span>
+          {/* Receipt Header */}
+          <div className="text-center border-b border-dashed border-stone-500/80 pb-2 mb-2 pr-3">
+            <div className="text-[11.5px] font-black uppercase tracking-[0.12em] text-stone-950">
+              {agencyName || 'MetroCraft Transit'}
             </div>
-          ))}
-        </div>
+            <div className="text-[8.5px] uppercase tracking-[0.14em] text-stone-600 mt-0.5">
+              Draft Fare Preview · {data.modelLabel}
+            </div>
+            <div className="text-[8.5px] text-stone-600 mt-1 flex items-center justify-center gap-2">
+              <span>{data.sampleTime}</span>
+            </div>
+            <div className="text-[8.5px] font-bold tracking-[0.16em] text-stone-700 mt-0.5">
+              SERIAL #{serial}
+            </div>
+          </div>
 
-        {/* Total */}
-        <div className="flex items-baseline justify-between pt-2 pb-1.5">
-          <span className="text-[10.5px] font-black uppercase tracking-[0.14em]">Total Due</span>
-          <span className="text-[15px] font-black text-stone-950 tabular-nums">
-            {fmtMoney(data.total)}
-          </span>
-        </div>
+          {/* Trip Header */}
+          <div className="mb-2">
+            <div className="text-[9.5px] font-extrabold uppercase text-stone-950 tracking-wide">
+              {data.tripTitle}
+            </div>
+            <div className="text-[8.5px] text-stone-600 leading-tight">{data.routeSummary}</div>
+          </div>
 
-        {/* Faint Barcode */}
-        <div
-          className="h-6 w-full my-1 opacity-75"
-          style={{
-            background:
-              'repeating-linear-gradient(90deg, #1c1917 0px, #1c1917 1.5px, transparent 1.5px, transparent 3px, #1c1917 3px, #1c1917 5px, transparent 5px, transparent 6.5px, #1c1917 6.5px, #1c1917 7.5px, transparent 7.5px, transparent 10px)',
-          }}
-          aria-hidden="true"
-        />
-        <div className="text-center text-[7.5px] text-stone-500 leading-tight mt-1">
-          {data.footerNote}
-        </div>
+          {/* Itemized Lines */}
+          <div className="border-y border-dashed border-stone-500/80 py-1.5 space-y-1">
+            {data.lines.map((line, i) => (
+              <div key={i} className="flex items-start justify-between gap-2 text-[9.5px]">
+                <div className="min-w-0">
+                  <div className="text-stone-900 font-semibold leading-tight">{line.label}</div>
+                  {line.sublabel && (
+                    <div className="text-[7.5px] text-stone-500 leading-tight">{line.sublabel}</div>
+                  )}
+                </div>
+                <span className="shrink-0 font-bold text-stone-950 tabular-nums">
+                  {line.amount < 0 ? `−$${Math.abs(line.amount).toFixed(2)}` : fmtMoney(line.amount)}
+                </span>
+              </div>
+            ))}
+          </div>
 
-        {/* Tap-to-cycle sample trips tailored to the viewed fare model */}
-        <div className="grid grid-cols-3 gap-1 mt-2.5 pt-2 border-t border-dashed border-stone-400/80">
-          {data.tripLabels.map((lbl, i) => {
-            const active = data.tripId === i;
-            return (
-              <button
-                key={`${lbl}-${i}`}
-                type="button"
-                onClick={() => onSelectTrip(i)}
-                className={`py-1 rounded-[2px] border text-[7.5px] font-extrabold uppercase tracking-wide whitespace-nowrap cursor-pointer transition-colors ${
-                  active
-                    ? 'border-stone-900 bg-stone-900 text-[#faf8f2]'
-                    : 'border-stone-400 bg-white/70 text-stone-700 hover:bg-white'
-                }`}
-              >
-                {lbl}
-              </button>
-            );
-          })}
+          {/* Total */}
+          <div className="flex items-baseline justify-between pt-2 pb-1.5">
+            <span className="text-[10.5px] font-black uppercase tracking-[0.14em]">Total Due</span>
+            <span className="text-[15px] font-black text-stone-950 tabular-nums">
+              {fmtMoney(data.total)}
+            </span>
+          </div>
+
+          {/* Faint Barcode */}
+          <div
+            className="h-6 w-full my-1 opacity-75"
+            style={{
+              background:
+                'repeating-linear-gradient(90deg, #1c1917 0px, #1c1917 1.5px, transparent 1.5px, transparent 3px, #1c1917 3px, #1c1917 5px, transparent 5px, transparent 6.5px, #1c1917 6.5px, #1c1917 7.5px, transparent 7.5px, transparent 10px)',
+            }}
+            aria-hidden="true"
+          />
+          <div className="text-center text-[7.5px] text-stone-500 leading-tight mt-1">
+            {data.footerNote}
+          </div>
+
+          {/* Tap-to-cycle sample trips tailored to the viewed fare model */}
+          <div className="grid grid-cols-3 gap-1 mt-2.5 pt-2 border-t border-dashed border-stone-400/80">
+            {data.tripLabels.map((lbl, i) => {
+              const active = data.tripId === i;
+              return (
+                <button
+                  key={`${lbl}-${i}`}
+                  type="button"
+                  onClick={() => onSelectTrip(i)}
+                  className={`py-1 rounded-[2px] border text-[7.5px] font-extrabold uppercase tracking-wide whitespace-nowrap cursor-pointer transition-colors ${
+                    active
+                      ? 'border-stone-900 bg-stone-900 text-[#faf8f2]'
+                      : 'border-stone-400 bg-white/70 text-stone-700 hover:bg-white'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
-      <TornEdgeSvg flip />
+      <TornEdgeSvg flip fill="#ebe7dc" />
     </div>
   </div>
 );

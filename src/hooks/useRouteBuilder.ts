@@ -254,7 +254,7 @@ export function useRouteBuilder({
           showToast(
             loopStatus.closed
               ? `${svcDesc} Route #${num} created (${newRoute.stops.length} stops).`
-              : `${svcDesc} Route #${num} saved open-ended. Close loop before assigning vehicles.`
+              : `${svcDesc} Route #${num} saved open-ended: ${loopStatus.reason}`
           );
         }
       } else {

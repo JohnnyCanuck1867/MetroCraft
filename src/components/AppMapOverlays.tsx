@@ -3,6 +3,7 @@ import { ActiveTool, DrawerKey, GameState } from '../types/game';
 import { TutorialModuleId, TutorialSession } from '../engine/tutorial';
 import { TutorialTracker } from './TutorialTracker';
 import { CurbStopOverlays } from './CurbStopOverlays';
+import { DepotOverlay, DepotOverlayData } from './DepotOverlay';
 import {
   LoopOrIslandOverlay,
   LoopOrIslandOverlayData,
@@ -76,6 +77,7 @@ interface AppMapOverlaysProps {
   hoveredTerminal: TerminalProps['hoveredTerminal'];
   terminalPopover: TerminalProps['terminalPopover'];
   stationPopover: StationOverlayData | null;
+  depotPopover: DepotOverlayData | null;
   loopOrIslandPopover: LoopOrIslandOverlayData | null;
   trackPopover: TrackTechOverlayData | null;
   onLocateTile: (tx: number, ty: number) => void;
@@ -85,10 +87,12 @@ interface AppMapOverlaysProps {
   setStopPopover: (v: CurbStopProps['stopPopover']) => void;
   setTerminalPopover: (v: TerminalProps['terminalPopover']) => void;
   setStationPopover: (v: StationOverlayData | null) => void;
+  setDepotPopover: (v: DepotOverlayData | null) => void;
   setLoopOrIslandPopover: (v: LoopOrIslandOverlayData | null) => void;
   setTrackPopover: (v: TrackTechOverlayData | null) => void;
   setSelectedRouteId: (id: string | null) => void;
   setHighlightRouteStopsId: (id: string | null) => void;
+  setFocusedDivisionId: (id: string | null) => void;
   setActiveDrawer: (d: DrawerKey) => void;
   onRenameStopCluster: CurbStopProps['onRenameStopCluster'];
   onToggleStopTerminus: CurbStopProps['onToggleStopTerminus'];
@@ -106,6 +110,9 @@ interface AppMapOverlaysProps {
   onToggleAboveGroundPlatformLayout: StationProps['onToggleAboveGroundPlatformLayout'];
   onOpenStationBoxEditor: StationProps['onOpenStationBoxEditor'];
   onRenameLoopOrIsland: LoopProps['onRename'];
+  onRenameDepot: (depotId: string, name: string) => void;
+  onBuyVehicles: (depotId: string, specId: string, qty: number) => void;
+  onSellVehicle: (depotId: string, specId: string) => void;
 }
 
 export const AppMapOverlays: React.FC<AppMapOverlaysProps> = ({
@@ -118,6 +125,7 @@ export const AppMapOverlays: React.FC<AppMapOverlaysProps> = ({
   hoveredTerminal,
   terminalPopover,
   stationPopover,
+  depotPopover,
   loopOrIslandPopover,
   trackPopover,
   onLocateTile,
@@ -127,10 +135,12 @@ export const AppMapOverlays: React.FC<AppMapOverlaysProps> = ({
   setStopPopover,
   setTerminalPopover,
   setStationPopover,
+  setDepotPopover,
   setLoopOrIslandPopover,
   setTrackPopover,
   setSelectedRouteId,
   setHighlightRouteStopsId,
+  setFocusedDivisionId,
   setActiveDrawer,
   onRenameStopCluster,
   onToggleStopTerminus,
@@ -148,6 +158,9 @@ export const AppMapOverlays: React.FC<AppMapOverlaysProps> = ({
   onToggleAboveGroundPlatformLayout,
   onOpenStationBoxEditor,
   onRenameLoopOrIsland,
+  onRenameDepot,
+  onBuyVehicles,
+  onSellVehicle,
 }) => (
   <>
     {/* Interactive Tutorial Tracker Overlay */}
@@ -203,6 +216,7 @@ export const AppMapOverlays: React.FC<AppMapOverlaysProps> = ({
       washroomFee={gameState.washroomFee ?? 0}
       buskerPermitFee={gameState.buskerPermitFee ?? 75}
       isSandbox={gameState.gameMode === 'sandbox'}
+      defaultRouteColors={gameState.settings?.defaultRouteColors}
       onClose={() => setStationPopover(null)}
       onRenameStation={onRenameStation}
       onBuyStationWashroom={onBuyStationWashroom}
@@ -212,6 +226,27 @@ export const AppMapOverlays: React.FC<AppMapOverlaysProps> = ({
       onToggleStationBusker={onToggleStationBusker}
       onToggleAboveGroundPlatformLayout={onToggleAboveGroundPlatformLayout}
       onOpenStationBoxEditor={onOpenStationBoxEditor}
+    />
+
+    {/* Clickable Depot / Carhouse / Yard Popover */}
+    <DepotOverlay
+      popover={depotPopover}
+      gameState={gameState}
+      onClose={() => setDepotPopover(null)}
+      onRenameDepot={onRenameDepot}
+      onBuyVehicles={onBuyVehicles}
+      onSellVehicle={onSellVehicle}
+      onSelectRoute={(routeId) => {
+        setSelectedRouteId(routeId);
+        setHighlightRouteStopsId(routeId);
+        setActiveDrawer('routes');
+        setDepotPopover(null);
+      }}
+      onOpenDepotsPanel={(depotId) => {
+        setFocusedDivisionId(depotId);
+        setActiveDrawer('depots');
+        setDepotPopover(null);
+      }}
     />
 
     {/* Turnaround Loop & ROW/Safety Island Inspect & Rename Popover */}

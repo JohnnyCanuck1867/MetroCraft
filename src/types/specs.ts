@@ -18,8 +18,8 @@ export const DEFAULT_ROUTE_COLORS: DefaultRouteColors = {
   busNight: '#2563eb',
   streetcar: '#d97706',
   streetcarNight: '#0284c7',
-  lrt: '#ea580c',
-  subway: '#e11d48',
+  lrt: '#22d3ee',
+  subway: '#facc15',
   subwayExpress: '#db2777',
   regionalRail: '#a855f7',
 };
@@ -488,21 +488,21 @@ export interface DepotSpec {
 }
 
 export const DEPOT_SPECS: Record<string, DepotSpec> = {
-  bus_sm: { id: 'bus_sm', name: 'Small Bus Division', category: 'bus', size: 'sml', sizeLabel: 'Sml', cap: 60, cost: 8.5, maintDaily: 0.016, w: 2, h: 2 },
-  bus_md: { id: 'bus_md', name: 'Medium Bus Division', category: 'bus', size: 'med', sizeLabel: 'Med', cap: 90, cost: 13.0, maintDaily: 0.025, w: 3, h: 2 },
-  bus_lg: { id: 'bus_lg', name: 'Large Bus Division', category: 'bus', size: 'lrg', sizeLabel: 'Lrg', cap: 125, cost: 19.0, maintDaily: 0.036, w: 4, h: 3 },
+  bus_sm: { id: 'bus_sm', name: 'Small Bus Division', category: 'bus', size: 'sml', sizeLabel: 'Sml', cap: 80, cost: 8.5, maintDaily: 0.016, w: 2, h: 2 },
+  bus_md: { id: 'bus_md', name: 'Medium Bus Division', category: 'bus', size: 'med', sizeLabel: 'Med', cap: 150, cost: 13.0, maintDaily: 0.025, w: 3, h: 2 },
+  bus_lg: { id: 'bus_lg', name: 'Large Bus Division', category: 'bus', size: 'lrg', sizeLabel: 'Lrg', cap: 250, cost: 19.0, maintDaily: 0.036, w: 4, h: 3 },
 
-  sc_sm: { id: 'sc_sm', name: 'Small Streetcar Carhouse', category: 'streetcar', size: 'sml', sizeLabel: 'Sml', cap: 20, cost: 15.0, maintDaily: 0.026, w: 2, h: 2 },
-  sc_md: { id: 'sc_md', name: 'Medium Streetcar Carhouse', category: 'streetcar', size: 'med', sizeLabel: 'Med', cap: 40, cost: 25.0, maintDaily: 0.042, w: 3, h: 2 },
-  sc_lg: { id: 'sc_lg', name: 'Large Streetcar Carhouse', category: 'streetcar', size: 'lrg', sizeLabel: 'Lrg', cap: 70, cost: 39.0, maintDaily: 0.062, w: 4, h: 3 },
+  sc_sm: { id: 'sc_sm', name: 'Small Streetcar Carhouse', category: 'streetcar', size: 'sml', sizeLabel: 'Sml', cap: 30, cost: 15.0, maintDaily: 0.026, w: 2, h: 2 },
+  sc_md: { id: 'sc_md', name: 'Medium Streetcar Carhouse', category: 'streetcar', size: 'med', sizeLabel: 'Med', cap: 65, cost: 25.0, maintDaily: 0.042, w: 3, h: 2 },
+  sc_lg: { id: 'sc_lg', name: 'Large Streetcar Carhouse', category: 'streetcar', size: 'lrg', sizeLabel: 'Lrg', cap: 100, cost: 39.0, maintDaily: 0.062, w: 4, h: 3 },
 
-  lrt_sm: { id: 'lrt_sm', name: 'Small Light Rail Yard', category: 'lrt', size: 'sml', sizeLabel: 'Sml', cap: 18, cost: 18.0, maintDaily: 0.030, w: 2, h: 2 },
-  lrt_md: { id: 'lrt_md', name: 'Medium Light Rail Yard', category: 'lrt', size: 'med', sizeLabel: 'Med', cap: 36, cost: 31.0, maintDaily: 0.048, w: 3, h: 2 },
-  lrt_lg: { id: 'lrt_lg', name: 'Large Light Rail Yard', category: 'lrt', size: 'lrg', sizeLabel: 'Lrg', cap: 64, cost: 48.0, maintDaily: 0.072, w: 4, h: 3 },
+  lrt_sm: { id: 'lrt_sm', name: 'Small Light Rail Yard', category: 'lrt', size: 'sml', sizeLabel: 'Sml', cap: 25, cost: 18.0, maintDaily: 0.030, w: 2, h: 2 },
+  lrt_md: { id: 'lrt_md', name: 'Medium Light Rail Yard', category: 'lrt', size: 'med', sizeLabel: 'Med', cap: 50, cost: 31.0, maintDaily: 0.048, w: 3, h: 2 },
+  lrt_lg: { id: 'lrt_lg', name: 'Large Light Rail Yard', category: 'lrt', size: 'lrg', sizeLabel: 'Lrg', cap: 80, cost: 48.0, maintDaily: 0.072, w: 4, h: 3 },
 
-  sub_sm: { id: 'sub_sm', name: 'Small Subway Yard', category: 'subway', size: 'sml', sizeLabel: 'Sml', cap: 12, cost: 32.0, maintDaily: 0.052, w: 2, h: 2 },
-  sub_md: { id: 'sub_md', name: 'Medium Subway Yard', category: 'subway', size: 'med', sizeLabel: 'Med', cap: 24, cost: 54.0, maintDaily: 0.082, w: 3, h: 2 },
-  sub_lg: { id: 'sub_lg', name: 'Large Subway Yard', category: 'subway', size: 'lrg', sizeLabel: 'Lrg', cap: 40, cost: 82.0, maintDaily: 0.120, w: 4, h: 3 },
+  sub_sm: { id: 'sub_sm', name: 'Small Subway Yard', category: 'subway', size: 'sml', sizeLabel: 'Sml', cap: 20, cost: 32.0, maintDaily: 0.052, w: 2, h: 2 },
+  sub_md: { id: 'sub_md', name: 'Medium Subway Yard', category: 'subway', size: 'med', sizeLabel: 'Med', cap: 45, cost: 54.0, maintDaily: 0.082, w: 3, h: 2 },
+  sub_lg: { id: 'sub_lg', name: 'Large Subway Yard', category: 'subway', size: 'lrg', sizeLabel: 'Lrg', cap: 60, cost: 82.0, maintDaily: 0.120, w: 4, h: 3 },
 };
 
 export const DEPOT_MATRIX_ROWS: { category: DepotCategory; title: string; subtitle: string; ids: [string, string, string] }[] = [

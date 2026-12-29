@@ -670,6 +670,8 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
         isDrafting={isDrafting}
         statusTone={statusTone}
         statusText={statusText}
+        railSystem={tool.railSystem}
+        defaultRouteColors={gameState.settings?.defaultRouteColors}
         onNameChange={(nextName) => onUpdateTool({ ...tool, stationName: nextName })}
         onCancel={onCancel}
         onConfirm={onConfirm}
@@ -682,6 +684,7 @@ export const StationBoxEditor: React.FC<StationBoxEditorProps> = ({
         tierPlats={tierPlats}
         savedPlatIds={savedPlatIds}
         selectedDraftPlat={selectedDraftPlat}
+        defaultRouteColors={gameState.settings?.defaultRouteColors}
         hasShaftHere={hasShaftHere}
         wasSavedShaft={wasSavedShaft}
         maxAllowed={maxAllowed}

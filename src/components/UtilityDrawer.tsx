@@ -3,7 +3,17 @@ import { ElevationKey, GameState, OverlayMode } from '../types/game';
 import { getAvgDailyRiders } from '../utils/format';
 import { AnalyticsIcon } from './Icons';
 import { MapKeyGrid } from './LegendBox';
-import { Search, Play, Pause, Layers, Plus, Minus, Maximize2 } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Layers,
+  Maximize2,
+  Minus,
+  Pause,
+  Play,
+  Plus,
+  Search,
+} from 'lucide-react';
 import { ConsolePlate, HardSwitchKey, LcdWell, RockerSwitch } from './console/ConsolePrimitives';
 import { formatSpeedFactor, SpeedDrum } from './console/SpeedDrum';
 import { ENGRAVED_ON_GUNMETAL_STYLE, FROST_LIT_BG } from './console/consoleTokens';
@@ -28,6 +38,9 @@ interface UtilityDrawerProps {
   onToggleShowAllStops: () => void;
   showStreetLabels: boolean;
   onToggleStreetLabels: () => void;
+  inline?: boolean;
+  collapsed?: boolean;
+  onCollapsedChange?: (next: boolean) => void;
 }
 
 type ActiveUtilitySection = 'zoom' | 'speed' | 'layers' | 'analytics' | 'legend' | null;
@@ -368,8 +381,22 @@ export const UtilityDrawer: React.FC<UtilityDrawerProps> = ({
   onToggleShowAllStops,
   showStreetLabels,
   onToggleStreetLabels,
+  inline = false,
+  collapsed: controlledCollapsed,
+  onCollapsedChange,
 }) => {
   const [openSection, setOpenSection] = useState<ActiveUtilitySection>(null);
+  const [internalCollapsed, setInternalCollapsed] = useState<boolean>(false);
+  const isCollapseControlled = controlledCollapsed !== undefined;
+  const isCollapsed = isCollapseControlled ? controlledCollapsed : internalCollapsed;
+  const setCollapsed = (next: boolean) => {
+    if (next) setOpenSection(null);
+    if (!isCollapseControlled) setInternalCollapsed(next);
+    onCollapsedChange?.(next);
+  };
+  useEffect(() => {
+    if (isCollapsed && openSection !== null) setOpenSection(null);
+  }, [isCollapsed, openSection]);
   const [lastInspectedLevel, setLastInspectedLevel] = useState<SpecificElevationKey>(
     activeElevationView === 'all' ? '0' : activeElevationView,
   );
@@ -449,68 +476,93 @@ export const UtilityDrawer: React.FC<UtilityDrawerProps> = ({
 
   return (
     <div
-      style={{ top: `${Math.max(54, topOffsetPx)}px` }}
-      className="fixed right-2 sm:right-4 z-25 flex flex-col items-end gap-1.5 transition-[top] duration-150 pointer-events-none"
+      style={inline ? undefined : { top: `${Math.max(54, topOffsetPx)}px` }}
+      className={
+        inline
+          ? 'relative shrink-0 ml-auto flex flex-col items-end gap-1.5 pointer-events-none'
+          : 'fixed right-2 sm:right-4 z-25 flex flex-col items-end gap-1.5 transition-[top] duration-150 pointer-events-none'
+      }
     >
-      {/* Compact Horizontal 5-Key Tier 1 Silver Utility Console */}
+      {/* Collapsible Horizontal 5-Key Tier 1 Silver Utility Console */}
       <ConsolePlate
         surface="silver"
         className="pointer-events-auto flex flex-row items-center gap-1 p-1 rounded-xl"
       >
         <button
           type="button"
-          onClick={() => toggleSection('zoom')}
-          title="Zoom Controls"
-          aria-label="Zoom Controls"
-          className={keyClass(openSection === 'zoom')}
-          style={keyStyle(openSection === 'zoom')}
+          onClick={() => setCollapsed(!isCollapsed)}
+          title={isCollapsed ? 'Expand Map Tools' : 'Collapse Map Tools'}
+          aria-label={isCollapsed ? 'Expand Map Tools' : 'Collapse Map Tools'}
+          className="h-[34px] px-1 rounded-lg flex items-center justify-center gap-0.5 text-zinc-900 hover:bg-black/10 active:bg-black/15 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
         >
-          <Search className="w-3.5 h-3.5" />
+          {isCollapsed ? (
+            <>
+              <ChevronLeft className="w-3.5 h-3.5" />
+              <Layers className="w-3.5 h-3.5" />
+            </>
+          ) : (
+            <ChevronRight className="w-3.5 h-3.5" />
+          )}
         </button>
 
-        <button
-          type="button"
-          onClick={() => toggleSection('speed')}
-          title={`Simulation Speed (${simSpeed === 0 ? 'Paused' : `${simSpeed}x`})`}
-          aria-label="Simulation Speed"
-          className={keyClass(openSection === 'speed', openSection !== 'speed' && simSpeed === 0)}
-          style={keyStyle(openSection === 'speed', openSection !== 'speed' && simSpeed === 0)}
-        >
-          {simSpeed === 0 ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-        </button>
+        {!isCollapsed && (
+          <>
+            <button
+              type="button"
+              onClick={() => toggleSection('zoom')}
+              title="Zoom Controls"
+              aria-label="Zoom Controls"
+              className={keyClass(openSection === 'zoom')}
+              style={keyStyle(openSection === 'zoom')}
+            >
+              <Search className="w-3.5 h-3.5" />
+            </button>
 
-        <button
-          type="button"
-          onClick={() => toggleSection('layers')}
-          title="Map Layers & Elevation"
-          aria-label="Map Layers"
-          className={keyClass(layersActive)}
-          style={keyStyle(layersActive)}
-        >
-          <Layers className="w-3.5 h-3.5" />
-        </button>
+            <button
+              type="button"
+              onClick={() => toggleSection('speed')}
+              title={`Simulation Speed (${simSpeed === 0 ? 'Paused' : `${simSpeed}x`})`}
+              aria-label="Simulation Speed"
+              className={keyClass(openSection === 'speed', openSection !== 'speed' && simSpeed === 0)}
+              style={keyStyle(openSection === 'speed', openSection !== 'speed' && simSpeed === 0)}
+            >
+              {simSpeed === 0 ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+            </button>
 
-        <button
-          type="button"
-          onClick={() => toggleSection('analytics')}
-          title="Analytics & Map Overlays"
-          aria-label="Analytics & Map Overlays"
-          className={keyClass(openSection === 'analytics', openSection !== 'analytics' && analyticsActive)}
-          style={keyStyle(openSection === 'analytics', openSection !== 'analytics' && analyticsActive)}
-        >
-          <AnalyticsIcon className="w-3.5 h-3.5" />
-        </button>
+            <button
+              type="button"
+              onClick={() => toggleSection('layers')}
+              title="Map Layers & Elevation"
+              aria-label="Map Layers"
+              className={keyClass(layersActive)}
+              style={keyStyle(layersActive)}
+            >
+              <Layers className="w-3.5 h-3.5" />
+            </button>
 
-        <button
-          type="button"
-          onClick={() => toggleSection('legend')}
-          title="Map Key"
-          aria-label="Map Key"
-          className={keyClass(openSection === 'legend')}
-          style={keyStyle(openSection === 'legend')}
-        >
-          <BoxedKeyIcon className="w-4 h-4" />
-        </button>
+            <button
+              type="button"
+              onClick={() => toggleSection('analytics')}
+              title="Analytics & Map Overlays"
+              aria-label="Analytics & Map Overlays"
+              className={keyClass(openSection === 'analytics', openSection !== 'analytics' && analyticsActive)}
+              style={keyStyle(openSection === 'analytics', openSection !== 'analytics' && analyticsActive)}
+            >
+              <AnalyticsIcon className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => toggleSection('legend')}
+              title="Map Key"
+              aria-label="Map Key"
+              className={keyClass(openSection === 'legend')}
+              style={keyStyle(openSection === 'legend')}
+            >
+              <BoxedKeyIcon className="w-4 h-4" />
+            </button>
+          </>
+        )}
       </ConsolePlate>
 
       {/* Downward Opaque Gunmetal Popover Sub-Controls */}

@@ -1,4 +1,5 @@
 import {
+  DEFAULT_ROUTE_COLORS,
   GameState,
   ProjectConstructionState,
   TILE_SIZE,
@@ -86,6 +87,7 @@ export function renderRailTrackAndLoopLayers(
   bounds: RenderBounds
 ): void {
   const { minX, maxX, minY, maxY } = bounds;
+  const routeCols = gameState.settings?.defaultRouteColors || DEFAULT_ROUTE_COLORS;
   const T = TILE_SIZE;
   const half = T * 0.5;
   const SC_HALF_GAP = 2.6; // Wide bidirectional spacing on single-tile roads (5.2px center-to-center)
@@ -288,20 +290,11 @@ export function renderRailTrackAndLoopLayers(
 
     const isStreetcar = tr.mode === 'streetcar';
     const isMixedSc = tr.id === 'track_sc_mixed';
-    let color = '#38bdf8';
+    let color = routeCols.lrt;
     if (isStreetcar) {
       color = isMixedSc ? '#334155' : '#475569';
-    } else if (tr.mode === 'lrt') color = tr.tier >= 0 ? '#fb923c' : '#38bdf8';
-    else if (tr.mode === 'subway') {
-      color =
-        tr.tier === -1
-          ? '#ef4444'
-          : tr.tier === -2
-          ? '#ec4899'
-          : tr.tier === -3
-          ? '#8b5cf6'
-          : '#f43f5e';
-    }
+    } else if (tr.mode === 'lrt') color = routeCols.lrt;
+    else if (tr.mode === 'subway') color = routeCols.subway;
 
     const currTwin = getEffectiveTwin(tr.x, tr.y, tr.mode, tr.tier);
     const blockedLoopDir = skipDirOnTrack.get(tk);
@@ -564,11 +557,15 @@ export function renderRailTrackAndLoopLayers(
         ctx.lineWidth = 1.05;
         for (const ro of railOffsets) traceSegment(ro);
       } else {
-        // Multi-layer stroke banding (grey backing, black core, silver cap)
-        ctx.strokeStyle = '#64748b';
-        ctx.lineWidth = corridorWidth + 1.6;
+        // Multi-layer stroke banding (1.0px mode-colour outer trim, grey backing, black core, silver cap)
         if (trState === 'draft') ctx.setLineDash([4, 3]);
         else if (tr.tier < 0 && opts.activeElevationView === 'all') ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = corridorWidth + 3.6;
+        traceSegment();
+
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = corridorWidth + 1.6;
         traceSegment();
 
         ctx.strokeStyle = '#18181b';

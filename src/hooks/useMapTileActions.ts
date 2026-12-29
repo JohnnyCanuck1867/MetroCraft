@@ -21,6 +21,7 @@ export function useMapTileActions({
   setHoveredTerminal,
   setTerminalPopover,
   setStationPopover,
+  setDepotPopover,
   setTrackPopover,
   setLoopOrIslandPopover,
   findCurbClusterAtWorld,
@@ -28,6 +29,7 @@ export function useMapTileActions({
   chargeCapital,
   showToast,
   syncHud,
+  onOpenStationBoxEditor,
 }: UseMapTileActionsDeps) {
   const lastTapInfoRef = useRef<{ time: number; wpIdx: number }>({
     time: 0,
@@ -60,16 +62,19 @@ export function useMapTileActions({
           setHoveredTerminal,
           setTerminalPopover,
           setStationPopover,
+          setDepotPopover,
           setTrackPopover,
           setLoopOrIslandPopover,
           findCurbClusterAtWorld,
           worldToScreen,
           showToast,
+          onOpenStationBoxEditor,
         });
         return;
       }
 
       setTrackPopover(null);
+      setDepotPopover(null);
       setLoopOrIslandPopover(null);
 
       const draftProj = st.activeDraftProjectId
@@ -137,6 +142,7 @@ export function useMapTileActions({
       setHoveredTerminal,
       setSelectedStopRef,
       setStationPopover,
+      setDepotPopover,
       setStopPopover,
       setTerminalPopover,
       setTrackPopover,
@@ -144,6 +150,7 @@ export function useMapTileActions({
       showToast,
       syncHud,
       worldToScreen,
+      onOpenStationBoxEditor,
     ]
   );
 

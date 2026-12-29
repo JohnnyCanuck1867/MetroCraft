@@ -1,4 +1,4 @@
-import { INFRA_SPECS, TILE_SIZE, TileCoord } from '../../types/game';
+import { INFRA_SPECS, TILE_SIZE, TileCoord, isInfraOperational } from '../../types/game';
 import {
   canStreetcarStopAtTile,
   collectDisplayedStops,
@@ -26,6 +26,7 @@ import {
   TERMINAL_KR_COST,
   tileKey,
 } from '../../engine/terminals';
+import { getStationsCoveringTile } from '../../engine/stations';
 import { TileToolContext } from './tileActionTypes';
 
 export function handleFacilityAndRouteTool(ctx: TileToolContext): boolean {
@@ -296,6 +297,21 @@ export function handleFacilityAndRouteTool(ctx: TileToolContext): boolean {
       }
       return true;
     }
+    if (route.mode === 'subway') {
+      const onPlatform = getStationsCoveringTile(st, pt.x, pt.y, ptTier).some((s) =>
+        (s.platforms || []).some(
+          (p) => p.tier === ptTier && p.tiles.some((t) => t.x === pt.x && t.y === pt.y)
+        )
+      ) || st.stations.some(
+        (s) => s.x === pt.x && s.y === pt.y && s.tiers.includes(ptTier)
+      );
+      if (!onPlatform) {
+        if (!isSweep) {
+          showToast('Subway stops can only be placed inside a station platform at matching depth.');
+        }
+        return true;
+      }
+    }
     const dir = getRouteDirectionAt(route.path, pIdx);
     const exists = route.stops.some((s) => {
       if (s.x !== pt.x || s.y !== pt.y) return false;
@@ -416,29 +432,57 @@ export function handleFacilityAndRouteTool(ctx: TileToolContext): boolean {
       return true;
     }
 
+    const explainUnavailableRailTile = (isStart: boolean): string => {
+      const anyTracksHere = st.tracks.filter((t) => t.x === tx && t.y === ty);
+      const anyPlatformsHere = st.stations.flatMap((s) =>
+        (s.platforms || [])
+          .filter((p) => p.tiles.some((pt) => pt.x === tx && pt.y === ty))
+          .map((p) => ({ stn: s, plat: p }))
+      );
+
+      const buildingTrack = anyTracksHere.find((t) => !isInfraOperational(t));
+      const buildingPlat = anyPlatformsHere.find(({ plat }) => !isInfraOperational(plat));
+      if (buildingPlat) {
+        return `${buildingPlat.stn.name} platform is still under construction (wait for completion to route through it).`;
+      }
+      if (buildingTrack && !anyTracksHere.some((t) => isInfraOperational(t))) {
+        return 'Track here is still under construction (wait for completion before routing).';
+      }
+
+      if (anyPlatformsHere.length > 0) {
+        const platSystems = Array.from(
+          new Set(
+            anyPlatformsHere.map(({ plat, stn }) =>
+              (plat.railSystem || stn.mode || 'unknown').toUpperCase()
+            )
+          )
+        ).join('/');
+        return `Station platform here is built for ${platSystems}, incompatible with ${tool.mode.toUpperCase()}.`;
+      }
+
+      if (tool.mode === 'lrt' && anyTracksHere.some((t) => t.id === 'track_sc_mixed')) {
+        return 'Mixed-traffic streetcar track is Streetcar-only; LRT requires Dedicated ROW, +1 Guideway, or -1 Tunnel.';
+      }
+      if (tool.mode !== 'subway' && anyTracksHere.some((t) => t.mode === 'subway')) {
+        return 'Heavy-rail Subway track is incompatible with Streetcar/LRT.';
+      }
+      if (tool.mode === 'subway' && anyTracksHere.some((t) => t.mode !== 'subway')) {
+        return 'Subway routes require Heavy-Rail Subway track.';
+      }
+      if (anyTracksHere.length > 0) {
+        return `Built track here isn't compatible with ${tool.mode.toUpperCase()}.`;
+      }
+      return isStart
+        ? 'Rail routes must start on compatible built rail track or station platforms.'
+        : 'Rail waypoints must sit on compatible built rail track or station platforms.';
+    };
+
     if (wps.length === 0) {
       let initTier = 0;
       if (tool.mode !== 'bus') {
         const availTiers = getAvailableRailTiersAtTile(st, tx, ty, tool.mode);
         if (availTiers.length === 0) {
-          const anyTracksHere = st.tracks.filter((t) => t.x === tx && t.y === ty);
-          if (tool.mode === 'lrt' && anyTracksHere.some((t) => t.id === 'track_sc_mixed')) {
-            showToast(
-              'Mixed-traffic streetcar track is Streetcar-only; LRT requires Dedicated ROW, +1 Guideway, or -1 Tunnel.'
-            );
-          } else if (
-            tool.mode !== 'subway' &&
-            anyTracksHere.some((t) => t.mode === 'subway')
-          ) {
-            showToast('Heavy-rail Subway track is incompatible with Streetcar/LRT.');
-          } else if (
-            tool.mode === 'subway' &&
-            anyTracksHere.some((t) => t.mode !== 'subway')
-          ) {
-            showToast('Subway routes require Heavy-Rail Subway track.');
-          } else {
-            showToast('Rail routes must start on compatible built rail-coded tracks.');
-          }
+          showToast(explainUnavailableRailTile(true));
           return true;
         }
         if (activeElevationView !== 'all') {
@@ -473,24 +517,7 @@ export function handleFacilityAndRouteTool(ctx: TileToolContext): boolean {
     } else if (tool.mode !== 'bus') {
       const availTiers = getAvailableRailTiersAtTile(st, tx, ty, tool.mode);
       if (availTiers.length === 0) {
-        const anyTracksHere = st.tracks.filter((t) => t.x === tx && t.y === ty);
-        if (tool.mode === 'lrt' && anyTracksHere.some((t) => t.id === 'track_sc_mixed')) {
-          showToast(
-            'Mixed-traffic streetcar track is Streetcar-only; LRT requires Dedicated ROW, +1 Guideway, or -1 Tunnel.'
-          );
-        } else if (
-          tool.mode !== 'subway' &&
-          anyTracksHere.some((t) => t.mode === 'subway')
-        ) {
-          showToast('Heavy-rail Subway track is incompatible with Streetcar/LRT.');
-        } else if (
-          tool.mode === 'subway' &&
-          anyTracksHere.some((t) => t.mode !== 'subway')
-        ) {
-          showToast('Subway routes require Heavy-Rail Subway track.');
-        } else {
-          showToast('Rail waypoints must sit on compatible built rail-coded track.');
-        }
+        showToast(explainUnavailableRailTile(false));
         return true;
       }
       const prevTier = wps[wps.length - 1].tier;
@@ -532,11 +559,30 @@ export function handleFacilityAndRouteTool(ctx: TileToolContext): boolean {
 
     const seg = findCorridorPath(st, prevWp, targetPt, tool.mode, initHeading);
     if (seg.length === 0) {
-      showToast(
-        tool.mode === 'bus'
-          ? 'No legal path (check 2×2 ramps for highway entry or U-turn restriction).'
-          : 'No continuous rail track / portal transition at matching depth between those points.'
-      );
+      if (tool.mode === 'bus') {
+        showToast('No legal path (check 2×2 ramps for highway entry or U-turn restriction).');
+      } else if ((prevWp.tier ?? 0) !== (targetPt.tier ?? 0)) {
+        const tFrom = prevWp.tier ?? 0;
+        const tTo = targetPt.tier ?? 0;
+        showToast(
+          `Tier mismatch (Tier ${tFrom > 0 ? `+${tFrom}` : tFrom} → Tier ${
+            tTo > 0 ? `+${tTo}` : tTo
+          }): no portal/ramp connects those depths.`
+        );
+      } else {
+        const hasPendingWork =
+          st.tracks.some((t) => !isInfraOperational(t) && t.tier === (targetPt.tier ?? 0)) ||
+          st.stations.some((s) =>
+            (s.platforms || []).some((p) => !isInfraOperational(p) && p.tier === (targetPt.tier ?? 0))
+          );
+        showToast(
+          hasPendingWork
+            ? `No completed continuous ${tool.mode.toUpperCase()} path yet (some track or station platforms on this level are still under construction).`
+            : `No continuous ${tool.mode.toUpperCase()} track connects those two points at Tier ${
+                (targetPt.tier ?? 0) > 0 ? `+${targetPt.tier}` : targetPt.tier ?? 0
+              }.`
+        );
+      }
       return true;
     }
 

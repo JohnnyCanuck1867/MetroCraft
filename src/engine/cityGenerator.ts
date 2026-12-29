@@ -82,13 +82,14 @@ export function generateNewCity(
   const vStreetNames = new Array<string>(GRID_W).fill('');
   const highwayNames: Record<string, string> = {};
 
-  const shuffledStreets = [...CANADIAN_STREETS].sort(() => rng() - 0.5);
+  const uniqueStreets = Array.from(new Set(CANADIAN_STREETS));
+  const shuffledStreets = [...uniqueStreets].sort(() => rng() - 0.5);
   for (let y = 0; y < GRID_H; y++) {
     const base = shuffledStreets[y % shuffledStreets.length];
     hStreetNames[y] = `${base}${y % 3 === 0 ? ' Ave' : ' St'}`;
   }
   for (let x = 0; x < GRID_W; x++) {
-    const base = shuffledStreets[(x + 29) % shuffledStreets.length];
+    const base = shuffledStreets[(x + Math.floor(shuffledStreets.length / 2)) % shuffledStreets.length];
     vStreetNames[x] = `${base}${x % 2 === 0 ? ' St' : ' Rd'}`;
   }
 
@@ -201,6 +202,73 @@ export function generateNewCity(
     regionalLines,
   });
   finalizeSingleRunwayServiceFences(buf, airportComplex);
+
+  // Enforce city-wide unique street base names across all realized H and V road lines
+  // so no two streets share a base name (prevents crossing duplicates like Greenwood St x Greenwood St).
+  {
+    const hasRoadH = new Array<boolean>(GRID_H).fill(false);
+    const hasRoadV = new Array<boolean>(GRID_W).fill(false);
+    for (let y = 0; y < GRID_H; y++) {
+      for (let x = 0; x < GRID_W; x++) {
+        const ti = idxOf(x, y);
+        const rt = roadTierArr[ti];
+        if (rt <= 0 || rt === 5 || rt === 6) continue;
+        const ax = roadAxisArr[ti];
+        if (ax === 'H') hasRoadH[y] = true;
+        else if (ax === 'V') hasRoadV[x] = true;
+      }
+    }
+    const baseOf = (raw: string) =>
+      raw
+        .replace(/\s+(St|Ave|Rd|Blvd|Dr|Pkwy|Cres|Ln|Ct|Way|Pl|Terr|Cir|East|West|North|South|E|W|N|S)\.?$/i, '')
+        .trim()
+        .toLowerCase();
+    const suffixOf = (raw: string, fallback: string) => {
+      const m = raw.match(/\s+(St|Ave|Rd|Blvd|Dr|Pkwy|Cres|Ln|Ct|Way|Pl|Terr|Cir)\.?$/i);
+      return m ? m[0] : fallback;
+    };
+    const usedBases = new Set<string>();
+    const pool = [...shuffledStreets];
+    const dirs = ['North', 'South', 'East', 'West'];
+    let poolCursor = 0;
+    const claimUnique = (raw: string, fallbackSuffix: string): string => {
+      const curBase = baseOf(raw);
+      if (curBase && !usedBases.has(curBase)) {
+        usedBases.add(curBase);
+        return raw;
+      }
+      const suf = suffixOf(raw, fallbackSuffix);
+      while (poolCursor < pool.length) {
+        const cand = pool[poolCursor++];
+        const cb = cand.toLowerCase();
+        if (!usedBases.has(cb)) {
+          usedBases.add(cb);
+          return `${cand}${suf}`;
+        }
+      }
+      // Only reached if a city realizes more distinct streets than CANADIAN_STREETS
+      for (let round = 0; round < dirs.length; round++) {
+        const d = dirs[round];
+        for (const cand of pool) {
+          const qualified = `${cand} ${d}`;
+          const qb = qualified.toLowerCase();
+          if (!usedBases.has(qb)) {
+            usedBases.add(qb);
+            return `${qualified}${suf}`;
+          }
+        }
+      }
+      return raw;
+    };
+    for (let y = 0; y < GRID_H; y++) {
+      if (!hasRoadH[y]) continue;
+      hStreetNames[y] = claimUnique(hStreetNames[y] || '', y % 3 === 0 ? ' Ave' : ' St');
+    }
+    for (let x = 0; x < GRID_W; x++) {
+      if (!hasRoadV[x]) continue;
+      vStreetNames[x] = claimUnique(vStreetNames[x] || '', x % 2 === 0 ? ' St' : ' Rd');
+    }
+  }
 
   // Name secondary separate 1-runway airport after the highest-tier named city arterial within 15 tiles
   // (explicitly skipping provincial highways/ramps and self-referential "Airport"/"Airfield" names).

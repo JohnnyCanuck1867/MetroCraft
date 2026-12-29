@@ -40,7 +40,22 @@ interface TrackAndProjectPlacementCardsProps {
   onConfirmSuggestRowStops: () => void;
   onConfirmCorridorTrack: () => void;
   onConfirmTrackWidening: () => void;
+  onSelectUpgradeTrack?: (specId: 'upgrade_crossover' | 'upgrade_tail_track') => void;
 }
+
+const CrossoverChipIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg viewBox="0 0 18 12" fill="none" className={className} aria-hidden="true">
+    <path d="M1 3h16M1 9h16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    <path d="M5 3l8 6M13 3L5 9" stroke="#fbbf24" strokeWidth="1.6" strokeLinecap="round" />
+  </svg>
+);
+
+const TailTrackChipIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg viewBox="0 0 18 12" fill="none" className={className} aria-hidden="true">
+    <path d="M1 3h11M1 9h11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    <path d="M12 6h5M17 3.5v5" stroke="#34d399" strokeWidth="1.6" strokeLinecap="round" />
+  </svg>
+);
 
 export const TrackAndProjectPlacementCards: React.FC<TrackAndProjectPlacementCardsProps> = ({
   gameState,
@@ -62,6 +77,7 @@ export const TrackAndProjectPlacementCards: React.FC<TrackAndProjectPlacementCar
   onConfirmSuggestRowStops,
   onConfirmCorridorTrack,
   onConfirmTrackWidening,
+  onSelectUpgradeTrack,
 }) => {
   // 0b. Interactive Surface Bus / Streetcar Terminal Builder / Expander
   if (activeTool?.kind === 'build_bus_terminal') {
@@ -415,7 +431,10 @@ export const TrackAndProjectPlacementCards: React.FC<TrackAndProjectPlacementCar
                 )
               ) : (
                 <div className="text-[11px] text-slate-300 leading-snug">
-                  Tap stations, open stubs, or terrain waypoints for tangential smooth curves (min 1-tile clearance). Drag any pin to adjust.
+                  Tap stations, open stubs, or terrain waypoints for smooth curves (drag pins to adjust).{' '}
+                  <span className="text-slate-400">
+                    +XO = crossover switch · +TT = tail-track pocket stub.
+                  </span>
                 </div>
               )}
             </div>
@@ -480,35 +499,64 @@ export const TrackAndProjectPlacementCards: React.FC<TrackAndProjectPlacementCar
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-1.5 flex-nowrap">
-            <button
-              type="button"
-              onClick={onUndoCorridorWaypoint}
-              disabled={waypoints.length === 0}
-              className="min-h-[36px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-bold text-slate-200 flex items-center gap-1 whitespace-nowrap"
-            >
-              <Undo2 className="w-3.5 h-3.5" />
-              <span>Undo</span>
-            </button>
+          <div className="flex items-center justify-between gap-1.5 flex-wrap">
+            {onSelectUpgradeTrack && (s?.mode === 'subway' || s?.mode === 'lrt') ? (
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onSelectUpgradeTrack('upgrade_crossover')}
+                  title="+XO: Place Crossover Switch (✕) so trains can reverse direction"
+                  aria-label="Place Crossover Switch"
+                  className="min-h-[30px] px-1.5 rounded-lg border border-amber-400/45 bg-[#231d10] hover:bg-[#332914] text-amber-200 inline-flex items-center gap-1 text-[10px] font-extrabold cursor-pointer whitespace-nowrap"
+                >
+                  <CrossoverChipIcon className="w-3.5 h-2.5" />
+                  <span>+XO</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectUpgradeTrack('upgrade_tail_track')}
+                  title="+TT: Place Tail / Pocket Track Stub (auto-crossover) for terminus turnbacks"
+                  aria-label="Place Tail Track Stub"
+                  className="min-h-[30px] px-1.5 rounded-lg border border-emerald-400/45 bg-[#0f241c] hover:bg-[#16362a] text-emerald-200 inline-flex items-center gap-1 text-[10px] font-extrabold cursor-pointer whitespace-nowrap"
+                >
+                  <TailTrackChipIcon className="w-3.5 h-2.5" />
+                  <span>+TT</span>
+                </button>
+              </div>
+            ) : (
+              <span />
+            )}
 
-            <button
-              type="button"
-              onClick={onConfirmCorridorTrack}
-              disabled={!plan || !plan.valid}
-              className="min-h-[36px] px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-extrabold text-white flex items-center gap-1 whitespace-nowrap"
-            >
-              <Check className="w-4 h-4" />
-              <span>Confirm</span>
-            </button>
+            <div className="flex items-center justify-end gap-1.5 flex-nowrap ml-auto">
+              <button
+                type="button"
+                onClick={onUndoCorridorWaypoint}
+                disabled={waypoints.length === 0}
+                className="min-h-[36px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-bold text-slate-200 flex items-center gap-1 whitespace-nowrap"
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+                <span>Undo</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={onCancelTool}
-              className="min-h-[36px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-200 flex items-center gap-1 whitespace-nowrap"
-            >
-              <Check className="w-3.5 h-3.5" />
-              <span>Done</span>
-            </button>
+              <button
+                type="button"
+                onClick={onConfirmCorridorTrack}
+                disabled={!plan || !plan.valid}
+                className="min-h-[36px] px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-extrabold text-white flex items-center gap-1 whitespace-nowrap"
+              >
+                <Check className="w-4 h-4" />
+                <span>Confirm</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onCancelTool}
+                className="min-h-[36px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-200 flex items-center gap-1 whitespace-nowrap"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>Done</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>

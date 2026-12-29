@@ -8,6 +8,8 @@ import {
 } from '../../types/game';
 import { inBounds } from '../../engine/cityGenerator';
 import { isRouteClosedLoop } from '../../engine/pathfinding';
+import { getDepotReachableRailCoordSet } from '../../engine/railConnectivity';
+import { getDivisionStats } from '../../engine/simulation';
 import { ArrowLeftRight, Check, CornerDownLeft, RotateCw, Route, Undo2, X, Hand } from 'lucide-react';
 import { isFreeformCurvedSpec } from '../../engine/trackCurves';
 
@@ -282,7 +284,7 @@ export const ActiveToolBannerCard: React.FC<ActiveToolBannerCardProps> = ({
         {inlineToastBanner}
         <div
           className={`flex gap-1.5 ${
-            isRouteDrawing
+            isRouteDrawing || activeTool.kind === 'build_portal' || activeTool.kind === 'build_ramp'
               ? 'flex-col items-stretch'
               : 'flex-wrap items-center justify-between'
           }`}
@@ -302,6 +304,64 @@ export const ActiveToolBannerCard: React.FC<ActiveToolBannerCardProps> = ({
           >
             {subtitle}
           </div>
+          {(activeTool.kind === 'draw_route' || activeTool.kind === 'branch_draw') &&
+            (activeTool.mode === 'streetcar' ||
+              activeTool.mode === 'lrt' ||
+              activeTool.mode === 'subway') &&
+            (() => {
+              const mode = activeTool.mode;
+              const prefix = mode === 'streetcar' ? 'sc' : mode === 'lrt' ? 'lrt' : 'sub';
+              const modeDepots = gameState.depots.filter((d) =>
+                d.specId.startsWith(prefix)
+              );
+              const wps = activeTool.waypoints;
+              let linkedDepotName: string | null = null;
+              let linkedFreeSp = 0;
+              if (modeDepots.length > 0 && wps.length > 0) {
+                for (const d of modeDepots) {
+                  const reach = getDepotReachableRailCoordSet(gameState, d, mode);
+                  const touches = wps.some((wp) => reach.has(`${wp.x},${wp.y}`));
+                  if (touches) {
+                    const ds = getDivisionStats(d);
+                    linkedDepotName = d.name;
+                    linkedFreeSp = Math.max(0, +(ds.maxSlots - ds.usedSlots).toFixed(1));
+                    break;
+                  }
+                }
+              }
+              const yardLabel = mode === 'streetcar' ? 'carhouse' : 'yard';
+              const isLinked = Boolean(linkedDepotName);
+              const text =
+                modeDepots.length === 0
+                  ? `No ${mode} ${yardLabel} built yet`
+                  : wps.length === 0
+                    ? `${modeDepots.length} ${yardLabel}${modeDepots.length === 1 ? '' : 's'} ready · tap track to check link`
+                    : isLinked
+                      ? `Linked: ${linkedDepotName} (${linkedFreeSp} sp. free)`
+                      : `No reachable ${mode} ${yardLabel} from this route`;
+              return (
+                <div
+                  className={`mt-1 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
+                    isLinked
+                      ? 'border-emerald-500/45 bg-emerald-950/70 text-emerald-300'
+                      : wps.length === 0 && modeDepots.length > 0
+                        ? 'border-slate-600/60 bg-slate-900/80 text-slate-300'
+                        : 'border-amber-500/45 bg-amber-950/60 text-amber-300'
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                      isLinked
+                        ? 'bg-emerald-400'
+                        : wps.length === 0 && modeDepots.length > 0
+                          ? 'bg-slate-400'
+                          : 'bg-amber-400'
+                    }`}
+                  />
+                  <span className="truncate">{text}</span>
+                </div>
+              );
+            })()}
           {activeTool.kind === 'build_station' && (
             <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
               <button
@@ -427,7 +487,7 @@ export const ActiveToolBannerCard: React.FC<ActiveToolBannerCardProps> = ({
 
         <div
           className={`flex flex-wrap items-center gap-1.5 max-w-full ${
-            isRouteDrawing
+            isRouteDrawing || activeTool.kind === 'build_portal' || activeTool.kind === 'build_ramp'
               ? 'w-full justify-end pt-1 border-t border-slate-800/80'
               : 'justify-end'
           }`}

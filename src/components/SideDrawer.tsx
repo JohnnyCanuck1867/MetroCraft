@@ -15,6 +15,7 @@ import { SystemMapPanel } from './panels/SystemMapPanel';
 import { useDraggableWindow } from '../hooks/useDraggableWindow';
 import { getModeBuildColor, hexToRgba } from '../utils/format';
 import { FleetPeriod } from '../engine/fleetMix';
+import { ProjectPhaseItemKind } from '../engine/projects';
 import { HardSwitchKey } from './console/ConsolePrimitives';
 import { ENGRAVED_ON_GUNMETAL_STYLE } from './console/consoleTokens';
 
@@ -67,6 +68,13 @@ interface SideDrawerProps {
   onSelectDraftPhaseIdx: (idx: number) => void;
   onAddPhaseToProject: (projectId: string) => void;
   onSplitProjectIntoPhases: (projectId: string) => void;
+  onMoveProjectItemToPhase: (
+    projectId: string,
+    kind: ProjectPhaseItemKind,
+    itemId: string,
+    targetPhaseIdx: number,
+    stationId?: string
+  ) => void;
   onRenameProject: (projectId: string, name: string) => void;
   onFinalizeProject: (projectId: string) => void;
   onDiscardProject: (projectId: string) => void;
@@ -212,10 +220,12 @@ export const SideDrawer: React.FC<SideDrawerProps> = (props) => {
             onSelectDraftPhaseIdx={props.onSelectDraftPhaseIdx}
             onAddPhaseToProject={props.onAddPhaseToProject}
             onSplitProjectIntoPhases={props.onSplitProjectIntoPhases}
+            onMoveProjectItemToPhase={props.onMoveProjectItemToPhase}
             onRenameProject={props.onRenameProject}
             onFinalizeProject={props.onFinalizeProject}
             onDiscardProject={props.onDiscardProject}
             onLocateProject={props.onLocateProject}
+            onLocateTile={props.onLocateTile}
             onStartSuggestRowStops={props.onStartSuggestRowStops}
           />
         )}

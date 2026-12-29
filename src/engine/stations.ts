@@ -166,8 +166,20 @@ function validateAboveGroundTiles(
   return null;
 }
 
+function validateShallowWaterTiles(
+  gameState: GameState,
+  tiles: TileCoord[]
+): string | null {
+  for (const t of tiles) {
+    if (gameState.zoneArr[idxOf(t.x, t.y)] === 0) {
+      return 'Shallow (-1) platform cannot be built in water or riverbed — use Mid (-2) or Deep (-3)';
+    }
+  }
+  return null;
+}
+
 /**
- * Check bounds, overlap with tier above/below, surface/elevated road rules, and the 1-tile same-depth buffer
+ * Check bounds, overlap with tier above/below, surface/elevated road rules, shallow water rules, and the 1-tile same-depth buffer
  * against all same-depth platforms (both in this station and neighboring stations).
  */
 export function validatePlatformPlacement(
@@ -192,10 +204,13 @@ export function validatePlatformPlacement(
     }
   }
 
-  // 1b. Surface (0) and Elevated (+1) parcel & road rules
+  // 1b. Surface (0) and Elevated (+1) parcel & road rules; Shallow (-1) riverbed/water rule
   if (tier === 0 || tier === 1) {
     const agErr = validateAboveGroundTiles(gameState, tier, tiles);
     if (agErr) return { valid: false, tiles, reason: agErr };
+  } else if (tier === -1) {
+    const wErr = validateShallowWaterTiles(gameState, tiles);
+    if (wErr) return { valid: false, tiles, reason: wErr };
   }
 
   // 2. Check tier capacity & overlap with anchor tier
@@ -626,6 +641,9 @@ export function validatePlatformTilesInPlace(
   if (tier === 0 || tier === 1) {
     const agErr = validateAboveGroundTiles(gameState, tier, tiles);
     if (agErr) return { valid: false, reason: agErr };
+  } else if (tier === -1) {
+    const wErr = validateShallowWaterTiles(gameState, tiles);
+    if (wErr) return { valid: false, reason: wErr };
   }
 
   const otherDrafts = movingPlatId

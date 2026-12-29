@@ -1,6 +1,8 @@
 import React from 'react';
 import {
   ActiveTool,
+  DEFAULT_ROUTE_COLORS,
+  DefaultRouteColors,
   INFRA_SPECS,
   PlatformLayoutType,
   PlatformTier,
@@ -11,6 +13,7 @@ import {
   TileCoord,
   getRetailThreshold,
 } from '../../types/game';
+import { isLightHexColor } from '../../utils/format';
 import {
   computeStationRetailSlotSpecs,
   getMaxPlatformsForTier,
@@ -58,6 +61,8 @@ interface StationBoxTopPodProps {
   isDrafting: boolean;
   statusTone: string;
   statusText?: string;
+  railSystem: EditBoxTool['railSystem'];
+  defaultRouteColors?: DefaultRouteColors;
   onNameChange: (nextName: string) => void;
   onCancel: () => void;
   onConfirm: () => void;
@@ -73,17 +78,39 @@ export const StationBoxTopPod: React.FC<StationBoxTopPodProps> = ({
   isDrafting,
   statusTone,
   statusText,
+  railSystem,
+  defaultRouteColors,
   onNameChange,
   onCancel,
   onConfirm,
-}) => (
+}) => {
+  const cols = defaultRouteColors || DEFAULT_ROUTE_COLORS;
+  const isLrtTool = railSystem === 'lrt_sc';
+  const activeCol = isLrtTool ? cols.lrt : cols.subway;
+  const lightInk = isLightHexColor(activeCol);
+  return (
   <div
     style={{ ['--station-top' as string]: `${topOffsetPx ?? 74}px` }}
     className="fixed left-1/2 -translate-x-1/2 top-[calc(var(--station-top)+44px)] sm:top-[var(--station-top)] z-30 w-[calc(100vw-1rem)] max-w-[468px] pointer-events-auto"
   >
-    <ConsolePlate surface="gunmetal" className="px-2.5 py-2 space-y-1.5">
+    <ConsolePlate
+      surface="gunmetal"
+      className="px-2.5 py-2 space-y-1.5 border-2"
+      style={{ borderColor: activeCol }}
+    >
       <div className="flex items-center gap-1.5">
-        <Layers className="w-4 h-4 text-sky-300 shrink-0" />
+        <span
+          className={`px-1.5 py-1 rounded text-[9.5px] font-extrabold uppercase tracking-wider shrink-0 leading-none ${
+            lightInk ? 'text-slate-950' : 'text-white'
+          }`}
+          style={{
+            background: `linear-gradient(180deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0) 50%, rgba(0,0,0,0.14) 100%), ${activeCol}`,
+            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.42), 0 1px 3px rgba(0,0,0,0.5)',
+          }}
+        >
+          {isLrtTool ? 'LRT' : 'SUB'}
+        </span>
+        <Layers className="w-4 h-4 text-sky-300 shrink-0 hidden sm:block" />
         <input
           type="text"
           value={stationNameValue}
@@ -133,7 +160,8 @@ export const StationBoxTopPod: React.FC<StationBoxTopPodProps> = ({
       </div>
     </ConsolePlate>
   </div>
-);
+  );
+};
 
 interface StationBoxBottomLeftPodProps {
   tool: EditBoxTool;
@@ -142,6 +170,7 @@ interface StationBoxBottomLeftPodProps {
   tierPlats: StationPlatform[];
   savedPlatIds: Set<string>;
   selectedDraftPlat: StationPlatform | null;
+  defaultRouteColors?: DefaultRouteColors;
   hasShaftHere: boolean;
   wasSavedShaft: boolean;
   maxAllowed: number;
@@ -177,6 +206,7 @@ export const StationBoxBottomLeftPod: React.FC<StationBoxBottomLeftPodProps> = (
   tierPlats,
   savedPlatIds,
   selectedDraftPlat,
+  defaultRouteColors,
   hasShaftHere,
   wasSavedShaft,
   maxAllowed,
@@ -243,44 +273,105 @@ export const StationBoxBottomLeftPod: React.FC<StationBoxBottomLeftPodProps> = (
         })}
       </div>
 
-      {/* Existing / Drafted Platforms & Shafts on Selected Tier */}
+      {/* Existing / Drafted Platforms & Shafts on Selected Tier (Enamel LRT | Subway Columns) */}
       {(tierPlats.length > 0 || hasShaftHere) && (
-        <div className="space-y-1 max-h-[82px] overflow-y-auto">
-          {tierPlats.map((p, idx) => {
-            const isSaved = savedPlatIds.has(p.id);
-            const isActive = selectedDraftPlat?.id === p.id;
-            return (
-              <div
-                key={p.id}
-                className={`px-2 py-1 rounded-lg border flex items-center justify-between gap-1.5 text-[10.5px] transition ${
-                  isActive
-                    ? 'bg-[#162738] border-sky-400/80 text-white'
-                    : 'bg-[#12171e] border-zinc-950/90 text-slate-300'
-                }`}
-              >
-                <button
-                  type="button"
-                  disabled={isSaved}
-                  onClick={() => !isSaved && onSelectDraftPlatform(p)}
-                  className="flex-1 min-w-0 text-left truncate disabled:cursor-default"
-                >
-                  #{idx + 1} · {p.orientation === 'H' ? '3×1' : '1×3'} ({p.anchorX},{p.anchorY}){' '}
-                  {isSaved ? '· Built' : isActive ? '· Editing' : '· Tap'}
-                </button>
-                {!isSaved && (
-                  <button
-                    type="button"
-                    onClick={() => onRemoveDraftPlatform(p.id)}
-                    className="text-rose-400 hover:text-rose-300 p-0.5 shrink-0"
-                    title="Remove draft platform"
-                    aria-label="Remove draft platform"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-            );
-          })}
+        <div className="space-y-1.5 max-h-[112px] overflow-y-auto">
+          {tierPlats.length > 0 &&
+            (() => {
+              const cols = defaultRouteColors || DEFAULT_ROUTE_COLORS;
+              const columns = [
+                {
+                  key: 'lrt',
+                  label: 'LRT / SC',
+                  color: cols.lrt,
+                  items: tierPlats
+                    .map((p, idx) => ({ p, idx }))
+                    .filter(({ p }) => p.railSystem === 'light_rail'),
+                },
+                {
+                  key: 'subway',
+                  label: 'Subway',
+                  color: cols.subway,
+                  items: tierPlats
+                    .map((p, idx) => ({ p, idx }))
+                    .filter(({ p }) => p.railSystem !== 'light_rail'),
+                },
+              ];
+              return (
+                <div className="grid grid-cols-2 gap-1.5">
+                  {columns.map((col) => {
+                    const lightInk = isLightHexColor(col.color);
+                    return (
+                      <div
+                        key={col.key}
+                        className="rounded-lg border-2 overflow-hidden bg-[#0c1117] flex flex-col"
+                        style={{
+                          borderColor: col.color,
+                          boxShadow:
+                            'inset 0 1px 0 rgba(255,255,255,0.22), 0 2px 5px rgba(0,0,0,0.45)',
+                        }}
+                      >
+                        <div
+                          className={`px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider flex items-center justify-between ${
+                            lightInk ? 'text-slate-950' : 'text-white'
+                          }`}
+                          style={{
+                            background: `linear-gradient(180deg, rgba(255,255,255,0.24) 0%, rgba(255,255,255,0) 48%, rgba(0,0,0,0.14) 100%), ${col.color}`,
+                            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.38)',
+                          }}
+                        >
+                          <span>{col.label}</span>
+                          <span className="font-lcd text-[8.5px] opacity-85">
+                            {col.items.length}
+                          </span>
+                        </div>
+                        <div className="p-1 space-y-1 flex-1">
+                          {col.items.length === 0 ? (
+                            <div className="py-1 text-center text-[9px] text-slate-500">None</div>
+                          ) : (
+                            col.items.map(({ p, idx }) => {
+                              const isSaved = savedPlatIds.has(p.id);
+                              const isActive = selectedDraftPlat?.id === p.id;
+                              return (
+                                <div
+                                  key={p.id}
+                                  className={`px-1.5 py-1 rounded border flex items-center justify-between gap-1 text-[9.5px] transition ${
+                                    isActive
+                                      ? 'bg-[#1a293a] border-white/80 text-white'
+                                      : 'bg-[#141b24] border-zinc-950/90 text-slate-300'
+                                  }`}
+                                >
+                                  <button
+                                    type="button"
+                                    disabled={isSaved}
+                                    onClick={() => !isSaved && onSelectDraftPlatform(p)}
+                                    className="flex-1 min-w-0 text-left truncate disabled:cursor-default"
+                                  >
+                                    #{idx + 1} {p.orientation === 'H' ? '3×1' : '1×3'}{' '}
+                                    {isSaved ? '· Built' : isActive ? '· Edit' : '· Tap'}
+                                  </button>
+                                  {!isSaved && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onRemoveDraftPlatform(p.id)}
+                                      className="text-rose-400 hover:text-rose-300 p-0.5 shrink-0"
+                                      title="Remove draft platform"
+                                      aria-label="Remove draft platform"
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
 
           {hasShaftHere && (
             <div className="px-2 py-1 rounded-lg bg-[#0e2026] border border-cyan-500/45 flex items-center justify-between gap-1.5 text-[10.5px] text-cyan-200">

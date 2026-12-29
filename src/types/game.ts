@@ -408,15 +408,28 @@ export interface StationPlatform {
   constructionState?: ProjectConstructionState;
 }
 
+export interface StationCorridor {
+  id: string;
+  tier: PlatformTier;
+  x: number;
+  y: number;
+  isBlueprint?: boolean;
+  projectId?: string;
+  phaseIdx?: number;
+  constructionState?: ProjectConstructionState;
+}
+
 export interface Station {
   id: string;
   x: number;
   y: number;
   name: string;
+  nameIsAuto?: boolean;
   mode?: TransitMode; // legacy compatibility
   tiers: number[];
   shaftTiers?: (-1 | -2)[];
   platforms?: StationPlatform[];
+  corridors?: StationCorridor[];
   aboveGroundPlatforms?: SurfaceElevPlatform[];
   retailSpaces?: RetailSpace[];
   washrooms?: StationWashroom[];
@@ -1010,6 +1023,7 @@ export type ActiveTool =
       kind: 'edit_station_box';
       stationId: string | null;
       stationName?: string;
+      nameIsAuto?: boolean;
       railSystem?: 'lrt_sc' | 'subway';
       selectedPlatId?: string | null;
       sx: number;
@@ -1020,6 +1034,7 @@ export type ActiveTool =
       orientation: 'H' | 'V';
       slide: -1 | 0 | 1;
       draftPlatforms: StationPlatform[];
+      draftCorridors?: StationCorridor[];
       draftShafts: (-1 | -2)[];
       draftRetail?: RetailSpace[];
       draftWashrooms?: StationWashroom[];

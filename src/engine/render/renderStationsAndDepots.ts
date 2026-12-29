@@ -1,10 +1,12 @@
 import {
+  DEFAULT_ROUTE_COLORS,
   DEPOT_SPECS,
   GameState,
   ProjectConstructionState,
   TILE_SIZE,
   isInfraOperational,
 } from '../../types/game';
+import { isLightHexColor } from '../../utils/format';
 import { drawOrangeHatchRect, getItemConstructionState } from './constructionOverlay';
 import {
   CameraState,
@@ -35,30 +37,49 @@ export function renderStationsAndDepots(
     const ph = dh * TILE_SIZE;
     const depState = getItemConstructionState(dep);
 
+    const routeCols = gameState.settings?.defaultRouteColors || DEFAULT_ROUTE_COLORS;
+    const cat = DEPOT_SPECS[dep.specId]?.category;
+    const depotMode: 'bus' | 'streetcar' | 'lrt' | 'subway' =
+      cat === 'bus' || dep.specId.startsWith('bus')
+        ? 'bus'
+        : cat === 'streetcar' || dep.specId.startsWith('sc')
+        ? 'streetcar'
+        : cat === 'lrt' || dep.specId.startsWith('lrt')
+        ? 'lrt'
+        : 'subway';
+    const modeColor =
+      depotMode === 'bus'
+        ? routeCols.busLocal
+        : depotMode === 'streetcar'
+        ? routeCols.streetcar
+        : depotMode === 'lrt'
+        ? routeCols.lrt
+        : routeCols.subway;
+
     ctx.save();
     if (depState === 'draft') ctx.globalAlpha = 0.56;
-    ctx.fillStyle = dep.specId.startsWith('bus')
-      ? '#059669'
-      : dep.specId.startsWith('sc')
-      ? '#d97706'
-      : dep.specId.startsWith('lrt')
-      ? '#ea580c'
-      : '#dc2626';
-    ctx.strokeStyle =
-      depState === 'under_construction'
-        ? '#fb923c'
-        : opts.focusedDivisionId === dep.id
-        ? '#facc15'
-        : '#ffffff';
-    ctx.lineWidth = 2;
+    ctx.fillStyle = '#0f172a';
     ctx.fillRect(px + 2, py + 2, pw - 4, ph - 4);
+    ctx.fillStyle = hexToRgba(modeColor, 0.36);
+    ctx.fillRect(px + 2, py + 2, pw - 4, ph - 4);
+
+    ctx.strokeStyle = depState === 'under_construction' ? '#fb923c' : modeColor;
+    ctx.lineWidth = 2.6;
     ctx.strokeRect(px + 2, py + 2, pw - 4, ph - 4);
+
+    if (opts.focusedDivisionId === dep.id) {
+      ctx.save();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([5, 4]);
+      ctx.strokeRect(px - 2, py - 2, pw + 4, ph + 4);
+      ctx.restore();
+    }
     if (depState === 'under_construction') {
       drawOrangeHatchRect(ctx, px + 2, py + 2, pw - 4, ph - 4);
     }
 
-    const cat = DEPOT_SPECS[dep.specId]?.category;
-    const isRailDepot = cat !== 'bus' && !dep.specId.startsWith('bus');
+    const isRailDepot = depotMode !== 'bus';
 
     // Render yard ladder rails inside rail depots + bright lead-in track rails entering depot parcel
     if (isRailDepot) {
@@ -110,25 +131,106 @@ export function renderStationsAndDepots(
       ctx.restore();
     }
 
-    const depotLabel =
-      cat === 'bus' || dep.specId.startsWith('bus')
-        ? 'Bus Div.'
-        : cat === 'streetcar' || dep.specId.startsWith('sc')
-        ? 'Carhouse'
-        : cat === 'lrt' || dep.specId.startsWith('lrt')
-        ? 'LRT Yard'
-        : 'Sub Yard';
+    const modeCode =
+      depotMode === 'bus'
+        ? 'BUS'
+        : depotMode === 'streetcar'
+        ? 'SC'
+        : depotMode === 'lrt'
+        ? 'LRT'
+        : 'SUB';
+    const badgeInk = isLightHexColor(modeColor) ? '#0f172a' : '#f8fafc';
+    const cx = px + pw / 2;
+    const cy = py + ph / 2;
+    const badgeW = modeCode === 'SC' ? 38 : 44;
+    const badgeH = 15;
 
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    // Enamel mode badge with crisp micro vehicle icon + short mode code
+    ctx.fillStyle = modeColor;
     ctx.beginPath();
-    ctx.roundRect(px + pw / 2 - 22, py + ph / 2 - 6.5, 44, 13, 3);
+    ctx.roundRect(cx - badgeW / 2, cy - badgeH / 2, badgeW, badgeH, 3.5);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 8.5px sans-serif';
-    ctx.textAlign = 'center';
+    const ix = cx - badgeW / 2 + 8.5;
+    ctx.fillStyle = badgeInk;
+    ctx.strokeStyle = badgeInk;
+    if (depotMode === 'bus') {
+      // Compact bus body + wheels
+      ctx.fillRect(ix - 4.2, cy - 3.6, 8.4, 5.8);
+      ctx.fillStyle = modeColor;
+      ctx.fillRect(ix - 3.1, cy - 2.6, 6.2, 2.3);
+      ctx.fillStyle = badgeInk;
+      ctx.beginPath();
+      ctx.arc(ix - 2.4, cy + 2.7, 1.1, 0, Math.PI * 2);
+      ctx.arc(ix + 2.4, cy + 2.7, 1.1, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (depotMode === 'streetcar') {
+      // Streetcar body + diamond pantograph wire hint
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(ix - 2.4, cy - 4.7);
+      ctx.lineTo(ix, cy - 3.2);
+      ctx.lineTo(ix + 2.4, cy - 4.7);
+      ctx.stroke();
+      ctx.fillRect(ix - 4, cy - 2.8, 8, 5.2);
+      ctx.fillStyle = modeColor;
+      ctx.fillRect(ix - 2.9, cy - 1.9, 5.8, 2);
+      ctx.fillStyle = badgeInk;
+      ctx.beginPath();
+      ctx.arc(ix - 2.2, cy + 3, 0.9, 0, Math.PI * 2);
+      ctx.arc(ix + 2.2, cy + 3, 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (depotMode === 'lrt') {
+      // Sleek LRT nose + side windows
+      ctx.beginPath();
+      ctx.moveTo(ix - 4.2, cy - 3);
+      ctx.lineTo(ix + 2.6, cy - 3);
+      ctx.lineTo(ix + 4.4, cy + 2);
+      ctx.lineTo(ix - 4.2, cy + 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = modeColor;
+      ctx.fillRect(ix - 3.1, cy - 1.9, 2.4, 1.8);
+      ctx.fillRect(ix + 0.2, cy - 1.9, 2.2, 1.8);
+      ctx.fillStyle = badgeInk;
+      ctx.fillRect(ix - 4, cy + 2.8, 8, 0.9);
+    } else {
+      // Subway tunnel arch + front car face
+      ctx.beginPath();
+      ctx.arc(ix, cy + 0.4, 4.3, Math.PI, 0);
+      ctx.lineTo(ix + 4.3, cy + 3.4);
+      ctx.lineTo(ix - 4.3, cy + 3.4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = modeColor;
+      ctx.beginPath();
+      ctx.roundRect(ix - 2.5, cy - 2.2, 5, 4.2, 1);
+      ctx.fill();
+      ctx.fillStyle = badgeInk;
+      ctx.fillRect(ix - 1.8, cy - 1.3, 3.6, 1.5);
+    }
+
+    ctx.fillStyle = badgeInk;
+    ctx.font = '900 8.5px sans-serif';
+    ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(depotLabel, px + pw / 2, py + ph / 2);
+    ctx.fillText(modeCode, cx - badgeW / 2 + 15.5, cy + 0.4);
+
+    // Depot name label below the yard parcel
+    if (cam.zoom >= 0.55 && dep.name) {
+      const labelY = py + ph + 9;
+      ctx.font = '800 9.5px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.strokeText(dep.name, cx, labelY);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(dep.name, cx, labelY);
+    }
     ctx.restore();
   }
 
@@ -178,12 +280,16 @@ export function renderStationsAndDepots(
         ctx.globalAlpha *= 0.44;
         ctx.setLineDash([4, 3]);
       }
+      const isLrtPlat = plat.railSystem === 'light_rail';
+      const defaultCols = gameState.settings?.defaultRouteColors || DEFAULT_ROUTE_COLORS;
+      const modeCol = isLrtPlat ? defaultCols.lrt : defaultCols.subway;
       const col = tierColor(plat.tier);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-      ctx.strokeStyle = platState === 'under_construction' ? '#f97316' : col;
-      ctx.lineWidth = 2.4;
+      const cornerR = isLrtPlat ? 8 : 3;
+      ctx.fillStyle = isLrtPlat ? 'rgba(71, 85, 105, 0.90)' : 'rgba(11, 15, 25, 0.94)';
+      ctx.strokeStyle = platState === 'under_construction' ? '#f97316' : modeCol;
+      ctx.lineWidth = 3.0;
       ctx.beginPath();
-      ctx.roundRect(minPx + 2.5 + stackShift, minPy + 2.5 + stackShift, boxW - 5, boxH - 5, 5);
+      ctx.roundRect(minPx + 2.5 + stackShift, minPy + 2.5 + stackShift, boxW - 5, boxH - 5, cornerR);
       ctx.fill();
       ctx.stroke();
       ctx.setLineDash([]);
@@ -195,7 +301,7 @@ export function renderStationsAndDepots(
           minPy + 2.5 + stackShift,
           boxW - 5,
           boxH - 5,
-          5
+          cornerR
         );
       }
 
@@ -219,7 +325,7 @@ export function renderStationsAndDepots(
         }
       }
 
-      ctx.fillStyle = col;
+      ctx.fillStyle = modeCol;
       if (plat.orientation === 'H') {
         ctx.fillRect(minPx + 2 + stackShift, minPy + boxH / 2 - 3 + stackShift, 3, 6);
         ctx.fillRect(minPx + boxW - 5 + stackShift, minPy + boxH / 2 - 3 + stackShift, 3, 6);
@@ -229,15 +335,27 @@ export function renderStationsAndDepots(
       }
 
       if (cam.zoom >= 0.72) {
+        const tierTxt = `${plat.tier > 0 ? `+${plat.tier}` : plat.tier}`;
+        const sysTxt = isLrtPlat ? 'LRT' : 'SUB';
+        const cx = minPx + boxW / 2 + stackShift;
+        const cy = minPy + boxH / 2 + stackShift;
         ctx.fillStyle = '#f8fafc';
-        ctx.font = 'bold 8px sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(
-          `${plat.tier > 0 ? `+${plat.tier}` : plat.tier}`,
-          minPx + boxW / 2 + stackShift,
-          minPy + boxH / 2 + stackShift
-        );
+        if (cam.zoom >= 0.9) {
+          if (plat.orientation === 'H') {
+            ctx.font = 'bold 7.5px sans-serif';
+            ctx.fillText(`${sysTxt} ${tierTxt}`, cx, cy);
+          } else {
+            ctx.font = 'bold 6.5px sans-serif';
+            ctx.fillText(sysTxt, cx, cy - 4.5);
+            ctx.font = 'bold 7.5px sans-serif';
+            ctx.fillText(tierTxt, cx, cy + 4.5);
+          }
+        } else {
+          ctx.font = 'bold 8px sans-serif';
+          ctx.fillText(tierTxt, cx, cy);
+        }
       }
       ctx.restore();
     }

@@ -1,4 +1,4 @@
-import { GameState, TILE_SIZE } from '../../types/game';
+import { DEFAULT_ROUTE_COLORS, GameState, TILE_SIZE } from '../../types/game';
 import { sampleSubLegPolyline } from '../trackCurves';
 import {
   CameraState,
@@ -20,6 +20,7 @@ export function renderCurvedTrackCorridors(
 ): Set<string> {
   const { minX, maxX, minY, maxY } = bounds;
   const T = TILE_SIZE;
+  const routeCols = gameState.settings?.defaultRouteColors || DEFAULT_ROUTE_COLORS;
   const renderedCorridorTiles = new Set<string>();
   const tileUpgradeMap = new Map<string, number>();
   for (const tr of gameState.tracks) {
@@ -29,6 +30,19 @@ export function renderCurvedTrackCorridors(
     }
   }
 
+  type CorrDraw = {
+    corr: NonNullable<GameState['trackCorridors']>[number];
+    corrState: ReturnType<typeof getItemConstructionState>;
+    isPortalGhostCorr: boolean;
+    railCount: number;
+    isWideScCorr: boolean;
+    bandWidth: number;
+    isBridgeSpan: boolean;
+    modeOutline: string;
+    worldPts: { x: number; y: number }[];
+  };
+
+  const draws: CorrDraw[] = [];
   for (const corr of gameState.trackCorridors || []) {
     const isPortalGhostCorr =
       portalGhostTier !== null &&
@@ -61,15 +75,98 @@ export function renderCurvedTrackCorridors(
     });
     if (rawPts.length < 2) continue;
     const worldPts = rawPts.map((pt) => ({ x: pt.x * T, y: pt.y * T }));
+    const isWideScCorr = corr.mode === 'streetcar' && railCount === 2;
+    const bandWidth =
+      railCount === 4 ? 13.5 : railCount === 3 ? 10.6 : isWideScCorr ? 9.2 : 7.8;
+    const isBridgeSpan =
+      corr.tier === 1 ||
+      ((corr.costBreakdown?.bridgeTiles?.length ?? 0) > 0 &&
+        corr.subLegs.every((l) => l.isViaductBridge));
+    const modeOutline =
+      corr.mode === 'subway'
+        ? routeCols.subway
+        : corr.mode === 'lrt'
+        ? routeCols.lrt
+        : routeCols.streetcar;
 
-    const traceMainPath = () => {
-      ctx.beginPath();
-      worldPts.forEach((wp, i) => {
-        if (i === 0) ctx.moveTo(wp.x, wp.y);
-        else ctx.lineTo(wp.x, wp.y);
-      });
-    };
+    draws.push({
+      corr,
+      corrState,
+      isPortalGhostCorr,
+      railCount,
+      isWideScCorr,
+      bandWidth,
+      isBridgeSpan,
+      modeOutline,
+      worldPts,
+    });
+  }
 
+  const tracePts = (pts: { x: number; y: number }[]) => {
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      if (i === 0) ctx.moveTo(pts[i].x, pts[i].y);
+      else ctx.lineTo(pts[i].x, pts[i].y);
+    }
+  };
+
+  // PASS 1: Outer mode outline & earth/concrete casing for ALL corridors so junctions merge cleanly
+  for (const d of draws) {
+    const { corr, corrState, isPortalGhostCorr, bandWidth, isBridgeSpan, modeOutline, worldPts } = d;
+    ctx.save();
+    if (corrState === 'draft') ctx.globalAlpha = 0.56;
+    if (isPortalGhostCorr) ctx.globalAlpha *= 0.42;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (corr.tier < 0 && !isBridgeSpan) {
+      ctx.strokeStyle = modeOutline;
+      ctx.lineWidth = bandWidth + 8.0;
+      tracePts(worldPts);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#5c4033';
+      ctx.lineWidth = bandWidth + 6.0;
+      tracePts(worldPts);
+      ctx.stroke();
+    } else if (corr.tier === 1 || isBridgeSpan) {
+      ctx.strokeStyle = modeOutline;
+      ctx.lineWidth = bandWidth + 7.0;
+      tracePts(worldPts);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = bandWidth + 5.0;
+      tracePts(worldPts);
+      ctx.stroke();
+    } else {
+      const surfaceCasingPad = corr.mode === 'streetcar' ? 2.4 : 4.0;
+      ctx.strokeStyle = modeOutline;
+      ctx.lineWidth = bandWidth + surfaceCasingPad + 2.0;
+      tracePts(worldPts);
+      ctx.stroke();
+
+      ctx.strokeStyle = corr.mode === 'streetcar' ? '#64748b' : '#57534e';
+      ctx.lineWidth = bandWidth + surfaceCasingPad;
+      tracePts(worldPts);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // PASS 2: Inner deck fill, overpass pads, viaduct decks, bellmouths, and steel rails
+  for (const d of draws) {
+    const {
+      corr,
+      corrState,
+      isPortalGhostCorr,
+      railCount,
+      isWideScCorr,
+      bandWidth,
+      isBridgeSpan,
+      modeOutline,
+      worldPts,
+    } = d;
+    const traceMainPath = () => tracePts(worldPts);
     const traceOffsetRail = (offsetPx: number) => {
       ctx.beginPath();
       for (let i = 0; i < worldPts.length; i++) {
@@ -87,14 +184,6 @@ export function renderCurvedTrackCorridors(
       }
     };
 
-    const isWideScCorr = corr.mode === 'streetcar' && railCount === 2;
-    const bandWidth =
-      railCount === 4 ? 13.5 : railCount === 3 ? 10.6 : isWideScCorr ? 9.2 : 7.8;
-    const isBridgeSpan =
-      corr.tier === 1 ||
-      ((corr.costBreakdown?.bridgeTiles?.length ?? 0) > 0 &&
-        corr.subLegs.every((l) => l.isViaductBridge));
-
     ctx.save();
     if (corrState === 'draft') ctx.globalAlpha = 0.56;
     if (isPortalGhostCorr) ctx.globalAlpha *= 0.42;
@@ -102,31 +191,16 @@ export function renderCurvedTrackCorridors(
     ctx.lineJoin = 'round';
 
     if (corr.tier < 0 && !isBridgeSpan) {
-      ctx.strokeStyle = '#5c4033';
-      ctx.lineWidth = bandWidth + 6.0;
-      traceMainPath();
-      ctx.stroke();
-
       ctx.strokeStyle = '#3f3f46';
       ctx.lineWidth = bandWidth;
       traceMainPath();
       ctx.stroke();
     } else if (corr.tier === 1 || isBridgeSpan) {
-      ctx.strokeStyle = '#475569';
-      ctx.lineWidth = bandWidth + 5.0;
-      traceMainPath();
-      ctx.stroke();
-
       ctx.strokeStyle = '#64748b';
       ctx.lineWidth = bandWidth + 1.5;
       traceMainPath();
       ctx.stroke();
     } else {
-      ctx.strokeStyle = corr.mode === 'streetcar' ? '#64748b' : '#57534e';
-      ctx.lineWidth = bandWidth + (corr.mode === 'streetcar' ? 2.4 : 4.0);
-      traceMainPath();
-      ctx.stroke();
-
       ctx.strokeStyle = corr.mode === 'streetcar' ? '#475569' : '#292524';
       ctx.lineWidth = bandWidth;
       traceMainPath();
@@ -155,15 +229,17 @@ export function renderCurvedTrackCorridors(
         }));
         if (bPts.length >= 2) {
           ctx.save();
+          ctx.strokeStyle = modeOutline;
+          ctx.lineWidth = bandWidth + 6.5;
+          tracePts(bPts);
+          ctx.stroke();
           ctx.strokeStyle = '#94a3b8';
           ctx.lineWidth = bandWidth + 4.5;
-          ctx.beginPath();
-          bPts.forEach((bp, i) => (i === 0 ? ctx.moveTo(bp.x, bp.y) : ctx.lineTo(bp.x, bp.y)));
+          tracePts(bPts);
           ctx.stroke();
           ctx.strokeStyle = '#334155';
           ctx.lineWidth = bandWidth;
-          ctx.beginPath();
-          bPts.forEach((bp, i) => (i === 0 ? ctx.moveTo(bp.x, bp.y) : ctx.lineTo(bp.x, bp.y)));
+          tracePts(bPts);
           ctx.stroke();
           ctx.restore();
         }
@@ -268,6 +344,7 @@ export function renderPortalsAndRamps(
 ): void {
   const { minX, maxX, minY, maxY } = bounds;
   const T = TILE_SIZE;
+  const routeCols = gameState.settings?.defaultRouteColors || DEFAULT_ROUTE_COLORS;
 
   for (const por of gameState.portals) {
     if (
@@ -296,12 +373,19 @@ export function renderPortalsAndRamps(
     const nx = -uy;
     const ny = ux;
     const isRamp = por.kind === 'ramp';
-    const accent =
-      porState === 'under_construction'
-        ? '#f97316'
-        : isRamp
-        ? '#fb923c'
-        : '#38bdf8';
+    const linkedTrack = gameState.tracks.find(
+      (tr) =>
+        (tr.x === por.x && tr.y === por.y && (tr.tier === por.fromTier || tr.tier === por.toTier)) ||
+        (tr.x === por.x2 && tr.y === por.y2 && (tr.tier === por.toTier || tr.tier === por.fromTier))
+    );
+    const porMode = linkedTrack?.mode ?? (isRamp ? 'lrt' : 'subway');
+    const modeAccent =
+      porMode === 'subway'
+        ? routeCols.subway
+        : porMode === 'lrt'
+        ? routeCols.lrt
+        : routeCols.streetcar;
+    const accent = porState === 'under_construction' ? '#f97316' : modeAccent;
 
     ctx.save();
     if (porState === 'draft') ctx.globalAlpha = 0.56;

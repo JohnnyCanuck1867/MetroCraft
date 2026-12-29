@@ -402,10 +402,12 @@ export function handleStationAndStopTool(ctx: TileToolContext): boolean {
       x: tx,
       y: ty,
       name,
+      nameIsAuto: true,
       tiers: [],
       aboveGroundPlatforms: [],
       platforms: [],
       shaftTiers: [],
+      corridors: [],
       retailSpaces: [],
       washrooms: [],
       ...draftFields,
@@ -568,6 +570,7 @@ export function handleStationAndStopTool(ctx: TileToolContext): boolean {
       x: tx,
       y: ty,
       name: newName,
+      nameIsAuto: true,
       tiers: [platTier],
       platforms: [
         {
@@ -584,6 +587,7 @@ export function handleStationAndStopTool(ctx: TileToolContext): boolean {
         },
       ],
       shaftTiers: [],
+      corridors: [],
       retailSpaces: [],
       washrooms: [],
       ...draftFields,

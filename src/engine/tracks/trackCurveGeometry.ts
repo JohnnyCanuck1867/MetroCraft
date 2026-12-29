@@ -739,9 +739,9 @@ function solveTangentPairSpan(
     ];
   }
 
-  // Binary search largest feasible Dubins radius R in [0.45, Math.min(8.5, dist * 1.6)]
+  // Binary search largest feasible Dubins radius R (highest civil curve speed)
   let lo = 0.45;
-  let hi = Math.max(1.2, Math.min(8.5, dist * 1.4));
+  let hi = Math.max(1.2, Math.min(12.0, dist * 1.8));
   let best: { legs: TrackSubLeg[]; totalLength: number } | null = null;
 
   for (let iter = 0; iter < 16; iter++) {
@@ -800,7 +800,7 @@ export function buildSubLegsFromWaypoints(
     const fwd =
       (pts[1].x - startAnchor.affixEdgePt.x) * startAnchor.tangent.dx +
       (pts[1].y - startAnchor.affixEdgePt.y) * startAnchor.tangent.dy;
-    if (fwd > 0.65) {
+    if (fwd > 0.05) {
       const throatLen = Math.hypot(
         startAnchor.throatPt.x - startAnchor.affixEdgePt.x,
         startAnchor.throatPt.y - startAnchor.affixEdgePt.y
@@ -828,7 +828,7 @@ export function buildSubLegsFromWaypoints(
     const fwdEnd =
       (prevRef.x - endAnchor.affixEdgePt.x) * endAnchor.tangent.dx +
       (prevRef.y - endAnchor.affixEdgePt.y) * endAnchor.tangent.dy;
-    if (fwdEnd > 0.65) {
+    if (fwdEnd > 0.05) {
       const throatLen = Math.hypot(
         endAnchor.affixEdgePt.x - endAnchor.throatPt.x,
         endAnchor.affixEdgePt.y - endAnchor.throatPt.y

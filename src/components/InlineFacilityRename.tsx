@@ -11,6 +11,7 @@ interface InlineFacilityRenameProps {
   ariaLabel: string;
   onSave: (nextName: string) => void;
   titleClassName?: string;
+  buttonClassName?: string;
 }
 
 export const InlineFacilityRename: React.FC<InlineFacilityRenameProps> = ({
@@ -19,6 +20,7 @@ export const InlineFacilityRename: React.FC<InlineFacilityRenameProps> = ({
   ariaLabel,
   onSave,
   titleClassName = 'text-xs font-extrabold text-white truncate',
+  buttonClassName = 'p-1 rounded-md text-slate-400 hover:text-emerald-300 hover:bg-slate-800/80 transition shrink-0 cursor-pointer',
 }) => {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
@@ -111,7 +113,7 @@ export const InlineFacilityRename: React.FC<InlineFacilityRenameProps> = ({
           setDraft(value);
           setEditing(true);
         }}
-        className="p-1 rounded-md text-slate-400 hover:text-emerald-300 hover:bg-slate-800/80 transition shrink-0 cursor-pointer"
+        className={buttonClassName}
         title={`Rename (${value})`}
         aria-label={ariaLabel}
       >

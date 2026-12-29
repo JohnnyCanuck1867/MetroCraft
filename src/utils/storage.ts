@@ -568,6 +568,8 @@ export function normalizeLoadedState(raw: Partial<GameState>): GameState {
           };
         }),
         aboveGroundPlatforms: legacyAbove,
+        corridors: Array.isArray(s.corridors) ? s.corridors : [],
+        nameIsAuto: typeof s.nameIsAuto === 'boolean' ? s.nameIsAuto : undefined,
         retailSpaces: Array.isArray(s.retailSpaces) ? s.retailSpaces : [],
         washrooms: Array.isArray(s.washrooms) ? s.washrooms : [],
         buskerUnlocked: Boolean(s.buskerUnlocked),

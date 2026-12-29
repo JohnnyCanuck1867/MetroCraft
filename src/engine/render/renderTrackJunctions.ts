@@ -359,9 +359,9 @@ export function renderStreetcarArterialJunctions(opts: {
     const armCount =
       (junc.hasN ? 1 : 0) + (junc.hasS ? 1 : 0) + (junc.hasW ? 1 : 0) + (junc.hasE ? 1 : 0);
     const wantQuad = (q: QuadKey) => {
-      if (armCount <= 2) return true;
+      if (armCount <= 3) return true;
       if (routeQuads.size > 0) return routeQuads.has(q);
-      return armCount === 3;
+      return false;
     };
 
     const cmds: PathCmd[] = [];

@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>MetroCraft — Isometric Cutaway Station Editor v2</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<canvas id="viewport"></canvas>
+
+<!-- Slim Two-Row Top Console Strip -->
+<header class="top-strip glass">
+  <div class="top-row-main">
+    <button class="icon-btn danger reset-btn" id="resetBtn" title="Discard Unsaved Drafts">Reset</button>
+
+    <div class="station-lcd-wrap">
+      <input
+        id="stationNameInput"
+        class="station-name-input lcd-input"
+        type="text"
+        maxlength="40"
+        aria-label="Station Name"
+        value="Riverbend Interchange"
+        title="Edit Station Name"
+      />
+    </div>
+
+    <div class="top-right-actions">
+      <span class="cost-badge" id="draftCostBadge" title="Estimated draft build cost">$0</span>
+      <button class="icon-btn save-btn" id="saveBuildBtn" title="Commit Confirmed Drafts to Engineers">Save Build</button>
+    </div>
+  </div>
+
+  <div class="top-row-sub">
+    <div class="seg" id="layerSelector" title="Focus Tier">
+      <button class="seg-btn" data-tier="1">+1</button>
+      <button class="seg-btn" data-tier="0">0</button>
+      <button class="seg-btn" data-tier="-1">-1</button>
+      <button class="seg-btn" data-tier="-2">-2</button>
+      <button class="seg-btn" data-tier="-3">-3</button>
+      <button class="seg-btn active" data-tier="all">All</button>
+    </div>
+
+    <div class="seg" id="layoutSelector" title="Platform Arrangement">
+      <button class="seg-btn active" data-layout="side">Side</button>
+      <button class="seg-btn" data-layout="centre">Ctr</button>
+    </div>
+
+    <button class="icon-btn" id="camSnapBtn" title="Rotate Camera 45°">⟲ 45°</button>
+
+    <button
+      type="button"
+      class="console-info-btn header-info-btn"
+      id="ctrlInfoBtn"
+      aria-label="Controls and gestures guide"
+      aria-expanded="false"
+      title="Controls & Gestures"
+    >
+      <span class="console-info-cap">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="16" x2="12" y2="12"></line>
+          <line x1="12" y1="8" x2="12.01" y2="8"></line>
+        </svg>
+      </span>
+    </button>
+  </div>
+</header>
+
+<!-- Live Status / Validation Pill -->
+<div class="status-pill glass" id="statusPill">
+  <span class="dot"></span>
+  <span id="statusText"><strong>All Tiers</strong> · Tap + Add to start building</span>
+</div>
+
+<!-- Borderless Vertical Explode Rail -->
+<aside class="explode-rail" title="Vertical Plane Separation">
+  <span class="rail-label">Explode</span>
+  <div class="v-slider-wrap">
+    <input id="explodeSlider" class="v-slider" type="range" min="0.4" max="1.75" step="0.02" value="1.0" />
+  </div>
+  <span class="rail-label" id="explodeVal">1.0×</span>
+</aside>
+
+<!-- Lower-Left Borderless Planar Isometric X-Shaped D-Pad (North-up synced to camera yaw) -->
+<section class="dpad-dock" aria-label="Position Controls">
+  <div class="dpad-grid" id="dpadGrid">
+    <div></div>
+    <button class="pad-btn north" id="padN" title="Shift North">
+      <span class="n-wrap"><span class="n-arrow">↑</span><span class="n-tag upright" id="padNTag">N</span></span>
+    </button>
+    <div></div>
+    <button class="pad-btn" id="padW" title="Shift West"><span class="upright">←</span></button>
+    <button class="pad-btn rot" id="padRot" title="Rotate Platform 90°"><span class="upright">↻90</span></button>
+    <button class="pad-btn" id="padE" title="Shift East"><span class="upright">→</span></button>
+    <div></div>
+    <button class="pad-btn" id="padS" title="Shift South"><span class="upright">↓</span></button>
+    <div></div>
+  </div>
+</section>
+
+<!-- Bottom Bar: Vertical LRT/SUB + Add/Set & Del beside Two-Row Facilities Strip -->
+<div class="bottom-bar">
+  <div class="mode-stack seg" id="modeSelector" title="Active Transit Mode">
+    <button class="seg-btn mode-lrt active" data-mode="LRT">LRT</button>
+    <button class="seg-btn mode-sub" data-mode="SUB">SUB</button>
+  </div>
+
+  <div class="action-pair">
+    <button class="mini-action add" id="addPlatBtn" title="Add Platform on Active Tier">+ Add</button>
+    <button class="mini-action del" id="delItemBtn" title="Delete Selected Draft">✕ Del</button>
+  </div>
+
+  <aside class="facilities-box glass" aria-label="Station Facilities">
+    <div class="fac-head">
+      <span class="fac-title">Facilities</span>
+      <button
+        type="button"
+        class="console-info-btn"
+        id="facInfoBtn"
+        aria-label="How platforms, elevators, corridors, WC, and shop bays work"
+        aria-expanded="false"
+      >
+        <span class="console-info-cap">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="16" x2="12" y2="12"></line>
+            <line x1="12" y1="8" x2="12.01" y2="8"></line>
+          </svg>
+        </span>
+      </button>
+    </div>
+    <div class="fac-grid">
+      <button class="amen-btn" id="shaftBtn" title="Toggle 1×1 Elevator Shaft (-1 / -2)">
+        <span class="amen-code">Elevator</span>
+        <span class="amen-pill" id="shaftPill">-1/-2</span>
+      </button>
+      <button class="amen-btn" id="corridorBtn" title="Add 1×1 Horizontal Corridor (max 3 chain)">
+        <span class="amen-code">Corridor</span>
+        <span class="amen-pill" id="corridorPill">0</span>
+      </button>
+      <button class="amen-btn" id="wcBtn" title="Toggle Predetermined Washroom (WC, max 1 per tier)">
+        <span class="amen-code">WC</span>
+        <span class="amen-pill" id="wcPill">0</span>
+      </button>
+      <button class="amen-btn" id="shopBtn" title="Pick Predetermined Retail Shop Bay (max 9 total)">
+        <span class="amen-code">Shop</span>
+        <span class="amen-pill" id="shopPill">0/9</span>
+      </button>
+    </div>
+  </aside>
+</div>
+
+<!-- Predetermined Shop Bay Chip Picker -->
+<div class="shop-drawer glass" id="shopDrawer" role="region" aria-label="Retail Shop Bays on Active Tier">
+  <div class="shop-drawer-head">
+    <span class="shop-drawer-title" id="shopDrawerTitle">Retail Bays · Surface (0)</span>
+    <button class="shop-drawer-close" id="shopDrawerClose" title="Close">✕</button>
+  </div>
+  <div class="shop-chip-row" id="shopChipRow"></div>
+</div>
+
+<!-- Controls & Gestures Info Popover -->
+<div class="info-popover ctrl-info-popover" id="ctrlInfoPopover" role="dialog" aria-label="Controls & Gestures Guide">
+  <h4>
+    <span>Controls &amp; Gestures</span>
+    <button class="shop-drawer-close" id="ctrlInfoClose" title="Close">✕</button>
+  </h4>
+  <p><strong>Move &amp; unlock:</strong> Tap <strong>+ Add</strong>, nudge with the D-pad (or tap an open tile to jump there), then tap <strong>✓ Set</strong> to lock it in. Double-tap a locked draft anytime to unlock and move it again.</p>
+  <p><strong>Rotate &amp; zoom:</strong> Tap <strong>⟲ 45°</strong> to spin the cutaway (the D-pad rotates to stay North-up). Pinch or scroll to zoom between 0.65× and 2.1×.</p>
+  <p><strong>Focus levels:</strong> Tap a tier button in the top bar—or tap any level badge (<strong>+1</strong> to <strong>-3</strong>) directly on the cutaway—to isolate that floor.</p>
+  <p><strong>Save &amp; Reset:</strong> <strong>Save Build</strong> queues your expansion under the station name; <strong>Reset</strong> clears unsaved drafts (after a quick double-check).</p>
+</div>
+
+<!-- Sassy Reset Confirmation Popover -->
+<div class="info-popover reset-confirm-popover" id="resetConfirmPopover" role="alertdialog" aria-label="Confirm Reset">
+  <h4>
+    <span>Confirm Reset</span>
+    <button class="shop-drawer-close" id="resetCloseX" title="Close">✕</button>
+  </h4>
+  <p id="resetBanterText">Scrap these unsigned blueprints? Are you just going to let the engineers enjoy their coffee in peace?</p>
+  <div class="reset-confirm-actions">
+    <button type="button" class="icon-btn" id="resetCancelBtn">Keep Drafting</button>
+    <button type="button" class="icon-btn danger reset-confirm-go" id="resetConfirmBtn">Scrap Drafts</button>
+  </div>
+</div>
+
+<!-- Plain-Language Facilities Info Popover -->
+<div class="info-popover" id="facInfoPopover" role="dialog" aria-label="Station Layout Guide">
+  <h4>
+    <span>Station Layout Guide</span>
+    <button class="shop-drawer-close" id="facInfoClose" title="Close">✕</button>
+  </h4>
+  <p><strong>Built-in vertical access:</strong> Every regular platform already includes built-in stairs, escalators, and elevators—which is why overlapping 1 tile vertically connects levels automatically.</p>
+  <p><strong>Elevator:</strong> A 1×1 vertical shaft on <strong>-1</strong> or <strong>-2</strong> connecting downward from the entrance or a platform without adding an extra platform.</p>
+  <p><strong>Corridor:</strong> A 1×1 horizontal walkway (chained up to 3 tiles from the core, shaft, or platform) to reach offset tracks without building extra dummy platforms.</p>
+  <p><strong>WC &amp; Shop bays:</strong> Confined to predetermined station slots—max 1 <strong>WC</strong> per tier (always on 0, otherwise needs a platform) and up to 9 <strong>Shop</strong> bays total (click dashed ghost pads or the <strong>Shop</strong> button).</p>
+</div>
+
+<div class="toast glass" id="toast"></div>
+
+<script src="state.js"></script>
+<script src="rules.js"></script>
+<script src="actions.js"></script>
+<script src="renderWorld.js"></script>
+<script src="renderObjects.js"></script>
+<script src="uiAndInput.js"></script>
+</body>
+</html>

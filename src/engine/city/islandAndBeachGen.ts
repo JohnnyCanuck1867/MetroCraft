@@ -652,13 +652,11 @@ export function placeBeachesMarinaAndIslandLife(
   // =========================================================================
   const dockTilesPerIsland = new Map<number, TileCoord>();
   for (const ft of ferryTerminals) {
-    const fti = idxOf(ft.x, ft.y);
     for (let cIdx = 0; cIdx < islandComps.length; cIdx++) {
-      if (islandComps[cIdx].some((t) => Math.hypot(t.x - ft.x, t.y - ft.y) <= 2.5)) {
+      if (islandComps[cIdx].some((t) => t.x === ft.x && t.y === ft.y)) {
         dockTilesPerIsland.set(cIdx, ft);
       }
     }
-    void fti;
   }
 
   for (let cIdx = 0; cIdx < islandComps.length; cIdx++) {

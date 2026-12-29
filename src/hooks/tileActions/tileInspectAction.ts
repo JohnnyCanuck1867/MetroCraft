@@ -29,11 +29,13 @@ export function handleTileInspect(ctx: TileInspectContext): void {
     setHoveredTerminal,
     setTerminalPopover,
     setStationPopover,
+    setDepotPopover,
     setTrackPopover,
     setLoopOrIslandPopover,
     findCurbClusterAtWorld,
     worldToScreen,
     showToast,
+    onOpenStationBoxEditor,
   } = ctx;
 
   if (wx !== undefined && wy !== undefined) {
@@ -50,6 +52,7 @@ export function handleTileInspect(ctx: TileInspectContext): void {
         clientX: pos.clientX,
         clientY: pos.clientY,
       });
+      setDepotPopover(null);
       setLoopOrIslandPopover(null);
       return;
     }
@@ -74,11 +77,13 @@ export function handleTileInspect(ctx: TileInspectContext): void {
       clientY: pos.clientY,
     });
     setStationPopover(null);
+    setDepotPopover(null);
     setLoopOrIslandPopover(null);
     return;
   }
   setTerminalPopover(null);
   setStationPopover(null);
+  setDepotPopover(null);
   setLoopOrIslandPopover(null);
 
   const stn =
@@ -129,6 +134,18 @@ export function handleTileInspect(ctx: TileInspectContext): void {
   const zName = ZONE_NAMES[st.zoneArr[ti]] || 'Parcel';
 
   if (stn) {
+    const isDraftProto =
+      stn.constructionState === 'draft' || Boolean(stn.isBlueprint);
+    if (
+      st.gameMode === 'sandbox' &&
+      isDraftProto &&
+      !stn.isUnion &&
+      onOpenStationBoxEditor
+    ) {
+      setTrackPopover(null);
+      onOpenStationBoxEditor(stn);
+      return;
+    }
     const pos = worldToScreen((stn.x + 0.5) * TILE_SIZE, (stn.y + 0.5) * TILE_SIZE);
     const crowd = computeStationCrowding(st, stn);
     setStationPopover({
@@ -237,7 +254,14 @@ export function handleTileInspect(ctx: TileInspectContext): void {
     } else if (krHit) {
       showToast('Kiss-and-Ride Drop-Off Square (+0 bus slots · boosts local feeder access)');
     } else if (dep) {
-      showToast(`Facility: ${dep.name} (${dep.vehicles.length} fleet)`);
+      const pos = worldToScreen((dep.x + (dep.w || 2) * 0.5) * TILE_SIZE, (dep.y + (dep.h || 2) * 0.5) * TILE_SIZE);
+      setTrackPopover(null);
+      setDepotPopover({
+        depotId: dep.id,
+        clientX: pos.clientX,
+        clientY: pos.clientY,
+      });
+      return;
     } else {
       const trackSpecs = inspectTrackAtTile(st, tx, ty, preferredTier);
       if (trackSpecs) {

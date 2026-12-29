@@ -410,7 +410,7 @@ export function placeFerryTerminalsAndRoute(
     };
 
     for (const comp of islandComps) {
-      if (comp.length < 16) continue;
+      if (comp.length < 20) continue;
       const bestOrigin = pickDockOnComponent(comp);
       if (!bestOrigin) continue;
 
@@ -447,25 +447,28 @@ export function placeFerryTerminalsAndRoute(
       });
     }
 
-    // Fallback if no qualifying island had room for a 2x2 dock
+    // Fallback only if a qualifying (>= 20-tile) island had no room for a 2x2 dock
     if (islandDocks.length === 0) {
-      for (const ti of islandTileSet) {
-        const ix = ti % GRID_W;
-        const iy = Math.floor(ti / GRID_W);
-        if (inBounds(ix, iy - 1) && zoneArr[idxOf(ix, iy - 1)] === 0) {
-          const fallbackDock = { x: ix, y: iy, name: 'Centre Island Dock' };
-          islandDocks.push(fallbackDock);
-          const calc = computeWaterFerryPath(zoneArr, mainlandDock, fallbackDock);
-          ferryRoutes.push({
-            id: 'ferry_1',
-            name: calc.isSightseeingLoop
-              ? 'Harbour Sightseeing Loop'
-              : 'Harbour–Island Ferry',
-            isSightseeingLoop: calc.isSightseeingLoop,
-            terminals: [mainlandDock, fallbackDock],
-            waterPath: calc.path,
-          });
-          break;
+      const qualifyingComp = islandComps.find((c) => c.length >= 20);
+      if (qualifyingComp) {
+        for (const pt of qualifyingComp) {
+          const ix = pt.x;
+          const iy = pt.y;
+          if (inBounds(ix, iy - 1) && zoneArr[idxOf(ix, iy - 1)] === 0) {
+            const fallbackDock = { x: ix, y: iy, name: 'Centre Island Dock' };
+            islandDocks.push(fallbackDock);
+            const calc = computeWaterFerryPath(zoneArr, mainlandDock, fallbackDock);
+            ferryRoutes.push({
+              id: 'ferry_1',
+              name: calc.isSightseeingLoop
+                ? 'Harbour Sightseeing Loop'
+                : 'Harbour–Island Ferry',
+              isSightseeingLoop: calc.isSightseeingLoop,
+              terminals: [mainlandDock, fallbackDock],
+              waterPath: calc.path,
+            });
+            break;
+          }
         }
       }
     }

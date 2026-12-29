@@ -1,6 +1,8 @@
 import React from 'react';
 import {
   BusTerminal,
+  DEFAULT_ROUTE_COLORS,
+  DefaultRouteColors,
   INFRA_SPECS,
   RETAIL_CLOSE_STREAK_DAYS,
   RETAIL_OPEN_STREAK_DAYS,
@@ -8,6 +10,7 @@ import {
   Station,
   getRetailThreshold,
 } from '../types/game';
+import { isLightHexColor } from '../utils/format';
 import { StationCrowdingStats, TerminalCapacityStats } from '../engine/terminals';
 import { StationRetailSlotSpec } from '../engine/stations';
 import { TrackTechSpecsInfo } from '../engine/trackCurves';
@@ -560,6 +563,7 @@ interface StationOverlaysProps {
   washroomFee: number;
   buskerPermitFee: 0 | 75 | 250;
   isSandbox?: boolean;
+  defaultRouteColors?: DefaultRouteColors;
   onClose: () => void;
   onRenameStation: (stationId: string, name: string) => void;
   onBuyStationWashroom: (stationId: string, tier: number) => void;
@@ -576,6 +580,7 @@ export const StationOverlays: React.FC<StationOverlaysProps> = ({
   washroomFee,
   buskerPermitFee,
   isSandbox = false,
+  defaultRouteColors,
   onClose,
   onRenameStation,
   onBuyStationWashroom,
@@ -665,7 +670,7 @@ export const StationOverlays: React.FC<StationOverlaysProps> = ({
             </LcdWell>
           </div>
 
-          {/* Attached Rail Platforms */}
+          {/* Attached Rail Platforms (Enamel LRT | Subway Columns) */}
           <div className={`${CONSOLE_SUBWELL_CLASS} space-y-1.5`}>
             <div
               className="text-[10px] font-bold uppercase tracking-wider"
@@ -679,56 +684,116 @@ export const StationOverlays: React.FC<StationOverlaysProps> = ({
                 <strong className="text-sky-300">Upgrade Station</strong> below for underground levels.
               </div>
             ) : (
-              <div className="space-y-1">
-                {agPlats.map((ag) => (
-                  <div
-                    key={ag.id}
-                    className="px-2 py-1 rounded bg-[#0d1218] border border-zinc-950/90 flex items-center justify-between gap-2 text-[10px]"
-                  >
-                    <span className="font-bold text-slate-200 truncate">
-                      Tier {ag.tier > 0 ? '+1' : '0'} ·{' '}
-                      <span className="text-amber-300">
-                        {ag.railSystem === 'subway' ? 'Subway' : 'LRT/SC'}
-                      </span>
-                    </span>
-                    <HardSwitchKey
-                      compact
-                      tone="frost"
-                      onClick={() => onToggleAboveGroundPlatformLayout(station.id, ag.id)}
-                      className="min-h-[26px] px-2 text-[9.5px] shrink-0"
-                      title="Click to switch between Centre Island and Outer Side Platforms"
-                    >
-                      {ag.layout === 'side' ? 'Side Plats' : 'Centre Island'}
-                    </HardSwitchKey>
+              (() => {
+                const cols = defaultRouteColors || DEFAULT_ROUTE_COLORS;
+                const columns = [
+                  {
+                    key: 'lrt',
+                    label: 'LRT / SC',
+                    color: cols.lrt,
+                    ag: agPlats.filter((p) => p.railSystem !== 'subway'),
+                    ug: ugPlats.filter((p) => p.railSystem === 'light_rail'),
+                  },
+                  {
+                    key: 'subway',
+                    label: 'Subway',
+                    color: cols.subway,
+                    ag: agPlats.filter((p) => p.railSystem === 'subway'),
+                    ug: ugPlats.filter((p) => p.railSystem !== 'light_rail'),
+                  },
+                ];
+                return (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {columns.map((col) => {
+                      const lightInk = isLightHexColor(col.color);
+                      const isEmpty = col.ag.length === 0 && col.ug.length === 0;
+                      return (
+                        <div
+                          key={col.key}
+                          className="rounded-lg border-2 overflow-hidden bg-[#0c1117] flex flex-col"
+                          style={{
+                            borderColor: col.color,
+                            boxShadow:
+                              'inset 0 1px 0 rgba(255,255,255,0.22), 0 2px 6px rgba(0,0,0,0.45)',
+                          }}
+                        >
+                          <div
+                            className={`px-2 py-0.5 text-[9.5px] font-extrabold uppercase tracking-wider flex items-center justify-between ${
+                              lightInk ? 'text-slate-950' : 'text-white'
+                            }`}
+                            style={{
+                              background: `linear-gradient(180deg, rgba(255,255,255,0.24) 0%, rgba(255,255,255,0) 48%, rgba(0,0,0,0.14) 100%), ${col.color}`,
+                              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.38)',
+                            }}
+                          >
+                            <span>{col.label}</span>
+                            <span className="font-lcd text-[9px] opacity-85">
+                              {col.ag.length + col.ug.length}
+                            </span>
+                          </div>
+                          <div className="p-1 space-y-1 flex-1">
+                            {isEmpty ? (
+                              <div className="py-1.5 text-center text-[9.5px] text-slate-500">
+                                None
+                              </div>
+                            ) : (
+                              <>
+                                {col.ag.map((ag) => (
+                                  <div
+                                    key={ag.id}
+                                    className="px-1.5 py-1 rounded bg-[#141b24] border border-zinc-950/90 space-y-1 text-[9.5px]"
+                                  >
+                                    <div className="font-bold text-slate-100 truncate">
+                                      Tier {ag.tier > 0 ? '+1' : '0'}
+                                    </div>
+                                    <HardSwitchKey
+                                      compact
+                                      tone="frost"
+                                      onClick={() => onToggleAboveGroundPlatformLayout(station.id, ag.id)}
+                                      className="w-full min-h-[24px] px-1.5 text-[9px]"
+                                      title="Click to switch between Centre Island and Outer Side Platforms"
+                                    >
+                                      {ag.layout === 'side' ? 'Side Plats' : 'Island'}
+                                    </HardSwitchKey>
+                                  </div>
+                                ))}
+                                {col.ug.map((up) => (
+                                  <div
+                                    key={up.id}
+                                    className="px-1.5 py-1 rounded bg-[#141b24] border border-zinc-950/90 space-y-1 text-[9.5px]"
+                                  >
+                                    <div className="font-bold text-slate-100 truncate">
+                                      Tier {up.tier > 0 ? `+${up.tier}` : up.tier}{' '}
+                                      <span className="text-slate-400 font-normal">
+                                        3×1 {up.orientation}
+                                      </span>
+                                    </div>
+                                    {up.tier >= 0 ? (
+                                      <HardSwitchKey
+                                        compact
+                                        tone="frost"
+                                        onClick={() => onToggleAboveGroundPlatformLayout(station.id, up.id)}
+                                        className="w-full min-h-[24px] px-1.5 text-[9px]"
+                                        title="Click to switch between Centre Island and Outer Side Platforms"
+                                      >
+                                        {up.layout === 'side' ? 'Side Plats' : 'Island'}
+                                      </HardSwitchKey>
+                                    ) : (
+                                      <div className="font-lcd text-[8.5px] text-slate-400">
+                                        Underground
+                                      </div>
+                                    )}
+                                  </div>
+                                ))}
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                ))}
-                {ugPlats.map((up) => (
-                  <div
-                    key={up.id}
-                    className="px-2 py-1 rounded bg-[#0d1218] border border-zinc-950/90 flex items-center justify-between gap-2 text-[10px]"
-                  >
-                    <span className="font-bold text-slate-200 truncate">
-                      Tier {up.tier > 0 ? `+${up.tier}` : up.tier} (3×1 {up.orientation}) ·{' '}
-                      <span className={up.railSystem === 'light_rail' ? 'text-orange-300' : 'text-rose-300'}>
-                        {up.railSystem === 'light_rail' ? 'LRT/SC' : 'Subway'}
-                      </span>
-                    </span>
-                    {up.tier >= 0 ? (
-                      <HardSwitchKey
-                        compact
-                        tone="frost"
-                        onClick={() => onToggleAboveGroundPlatformLayout(station.id, up.id)}
-                        className="min-h-[26px] px-2 text-[9.5px] shrink-0"
-                        title="Click to switch between Centre Island and Outer Side Platforms"
-                      >
-                        {up.layout === 'side' ? 'Side Plats' : 'Centre Island'}
-                      </HardSwitchKey>
-                    ) : (
-                      <span className="font-lcd text-[9.5px] text-slate-400">Underground</span>
-                    )}
-                  </div>
-                ))}
-              </div>
+                );
+              })()
             )}
           </div>
 

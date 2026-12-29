@@ -406,6 +406,7 @@ export function planCurvedCorridor(
     }
   }
 
+  let mergeAdjacentRun = 0;
   if (valid) for (let i = 0; i < tiles.length; i++) {
     const t = tiles[i];
     if (!inBounds(t.x, t.y)) {
@@ -484,24 +485,45 @@ export function planCurvedCorridor(
       }
     }
 
-    // 4. 1-tile same-level structural buffer unless inside start/end anchor joint
+    // 4. Keep a gentle buffer from parallel same-level tracks, while permitting
+    //    crossings and branching turnouts anywhere on an existing same-tier rail
     if (!exemptJointKeys.has(key)) {
-      let conflict = false;
-      for (let dx = -1; dx <= 1; dx++) {
-        for (let dy = -1; dy <= 1; dy++) {
-          const nk = `${t.x + dx},${t.y + dy}`;
-          if (existingSameTierKeys.has(nk) && !exemptJointKeys.has(nk)) {
-            conflict = true;
+      const dStart = startWp ? Math.hypot(t.x - startWp.x, t.y - startWp.y) : Infinity;
+      const dEnd = endWp ? Math.hypot(t.x - endWp.x, t.y - endWp.y) : Infinity;
+      const isBranchMergeThroat =
+        (Boolean(startAnchor?.isBranchJoint) && dStart <= 4.5) ||
+        (Boolean(endAnchor?.isBranchJoint) && dEnd <= 4.5);
+      const directOverlap = existingSameTierKeys.has(key);
+      if (directOverlap) {
+        // Auto-anchor a branch/crossing junction instead of hard-blocking
+        mergeAdjacentRun = 0;
+      } else {
+        let adjacentConflict = false;
+        for (let dx = -1; dx <= 1; dx++) {
+          for (let dy = -1; dy <= 1; dy++) {
+            if (dx === 0 && dy === 0) continue;
+            const nk = `${t.x + dx},${t.y + dy}`;
+            if (existingSameTierKeys.has(nk) && !exemptJointKeys.has(nk)) {
+              adjacentConflict = true;
+              break;
+            }
+          }
+          if (adjacentConflict) break;
+        }
+        if (adjacentConflict) {
+          mergeAdjacentRun++;
+          // Allow generous diverging/converging throats (up to 4 tiles) near existing junctions
+          if (!isBranchMergeThroat && mergeAdjacentRun >= 5) {
+            valid = false;
+            reason = 'Maintain a 1-tile buffer from long parallel same-level tracks';
             break;
           }
+        } else {
+          mergeAdjacentRun = 0;
         }
-        if (conflict) break;
       }
-      if (conflict) {
-        valid = false;
-        reason = 'Maintain a 1-tile buffer from same-level tracks (or join tangentially at a branch/station)';
-        break;
-      }
+    } else {
+      mergeAdjacentRun = 0;
     }
 
     // Check whether existing track already sits here (shared junction tile)

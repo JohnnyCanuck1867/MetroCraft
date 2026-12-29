@@ -174,7 +174,7 @@ export const DepotsPanel: React.FC<DepotsPanelProps> = ({
                       {depot.isBlueprint ? ' (Blueprint)' : ''}
                     </div>
                     <div className="mt-0.5 text-[11px] font-lcd text-slate-400 tabular-nums">
-                      Slots {stats.usedSlots}/{stats.maxSlots} ·{' '}
+                      Spaces {stats.usedSlots}/{stats.maxSlots} ·{' '}
                       <span className="text-[#7dff9b]">{stats.readyCount} Idle</span> ·{' '}
                       <span className="text-sky-300">{stats.inServiceCount} Running</span>
                       {stats.servicingCount > 0 && (
@@ -309,7 +309,7 @@ export const DepotsPanel: React.FC<DepotsPanelProps> = ({
                                   {vSpec.name}
                                 </div>
                                 <div className="text-[10px] text-slate-400">
-                                  {vSpec.byline} · {vSpec.cap} cap · {vSpec.slots} slot
+                                  {vSpec.byline} · {vSpec.cap} cap · {vSpec.slots} sp.
                                   {vSpec.minCurveRadiusM ? ` · ≥${vSpec.minCurveRadiusM}m R` : ''}
                                 </div>
                                 <div className="text-[10px] font-lcd text-amber-300 mt-0.5 tabular-nums">
@@ -373,51 +373,84 @@ export const DepotsPanel: React.FC<DepotsPanelProps> = ({
                               </div>
                             )}
 
-                            {/* Compact Stepper [−][qty][+][Max] + Buy + Sell */}
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <CompactStepper
-                                value={qty}
-                                min={1}
-                                max={maxInputCap}
-                                onChange={(nextVal) => setQty(qtyKey, nextVal, maxInputCap)}
-                                ariaLabel={`${vSpec.shortName || vSpec.name} purchase quantity`}
-                                inputWidthClass="w-8"
-                                canIncrease={qty < maxInputCap}
-                                canDecrease={qty > 1}
-                                maxButtonLabel="Max"
-                                onMaxClick={
-                                  maxFitSlots >= 1
-                                    ? () => setQty(qtyKey, maxFitSlots, maxInputCap)
-                                    : undefined
-                                }
-                              />
+                            {/* Compact Stepper [−][qty][+][Max] + Buy + Sell + Pending Space Check */}
+                            {(() => {
+                              const pendingSpaces = +(qty * vSpec.slots).toFixed(2);
+                              const projectedUsed = +(stats.usedSlots + pendingSpaces).toFixed(2);
+                              const remainingAfter = +(stats.maxSlots - projectedUsed).toFixed(2);
+                              const overCap = remainingAfter < -0.001;
+                              const isRedSpace = overCap || remainingAfter <= 0.5;
+                              const isAmberSpace =
+                                !isRedSpace && projectedUsed / Math.max(1, stats.maxSlots) > 0.8;
+                              const freeNow = Math.max(
+                                0,
+                                +(stats.maxSlots - stats.usedSlots).toFixed(2)
+                              );
+                              return (
+                                <div className="space-y-1.5">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <CompactStepper
+                                      value={qty}
+                                      min={1}
+                                      max={maxInputCap}
+                                      onChange={(nextVal) => setQty(qtyKey, nextVal, maxInputCap)}
+                                      ariaLabel={`${vSpec.shortName || vSpec.name} purchase quantity`}
+                                      inputWidthClass="w-8"
+                                      canIncrease={qty < maxInputCap}
+                                      canDecrease={qty > 1}
+                                      maxButtonLabel="Max"
+                                      onMaxClick={
+                                        maxFitSlots >= 1
+                                          ? () => setQty(qtyKey, maxFitSlots, maxInputCap)
+                                          : undefined
+                                      }
+                                    />
 
-                              <div className="flex items-center gap-1.5">
-                                <HardSwitchKey
-                                  compact
-                                  tone="emerald"
-                                  active
-                                  onClick={() => onBuyVehicles(depot.id, vSpec.id, qty)}
-                                  className="!min-h-[28px] !px-2.5 tabular-nums"
-                                >
-                                  + Buy (${(vSpec.cost * qty).toFixed(2)}M)
-                                </HardSwitchKey>
-                                <HardSwitchKey
-                                  compact
-                                  tone="cherry"
-                                  disabled={avail.sellable <= 0}
-                                  onClick={() => onSellVehicle(depot.id, vSpec.id)}
-                                  className="!min-h-[28px] !px-2"
-                                  title={
-                                    avail.sellable > 0
-                                      ? `Sell 1 Uncommitted Vehicle (60% Salvage · ${avail.sellable} sellable)`
-                                      : 'Committed to Peak, Off-Peak, or Overnight route allocations'
-                                  }
-                                >
-                                  Sell
-                                </HardSwitchKey>
-                              </div>
-                            </div>
+                                    <div className="flex items-center gap-1.5">
+                                      <HardSwitchKey
+                                        compact
+                                        tone={overCap ? 'cherry' : 'emerald'}
+                                        active={!overCap}
+                                        disabled={overCap}
+                                        onClick={() => onBuyVehicles(depot.id, vSpec.id, qty)}
+                                        className="!min-h-[28px] !px-2.5 tabular-nums"
+                                      >
+                                        {overCap
+                                          ? `Full (${freeNow} sp. free)`
+                                          : `+ Buy ($${(vSpec.cost * qty).toFixed(2)}M)`}
+                                      </HardSwitchKey>
+                                      <HardSwitchKey
+                                        compact
+                                        tone="cherry"
+                                        disabled={avail.sellable <= 0}
+                                        onClick={() => onSellVehicle(depot.id, vSpec.id)}
+                                        className="!min-h-[28px] !px-2"
+                                        title={
+                                          avail.sellable > 0
+                                            ? `Sell 1 Uncommitted Vehicle (60% Salvage · ${avail.sellable} sellable)`
+                                            : 'Committed to Peak, Off-Peak, or Overnight route allocations'
+                                        }
+                                      >
+                                        Sell
+                                      </HardSwitchKey>
+                                    </div>
+                                  </div>
+                                  <div
+                                    className={`text-[10px] font-lcd tabular-nums leading-tight ${
+                                      isRedSpace
+                                        ? 'text-rose-400 font-bold'
+                                        : isAmberSpace
+                                          ? 'text-amber-300 font-semibold'
+                                          : 'text-slate-400'
+                                    }`}
+                                  >
+                                    {overCap
+                                      ? `Needs ${pendingSpaces} sp. · only ${freeNow} sp. free`
+                                      : `Uses +${pendingSpaces} sp. → ${projectedUsed}/${stats.maxSlots} (${remainingAfter} sp. left)`}
+                                  </div>
+                                </div>
+                              );
+                            })()}
                           </div>
                         );
                       })}

@@ -201,9 +201,16 @@ export function useDepotAndPortalHandlers({
             isBlueprint: false,
           }),
     });
+    setActiveTool((prev) =>
+      prev && (prev.kind === 'build_portal' || prev.kind === 'build_ramp')
+        ? { ...prev, ghostX: undefined, ghostY: undefined }
+        : prev
+    );
     syncHud();
-    showToast(`${spec.name} ${isDraft ? 'drafted' : 'placed'} (${spec.fromTier}→${spec.toTier}).`);
-  }, [activeDraftPhaseIdx, activeToolRef, chargeCapital, gameStateRef, rampDirIdx, showToast, syncHud]);
+    showToast(
+      `✓ ${spec.name} ${isDraft ? 'drafted' : 'placed'} (${spec.fromTier}→${spec.toTier}) at (${tx},${ty}). Tap map for another or Done.`
+    );
+  }, [activeDraftPhaseIdx, activeToolRef, chargeCapital, gameStateRef, rampDirIdx, setActiveTool, showToast, syncHud]);
 
   const handleRenameDepot = useCallback(
     (depotId: string, name: string) => {

@@ -11,7 +11,6 @@ import {
 import {
   BookOpen,
   CalendarClock,
-  ChevronLeft,
   CreditCard,
   GraduationCap,
   GripHorizontal,
@@ -162,7 +161,9 @@ export const GovernanceModal: React.FC<GovernanceModalProps> = ({
       >
         <ConsolePlate
           surface="gunmetal"
-          className="overflow-hidden flex flex-col max-h-[92vh] shadow-[0_24px_60px_rgba(0,0,0,0.78),inset_0_1px_0_var(--mc-gunmetal-bevel)]"
+          className={`overflow-hidden flex flex-col ${
+            isCompactSandboxFares ? 'max-h-[96vh]' : 'max-h-[92vh]'
+          } shadow-[0_24px_60px_rgba(0,0,0,0.78),inset_0_1px_0_var(--mc-gunmetal-bevel)]`}
         >
           {/* Draggable Bolted Header (hidden in Sandbox Fares when tab bar collapsed so tool bezel + notebook fill screen) */}
           {(!isCompactSandboxFares || showSandboxFareTabs) && (
@@ -190,20 +191,6 @@ export const GovernanceModal: React.FC<GovernanceModalProps> = ({
                 </div>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
-                {isCompactSandboxFares && (
-                  <HardSwitchKey
-                    tone="dark"
-                    compact
-                    active={showSandboxFareTabs}
-                    onClick={() => setShowSandboxFareTabs((v) => !v)}
-                    className="min-h-[34px] !px-2 text-[10.5px] whitespace-nowrap"
-                    aria-label="Hide modal tabs"
-                    title="Hide modal tabs"
-                  >
-                    <ChevronLeft className="w-3.5 h-3.5" />
-                    <span>Tabs</span>
-                  </HardSwitchKey>
-                )}
                 <HardSwitchKey
                   tone="dark"
                   compact
@@ -246,7 +233,7 @@ export const GovernanceModal: React.FC<GovernanceModalProps> = ({
 
           {/* Tab Body */}
           <div
-            className={`${
+            className={`min-h-0 flex-1 ${
               isCompactSandboxFares
                 ? 'p-2 sm:p-2.5 overflow-y-auto space-y-2'
                 : 'p-3.5 sm:p-4 overflow-y-auto space-y-3.5'

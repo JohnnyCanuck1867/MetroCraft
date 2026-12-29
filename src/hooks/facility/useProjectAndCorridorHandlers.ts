@@ -19,6 +19,8 @@ import {
   createOrResumeDraftProject,
   discardDraftProject,
   isSandboxInstantBuild,
+  moveProjectItemToPhase,
+  ProjectPhaseItemKind,
   splitProjectIntoTwoPhases,
   transitionProjectToActiveConstruction,
 } from '../../engine/projects';
@@ -107,6 +109,23 @@ export function useProjectAndCorridorHandlers({
       }
     },
     [gameStateRef, showToast, syncHud]
+  );
+
+  const handleMoveProjectItemToPhase = useCallback(
+    (
+      projectId: string,
+      kind: ProjectPhaseItemKind,
+      itemId: string,
+      targetPhaseIdx: number,
+      stationId?: string
+    ) => {
+      const st = gameStateRef.current;
+      if (!st) return;
+      if (moveProjectItemToPhase(st, projectId, kind, itemId, targetPhaseIdx, stationId)) {
+        syncHud();
+      }
+    },
+    [gameStateRef, syncHud]
   );
 
   const handleRenameProject = useCallback(
@@ -293,10 +312,37 @@ export function useProjectAndCorridorHandlers({
       rrCrossingMode: tool.rrCrossingMode ?? 'overpass',
     });
     syncHud();
+    let turnbackTip = '';
+    if ((plan.mode === 'subway' || plan.mode === 'lrt') && plan.tiles.length >= 2) {
+      const ends = [plan.tiles[0], plan.tiles[plan.tiles.length - 1]];
+      const missingTurnback = ends.some((ep) => {
+        const adj = st.tracks.filter(
+          (tr) => tr.tier === plan.tier && Math.abs(tr.x - ep.x) + Math.abs(tr.y - ep.y) === 1
+        ).length;
+        if (adj >= 2) return false;
+        const hasLoop = st.loops.some((l) => {
+          if ((l.tier ?? 0) !== plan.tier) return false;
+          const lt = l.tiles && l.tiles.length > 0 ? l.tiles : [{ x: l.x, y: l.y }];
+          return lt.some((p) => Math.abs(p.x - ep.x) + Math.abs(p.y - ep.y) <= 1);
+        });
+        if (hasLoop) return false;
+        const hasTurn = st.tracks.some(
+          (tr) =>
+            tr.tier === plan.tier &&
+            tr.mode === plan.mode &&
+            (tr.hasCrossover || tr.crossoverBlueprint || tr.isTailTrack || tr.tailBlueprint) &&
+            Math.hypot(tr.x - ep.x, tr.y - ep.y) <= 4.2
+        );
+        return !hasTurn;
+      });
+      if (missingTurnback) {
+        turnbackTip = ' · Tip: add a Crossover or Tail Track at open end';
+      }
+    }
     showToast(
       `${draftProj ? 'Drafted' : 'Built'} ${(plan.totalLengthM / 1000).toFixed(2)}km corridor (${addedTiles} new tiles · $${finalTotalCost.toFixed(
         2
-      )}M${plan.minRadiusM ? ` · min R ${plan.minRadiusM}m` : ''}).`
+      )}M${plan.minRadiusM ? ` · min R ${plan.minRadiusM}m` : ''})${turnbackTip}.`
     );
   }, [activeDraftPhaseIdx, activeToolRef, chargeCapital, gameStateRef, setActiveTool, showToast, syncHud]);
 
@@ -402,6 +448,7 @@ export function useProjectAndCorridorHandlers({
     handleExitDraftMode,
     handleAddPhaseToProject,
     handleSplitProjectIntoPhases,
+    handleMoveProjectItemToPhase,
     handleRenameProject,
     handleFinalizeProject,
     handleDiscardProject,

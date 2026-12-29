@@ -1,5 +1,5 @@
 // Extracted verbatim from renderRoutesAndFleet.ts lines 782–1391
-import { DIRS_4, GameState, INFRA_SPECS, TILE_SIZE } from '../../types/game';
+import { DEFAULT_ROUTE_COLORS, DIRS_4, GameState, INFRA_SPECS, TILE_SIZE } from '../../types/game';
 import { idxOf, inBounds } from '../cityGenerator';
 import { computeStreetcarStretchPath } from '../routing/roadLanesAndStreetcar';
 import { canPlaceDepotAt } from '../simulation';
@@ -81,13 +81,54 @@ export function renderBuildPreviews(
         ctx.restore();
       };
 
-      // 3x1 Station short ends & open abutting tiles
+      // 3x1 Station matching-tier platform highlight, short ends & open abutting tiles
       for (const stn of gameState.stations) {
+        const hasMultipleTiers = new Set((stn.platforms || []).map((p) => p.tier)).size > 1;
         for (const plat of stn.platforms || []) {
           if (plat.tier !== targetTier || plat.tiles.length < 2) continue;
           if (!isRailSystemCompatibleWithMode(plat.railSystem, targetMode, stn.mode, stn.isUnion)) {
             continue;
           }
+          // Soft translucent glow over matching-tier platform tiles
+          let minPx = Infinity, minPy = Infinity, maxPx = -Infinity, maxPy = -Infinity;
+          for (const pt of plat.tiles) {
+            minPx = Math.min(minPx, pt.x);
+            minPy = Math.min(minPy, pt.y);
+            maxPx = Math.max(maxPx, pt.x);
+            maxPy = Math.max(maxPy, pt.y);
+          }
+          const glowCol = targetMode === 'subway' ? '#facc15' : '#38bdf8';
+          if (maxPx >= minX - 1 && minPx <= maxX + 1 && maxPy >= minY - 1 && minPy <= maxY + 1) {
+            ctx.save();
+            ctx.fillStyle = targetMode === 'subway' ? 'rgba(250, 204, 21, 0.16)' : 'rgba(56, 189, 248, 0.18)';
+            ctx.strokeStyle = glowCol;
+            ctx.globalAlpha = 0.72;
+            ctx.lineWidth = 1.6;
+            const rx = minPx * TILE_SIZE + 1;
+            const ry = minPy * TILE_SIZE + 1;
+            const rw = (maxPx - minPx + 1) * TILE_SIZE - 2;
+            const rh = (maxPy - minPy + 1) * TILE_SIZE - 2;
+            ctx.beginPath();
+            ctx.roundRect(rx, ry, rw, rh, 3);
+            ctx.fill();
+            ctx.stroke();
+            if (hasMultipleTiers && cam.zoom >= 0.45) {
+              ctx.globalAlpha = 0.95;
+              const tag = targetTier > 0 ? `T+${targetTier}` : targetTier === 0 ? 'T0' : `T${targetTier}`;
+              ctx.font = 'bold 8px ui-monospace, monospace';
+              const tw = ctx.measureText(tag).width + 6;
+              ctx.fillStyle = '#0f172a';
+              ctx.beginPath();
+              ctx.roundRect(rx + rw / 2 - tw / 2, ry - 11, tw, 10, 3);
+              ctx.fill();
+              ctx.fillStyle = glowCol;
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(tag, rx + rw / 2, ry - 6);
+            }
+            ctx.restore();
+          }
+
           const mid = plat.tiles[Math.floor(plat.tiles.length / 2)];
           for (const endIdx of [0, plat.tiles.length - 1]) {
             const endTile = plat.tiles[endIdx];
@@ -96,9 +137,9 @@ export function renderBuildPreviews(
             const abutX = endTile.x + outDx;
             const abutY = endTile.y + outDy;
             if (inBounds(abutX, abutY) && !trackKeySet.has(`${abutX},${abutY}`)) {
-              drawTargetRing(abutX, abutY, '#38bdf8', 5.8, 0.88, true);
+              drawTargetRing(abutX, abutY, glowCol, 6.2, 0.92, true);
             }
-            drawTargetRing(endTile.x, endTile.y, '#38bdf8', 5.2, 0.78);
+            drawTargetRing(endTile.x, endTile.y, glowCol, 5.6, 0.88);
           }
         }
       }
@@ -385,6 +426,7 @@ export function renderBuildPreviews(
     ctx.arc(sp.x, sp.y, 12, 0, Math.PI * 2);
     ctx.stroke();
 
+    const defaultCols = gameState.settings?.defaultRouteColors || DEFAULT_ROUTE_COLORS;
     for (const dp of draftPlatforms) {
       const xs = dp.tiles.map((t) => t.x);
       const ys = dp.tiles.map((t) => t.y);
@@ -393,27 +435,34 @@ export function renderBuildPreviews(
       const pw = (Math.max(...xs) - Math.min(...xs) + 1) * TILE_SIZE;
       const ph = (Math.max(...ys) - Math.min(...ys) + 1) * TILE_SIZE;
       const isActiveSelected = dp.id === selectedPlatId;
-      const col =
-        dp.tier === 1
-          ? '#38bdf8'
-          : dp.tier === 0
-          ? '#10b981'
-          : dp.tier === -1
-          ? '#ef4444'
-          : dp.tier === -2
-          ? '#ec4899'
-          : '#8b5cf6';
-      ctx.fillStyle = hexToRgba(col, isActiveSelected ? 0.42 : 0.25);
-      ctx.strokeStyle = isActiveSelected ? '#facc15' : col;
-      ctx.lineWidth = isActiveSelected ? 3 : 2;
-      ctx.fillRect(px + 2, py + 2, pw - 4, ph - 4);
-      ctx.strokeRect(px + 2, py + 2, pw - 4, ph - 4);
+      const isLrtDraft = dp.railSystem === 'light_rail';
+      const modeCol = isLrtDraft ? defaultCols.lrt : defaultCols.subway;
+      const cornerR = isLrtDraft ? 8 : 3;
+      ctx.fillStyle = isLrtDraft ? 'rgba(71, 85, 105, 0.72)' : 'rgba(11, 15, 25, 0.80)';
+      ctx.strokeStyle = modeCol;
+      ctx.lineWidth = 3.0;
+      ctx.beginPath();
+      ctx.roundRect(px + 2.5, py + 2.5, pw - 5, ph - 5, cornerR);
+      ctx.fill();
+      ctx.stroke();
+
       if (isActiveSelected) {
+        ctx.save();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.roundRect(px - 0.5, py - 0.5, pw + 1, ph + 1, cornerR + 2);
+        ctx.stroke();
+        ctx.restore();
+
+        const tierTxt = dp.tier > 0 ? `+${dp.tier}` : `${dp.tier}`;
+        const sysTxt = isLrtDraft ? 'LRT' : 'SUB';
         ctx.fillStyle = '#ffffff';
-        ctx.font = '900 8px sans-serif';
+        ctx.font = '900 7.5px sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`3×1 (${dp.tier > 0 ? `+${dp.tier}` : dp.tier})`, px + pw / 2, py + ph / 2);
+        ctx.fillText(`${sysTxt} ${tierTxt}`, px + pw / 2, py + ph / 2);
       }
     }
 

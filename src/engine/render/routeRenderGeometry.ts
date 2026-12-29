@@ -7,6 +7,7 @@ import {
   isOverpassSurfaceTraversal,
 } from '../routing/roadLanesAndStreetcar';
 import { getStationsCoveringTile } from '../stations';
+import { sampleSubLegPolyline } from '../trackCurves';
 import { simplifyStaircasePath, tileToWorldCenter } from './renderUtils';
 
 export function projectTileToCorridorWorld(
@@ -161,60 +162,148 @@ export function buildRailRenderPoints(
   mode: 'streetcar' | 'lrt' | 'subway',
   staggerPx: number
 ): { worldPts: { x: number; y: number }[]; radii: number[] } {
-  const corrCache = new Map<string, boolean>();
-  const isCorridorTile = (pt: { x: number; y: number; tier?: number }) => {
+  const trackMap = new Map<string, { corridorId?: string; subLegId?: string }>();
+  for (const tr of gameState.tracks) {
+    if (tr.corridorId) {
+      trackMap.set(`${tr.x},${tr.y}:${tr.tier}`, {
+        corridorId: tr.corridorId,
+        subLegId: tr.subLegId,
+      });
+    }
+  }
+  const corrById = new Map(
+    (gameState.trackCorridors || []).map((c) => [c.id, c])
+  );
+  const getCorrMeta = (pt: { x: number; y: number; tier?: number }) => {
     const t = pt.tier ?? fallbackTier;
-    const k = `${pt.x},${pt.y}:${t}`;
-    const cached = corrCache.get(k);
-    if (cached !== undefined) return cached;
-    const hit = gameState.tracks.some(
-      (tr) => tr.x === pt.x && tr.y === pt.y && tr.tier === t && Boolean(tr.corridorId)
-    );
-    corrCache.set(k, hit);
-    return hit;
+    return trackMap.get(`${pt.x},${pt.y}:${t}`) || null;
   };
 
-  // Preserve all orthogonal street/track corners; only simplify inside smooth curved TrackCorridor spans
-  const displayGrid: { x: number; y: number; tier?: number }[] = [];
+  // Sample exact smooth corridor subLeg polyline when traversing a TrackCorridor,
+  // avoiding staircase re-smoothing + flipping RHT offsets + huge corner radii.
+  const worldPts: { x: number; y: number }[] = [];
+  const radii: number[] = [];
+  const pushPt = (wx: number, wy: number, r: number) => {
+    const last = worldPts[worldPts.length - 1];
+    if (last && Math.hypot(wx - last.x, wy - last.y) < 0.5) return;
+    worldPts.push({ x: wx, y: wy });
+    radii.push(r);
+  };
+
+  const applySteadyOffset = (
+    pts: { x: number; y: number }[],
+    offsetPx: number
+  ): { x: number; y: number }[] => {
+    if (Math.abs(offsetPx) < 0.05 || pts.length < 2) return pts;
+    return pts.map((wp, idx) => {
+      const pPrev = idx > 0 ? pts[idx - 1] : pts[0];
+      const pNext = idx + 1 < pts.length ? pts[idx + 1] : pts[pts.length - 1];
+      const dx = pNext.x - pPrev.x;
+      const dy = pNext.y - pPrev.y;
+      const len = Math.hypot(dx, dy) || 1;
+      return { x: wp.x + (-dy / len) * offsetPx, y: wp.y + (dx / len) * offsetPx };
+    });
+  };
+
   let i = 0;
   while (i < segPath.length) {
-    if (isCorridorTile(segPath[i])) {
+    const meta = getCorrMeta(segPath[i]);
+    const corr = meta?.corridorId ? corrById.get(meta.corridorId) : null;
+
+    if (corr && corr.subLegs && corr.subLegs.length > 0) {
+      // Collect contiguous points belonging to this corridor
       let j = i;
-      while (j + 1 < segPath.length && isCorridorTile(segPath[j + 1])) {
+      while (j + 1 < segPath.length) {
+        const nextMeta = getCorrMeta(segPath[j + 1]);
+        if (nextMeta?.corridorId !== corr.id) break;
         j++;
       }
-      const span = segPath.slice(i, j + 1);
-      const simp = simplifyStaircasePath(span, pinnedCoords, 0.42);
-      for (const sp of simp) {
-        const last = displayGrid[displayGrid.length - 1];
-        if (!last || last.x !== sp.x || last.y !== sp.y) {
-          displayGrid.push({ ...sp, tier: span[0]?.tier ?? fallbackTier });
+
+      const startPt = segPath[i];
+      const endPt = segPath[j];
+      const startW = { x: (startPt.x + 0.5) * TILE_SIZE, y: (startPt.y + 0.5) * TILE_SIZE };
+      const endW = { x: (endPt.x + 0.5) * TILE_SIZE, y: (endPt.y + 0.5) * TILE_SIZE };
+      const rawPoly = corr.subLegs.flatMap((leg, li) => {
+        const pts = sampleSubLegPolyline(leg, 0.22);
+        return li === 0 ? pts : pts.slice(1);
+      });
+      if (rawPoly.length < 2) {
+        i = j + 1;
+        continue;
+      }
+      const polyW = rawPoly.map((p) => ({ x: p.x * TILE_SIZE, y: p.y * TILE_SIZE }));
+
+      const closestPolyIdx = (target: { x: number; y: number }) => {
+        let bestIdx = 0;
+        let bestD = Infinity;
+        for (let k = 0; k < polyW.length; k++) {
+          const d = Math.hypot(polyW[k].x - target.x, polyW[k].y - target.y);
+          if (d < bestD) {
+            bestD = d;
+            bestIdx = k;
+          }
         }
+        return bestIdx;
+      };
+
+      const i0 = closestPolyIdx(startW);
+      const i1 = closestPolyIdx(endW);
+      const slice: { x: number; y: number }[] = [];
+      if (i0 <= i1) {
+        for (let k = i0; k <= i1; k++) slice.push(polyW[k]);
+      } else {
+        for (let k = i0; k >= i1; k--) slice.push(polyW[k]);
+      }
+      if (slice.length === 1) {
+        slice.push(endW);
+      }
+
+      // Steady small perpendicular stagger only for shared corridors (no flipping RHT!)
+      const offSlice = applySteadyOffset(
+        slice,
+        mode === 'subway' ? staggerPx * 0.35 : staggerPx * 0.32
+      );
+      for (const wp of offSlice) {
+        pushPt(wp.x, wp.y, 0);
       }
       i = j + 1;
     } else {
-      displayGrid.push(segPath[i]);
-      i++;
+      // Non-corridor street / grid track span
+      let j = i;
+      while (j + 1 < segPath.length && !getCorrMeta(segPath[j + 1])) {
+        j++;
+      }
+      const span = segPath.slice(i, j + 1);
+      const tierByCoord = new Map<string, number>();
+      for (const sp of span) {
+        tierByCoord.set(`${sp.x},${sp.y}`, sp.tier ?? fallbackTier);
+      }
+      const simp: { x: number; y: number; tier?: number }[] =
+        mode === 'subway'
+          ? span
+          : simplifyStaircasePath(span, pinnedCoords, 0.35).map((pt) => ({
+              x: pt.x,
+              y: pt.y,
+              tier: tierByCoord.get(`${pt.x},${pt.y}`) ?? fallbackTier,
+            }));
+      const baseWorld = simp.map((pt) =>
+        projectTileToCorridorWorld(gameState, pt.x, pt.y, pt.tier ?? fallbackTier)
+      );
+      const offWorld =
+        mode === 'subway'
+          ? applySteadyOffset(baseWorld, staggerPx * 0.35)
+          : applyRhtPolylineOffset(gameState, baseWorld, simp, mode, fallbackTier, staggerPx);
+      for (let k = 0; k < offWorld.length; k++) {
+        const pt = simp[k];
+        const r = isTransitHubTile(gameState, pt.x, pt.y, pt.tier ?? fallbackTier)
+          ? TILE_SIZE * 0.2
+          : TILE_SIZE * 0.34;
+        pushPt(offWorld[k].x, offWorld[k].y, r);
+      }
+      i = j + 1;
     }
   }
 
-  const baseWorld = displayGrid.map((pt) =>
-    projectTileToCorridorWorld(gameState, pt.x, pt.y, pt.tier ?? fallbackTier)
-  );
-  const worldPts = applyRhtPolylineOffset(
-    gameState,
-    baseWorld,
-    displayGrid,
-    mode,
-    fallbackTier,
-    staggerPx
-  );
-  const radii = displayGrid.map((pt) => {
-    if (isTransitHubTile(gameState, pt.x, pt.y, pt.tier ?? fallbackTier)) {
-      return TILE_SIZE * 0.24;
-    }
-    return isCorridorTile(pt) ? TILE_SIZE * 0.85 : TILE_SIZE * 0.44;
-  });
   return { worldPts, radii };
 }
 

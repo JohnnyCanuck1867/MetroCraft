@@ -275,22 +275,12 @@ export function autoCloseRouteLoop(
           bt.tiles.some((t) => t.x === start.x && t.y === start.y)
       ));
 
-  const avoid = new Set<string>();
-  for (let i = 2; i < previewPath.length - 2; i++) {
-    avoid.add(`${previewPath[i].x},${previewPath[i].y}`);
-  }
-
   const needAlignedArrival =
     (mode === 'bus' || mode === 'streetcar') && hasStartHeading && !hasLoopAtStart;
 
+  // Prefer the most direct valid return path (avoiding unnecessary detours around blocks)
   if (needAlignedArrival) {
-    const strictAligned = findCorridorPath(gameState, end, start, mode, initHeading, avoid, {
-      preventHairpinUTurns: true,
-      requiredEndHeading: startOutHeading,
-    });
-    if (strictAligned.length >= 2) return strictAligned;
-
-    const relaxedAvoidAligned = findCorridorPath(
+    const directAligned = findCorridorPath(
       gameState,
       end,
       start,
@@ -302,15 +292,10 @@ export function autoCloseRouteLoop(
         requiredEndHeading: startOutHeading,
       }
     );
-    if (relaxedAvoidAligned.length >= 2) return relaxedAvoidAligned;
+    if (directAligned.length >= 2) return directAligned;
   }
 
-  const noHairpinLeg = findCorridorPath(gameState, end, start, mode, initHeading, avoid, {
-    preventHairpinUTurns: true,
-  });
-  if (noHairpinLeg.length >= 2) return noHairpinLeg;
-
-  const noHairpinRelaxed = findCorridorPath(
+  const noHairpinDirect = findCorridorPath(
     gameState,
     end,
     start,
@@ -319,7 +304,7 @@ export function autoCloseRouteLoop(
     undefined,
     { preventHairpinUTurns: true }
   );
-  if (noHairpinRelaxed.length >= 2) return noHairpinRelaxed;
+  if (noHairpinDirect.length >= 2) return noHairpinDirect;
 
   return findCorridorPath(gameState, end, start, mode, initHeading, undefined, {
     preventHairpinUTurns: false,

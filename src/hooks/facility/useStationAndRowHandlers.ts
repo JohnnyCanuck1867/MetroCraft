@@ -6,9 +6,11 @@ import {
   INFRA_SPECS,
   RetailSpace,
   Station,
+  StationCorridor,
   StationPlatform,
   StationWashroom,
 } from '../../types/game';
+import { CutawayCommitPayload } from '../../components/station/cutaway/cutawayUiHelpers';
 import {
   computeRecommendedRowStops,
   CurbStopCluster,
@@ -189,14 +191,36 @@ export function useStationAndRowHandlers({
       };
     });
 
+    const draftCorridors = tool.draftCorridors || [];
+    const savedCorrIds = new Set((existing?.corridors || []).map((c) => c.id));
+    const stampedCorridors: StationCorridor[] = draftCorridors.map((c) => {
+      if (savedCorrIds.has(c.id)) return c;
+      if (draftProj) {
+        return {
+          ...c,
+          isBlueprint: false,
+          constructionState: 'draft' as const,
+          projectId: existingIsDraft ? existing?.projectId || draftProj.id : draftProj.id,
+          phaseIdx: existingIsDraft ? existing?.phaseIdx ?? activeDraftPhaseIdx : activeDraftPhaseIdx,
+        };
+      }
+      return {
+        ...c,
+        isBlueprint: false,
+        constructionState: 'complete' as const,
+      };
+    });
+
     const trimmedName = tool.stationName?.trim();
     if (existing) {
       if (trimmedName) {
         existing.name = trimmedName;
+        if (tool.nameIsAuto !== undefined) existing.nameIsAuto = tool.nameIsAuto;
       }
       existing.tiers = nextTiers;
       existing.platforms = stampedPlatforms;
       existing.shaftTiers = [...tool.draftShafts];
+      existing.corridors = stampedCorridors;
       existing.retailSpaces = stampedRetail;
       existing.washrooms = stampedWashrooms;
       showToast(
@@ -206,14 +230,16 @@ export function useStationAndRowHandlers({
       );
     } else {
       const name = trimmedName || resolveStreetTierFacilityName(st, tool.sx, tool.sy, 'Station');
-      const newStn = {
+      const newStn: Station = {
         id: `stn_ug_${Date.now()}_${tool.sx}_${tool.sy}`,
         x: tool.sx,
         y: tool.sy,
         name,
+        nameIsAuto: tool.nameIsAuto ?? !trimmedName,
         tiers: nextTiers,
         platforms: stampedPlatforms,
         shaftTiers: [...tool.draftShafts],
+        corridors: stampedCorridors,
         retailSpaces: stampedRetail,
         washrooms: stampedWashrooms,
         isBlueprint: false,
@@ -233,6 +259,112 @@ export function useStationAndRowHandlers({
     setActiveTool(null);
     syncHud();
   }, [activeDraftPhaseIdx, activeToolRef, chargeCapital, gameStateRef, setActiveTool, showToast, syncHud]);
+
+  const handleCommitCutawayStation = useCallback(
+    (payload: CutawayCommitPayload) => {
+      const st = gameStateRef.current;
+      const tool = activeToolRef.current;
+      if (!st || !tool || tool.kind !== 'edit_station_box') return;
+
+      const existing = tool.stationId
+        ? st.stations.find((s) => s.id === tool.stationId) || null
+        : null;
+      const draftProj = st.activeDraftProjectId
+        ? (st.projects || []).find(
+            (p) => p.id === st.activeDraftProjectId && p.status === 'drafting'
+          ) || null
+        : null;
+      const existingIsDraft = Boolean(
+        existing && (existing.constructionState === 'draft' || existing.isBlueprint)
+      );
+
+      const legacySurfaceTiers = existing
+        ? (existing.aboveGroundPlatforms || []).map((ag) => ag.tier)
+        : [];
+      const platTiers = Array.from(new Set(payload.draftPlatforms.map((p) => p.tier)));
+      const nextTiers = Array.from(new Set([...legacySurfaceTiers, ...platTiers])).sort(
+        (a, b) => b - a
+      );
+
+      const stampItem = <T extends { id: string }>(item: T, savedIds: Set<string>) => {
+        if (savedIds.has(item.id)) return item;
+        if (draftProj) {
+          return {
+            ...item,
+            isBlueprint: false,
+            constructionState: 'draft' as const,
+            projectId: existingIsDraft ? existing?.projectId || draftProj.id : draftProj.id,
+            phaseIdx: existingIsDraft ? existing?.phaseIdx ?? activeDraftPhaseIdx : activeDraftPhaseIdx,
+          };
+        }
+        return {
+          ...item,
+          isBlueprint: false,
+          constructionState: 'complete' as const,
+        };
+      };
+
+      const savedPlatIds = new Set((existing?.platforms || []).map((p) => p.id));
+      const savedCorrIds = new Set((existing?.corridors || []).map((c) => c.id));
+      const savedRetailIds = new Set((existing?.retailSpaces || []).map((r) => r.id));
+      const savedWcIds = new Set((existing?.washrooms || []).map((w) => w.id));
+
+      const stampedPlatforms = payload.draftPlatforms.map((p) => stampItem(p, savedPlatIds));
+      const stampedCorridors = payload.draftCorridors.map((c) => stampItem(c, savedCorrIds));
+      const stampedRetail = payload.draftRetail.map((r) => stampItem(r, savedRetailIds));
+      const stampedWashrooms = payload.draftWashrooms.map((w) => stampItem(w, savedWcIds));
+      const cleanName =
+        payload.stationName.trim() ||
+        resolveStreetTierFacilityName(st, tool.sx, tool.sy, 'Station');
+
+      if (existing) {
+        existing.name = cleanName;
+        existing.nameIsAuto = payload.nameIsAuto;
+        existing.tiers = nextTiers;
+        existing.platforms = stampedPlatforms;
+        existing.shaftTiers = [...payload.draftShafts];
+        existing.corridors = stampedCorridors;
+        existing.retailSpaces = stampedRetail;
+        existing.washrooms = stampedWashrooms;
+      } else {
+        const newStn: Station = {
+          id: `stn_ug_${Date.now()}_${tool.sx}_${tool.sy}`,
+          x: tool.sx,
+          y: tool.sy,
+          name: cleanName,
+          nameIsAuto: payload.nameIsAuto,
+          tiers: nextTiers,
+          platforms: stampedPlatforms,
+          shaftTiers: [...payload.draftShafts],
+          corridors: stampedCorridors,
+          retailSpaces: stampedRetail,
+          washrooms: stampedWashrooms,
+          isBlueprint: false,
+          constructionState: draftProj ? 'draft' : 'complete',
+          projectId: draftProj?.id,
+          phaseIdx: draftProj ? activeDraftPhaseIdx : undefined,
+        };
+        st.stations.push(newStn);
+        if (!draftProj) archiveCompletedStation(st, newStn, 0);
+      }
+
+      if (!draftProj) recomputeAccessibilityAndDemand(st);
+      if (payload.closeAfterSave) {
+        setActiveTool(null);
+      }
+      syncHud();
+      const instant = Boolean(st.settings?.sandboxInstantBuild) || !draftProj;
+      if (payload.newCount > 0 || payload.closeAfterSave) {
+        const verb = instant ? 'complete' : 'queued';
+        showToast(
+          `${cleanName} Station Expansion ${verb} (${payload.costLabel} · ${payload.newCount} item${
+            payload.newCount === 1 ? '' : 's'
+          })`
+        );
+      }
+    },
+    [activeDraftPhaseIdx, activeToolRef, gameStateRef, setActiveTool, showToast, syncHud]
+  );
 
   const handleBuyStationWashroom = useCallback(
     (stationId: string, tier: number) => {
@@ -357,6 +489,7 @@ export function useStationAndRowHandlers({
         kind: 'edit_station_box',
         stationId: stn.id,
         stationName: stn.name,
+        nameIsAuto: stn.nameIsAuto,
         railSystem: stn.tiers.some((t) => t <= -2) ? 'subway' : 'lrt_sc',
         selectedPlatId: null,
         sx: stn.x,
@@ -368,12 +501,54 @@ export function useStationAndRowHandlers({
         slide: sug?.slide ?? 0,
         draftPlatforms: initPlatforms,
         draftShafts: initShafts,
+        draftCorridors: [...(stn.corridors || [])],
         draftRetail: initRetail,
         draftWashrooms: initWashrooms,
         addedCost: 0,
       });
     },
     [gameStateRef, setActiveDrawer, setActiveTool, setDragBuildEnabled, setStationPopover]
+  );
+
+  const handleOpenProjectStationIn3D = useCallback(
+    (stationId?: string) => {
+      const st = gameStateRef.current;
+      if (!st || !st.activeDraftProjectId) return;
+      const draftStations = st.stations.filter(
+        (s) =>
+          s.projectId === st.activeDraftProjectId &&
+          (s.constructionState === 'draft' || s.isBlueprint) &&
+          !s.isUnion
+      );
+      if (draftStations.length === 0) {
+        showToast('Place a station pin in this project first.');
+        return;
+      }
+      const target = stationId
+        ? draftStations.find((s) => s.id === stationId) || draftStations[0]
+        : draftStations[0];
+      handleOpenStationBoxEditor(target);
+    },
+    [gameStateRef, handleOpenStationBoxEditor, showToast]
+  );
+
+  const handleRemoveDraftProjectStation = useCallback(
+    (stationId: string) => {
+      const st = gameStateRef.current;
+      if (!st) return;
+      const idx = st.stations.findIndex(
+        (s) => s.id === stationId && (s.constructionState === 'draft' || s.isBlueprint)
+      );
+      if (idx < 0) return;
+      const removed = st.stations[idx];
+      st.stations.splice(idx, 1);
+      if (activeToolRef.current?.kind === 'edit_station_box' && activeToolRef.current.stationId === stationId) {
+        setActiveTool(null);
+      }
+      syncHud();
+      showToast(`Removed draft station ${removed.name || 'Station'}.`);
+    },
+    [activeToolRef, gameStateRef, setActiveTool, showToast, syncHud]
   );
 
   const refreshStationPopover = useCallback(
@@ -703,9 +878,12 @@ export function useStationAndRowHandlers({
 
   return {
     handleConfirmStationBox,
+    handleCommitCutawayStation,
     handleBuyStationWashroom,
     handleBuyStationRetail,
     handleOpenStationBoxEditor,
+    handleOpenProjectStationIn3D,
+    handleRemoveDraftProjectStation,
     handleBuyStationBikeRacks,
     handleStartBuildBikeHub,
     handleToggleStationBusker,

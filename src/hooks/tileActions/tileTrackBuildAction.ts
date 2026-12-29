@@ -69,6 +69,7 @@ export function handleTrackBuildAndUpgradeTool(ctx: TileToolContext): boolean {
       const lastWp = prevWps[prevWps.length - 1];
       if (lastWp && lastWp.x === wxPt && lastWp.y === wyPt) return true;
 
+      let nextWps = [...prevWps];
       if (prevWps.length === 0) {
         const anchor = getAnchorConstraint(st, wxPt, wyPt, spec.tier, spec.mode);
         if (anchor?.isPlatformSideBlocked) {
@@ -85,10 +86,35 @@ export function handleTrackBuildAndUpgradeTool(ctx: TileToolContext): boolean {
           showToast('Start point set — tap or hold-slide Pin #2, then Confirm.');
         }
       } else {
+        // When chaining past a 3x1 station, auto-select the far short end facing the new waypoint
+        if (lastWp) {
+          for (const stn of st.stations) {
+            const plat = (stn.platforms || []).find(
+              (p) =>
+                p.tier === spec.tier &&
+                p.tiles.length >= 2 &&
+                p.tiles.some((pt) => pt.x === lastWp.x && pt.y === lastWp.y)
+            );
+            if (!plat) continue;
+            const endA = plat.tiles[0];
+            const endB = plat.tiles[plat.tiles.length - 1];
+            const dA = Math.hypot(wxPt - endA.x, wyPt - endA.y);
+            const dB = Math.hypot(wxPt - endB.x, wyPt - endB.y);
+            const farEnd = dA <= dB ? endA : endB;
+            if (farEnd.x !== lastWp.x || farEnd.y !== lastWp.y) {
+              const distFromFar = Math.hypot(wxPt - farEnd.x, wyPt - farEnd.y);
+              const distFromPrev = Math.hypot(wxPt - lastWp.x, wyPt - lastWp.y);
+              if (distFromFar < distFromPrev - 0.5) {
+                nextWps = [...nextWps.slice(0, -1), { x: farEnd.x, y: farEnd.y }];
+              }
+            }
+            break;
+          }
+        }
         const plan = planCurvedCorridor(
           st,
           tool.specId,
-          [...prevWps, { x: wxPt, y: wyPt }],
+          [...nextWps, { x: wxPt, y: wyPt }],
           tool.rrCrossingMode ?? 'overpass'
         );
         if (!plan.valid && plan.reason) {
@@ -97,7 +123,7 @@ export function handleTrackBuildAndUpgradeTool(ctx: TileToolContext): boolean {
       }
       setActiveTool({
         ...tool,
-        waypoints: [...prevWps, { x: wxPt, y: wyPt }],
+        waypoints: [...nextWps, { x: wxPt, y: wyPt }],
       });
       return true;
     }

@@ -214,7 +214,7 @@ export const FareClosedCover: React.FC<FareClosedCoverProps> = ({
         src="/assets/farecraft-cover.png"
         alt="FareCraft — MetroCraft Official Fare Policy Manual"
         draggable={false}
-        className="w-full h-full object-contain object-center block select-none"
+        className="w-full h-full object-cover object-center block select-none"
       />
 
       {/* Semi-gloss laminated diagonal light sheen */}

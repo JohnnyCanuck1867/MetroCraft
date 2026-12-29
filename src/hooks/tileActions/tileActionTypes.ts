@@ -4,10 +4,12 @@ import {
   CapitalProject,
   ElevationKey,
   GameState,
+  Station,
 } from '../../types/game';
 import { CurbStopCluster, CurbStopEntry } from '../../engine/pathfinding';
 import { CameraState } from '../../engine/renderer';
 import { StopClusterOverlayData } from '../../components/CurbStopOverlays';
+import { DepotOverlayData } from '../../components/DepotOverlay';
 import { LoopOrIslandOverlayData } from '../../components/InlineFacilityRename';
 import {
   StationOverlayData,
@@ -33,6 +35,7 @@ export interface UseMapTileActionsDeps {
   setHoveredTerminal: React.Dispatch<React.SetStateAction<TerminalOverlayData | null>>;
   setTerminalPopover: React.Dispatch<React.SetStateAction<TerminalOverlayData | null>>;
   setStationPopover: React.Dispatch<React.SetStateAction<StationOverlayData | null>>;
+  setDepotPopover: React.Dispatch<React.SetStateAction<DepotOverlayData | null>>;
   setTrackPopover: React.Dispatch<React.SetStateAction<TrackTechOverlayData | null>>;
   setLoopOrIslandPopover: React.Dispatch<React.SetStateAction<LoopOrIslandOverlayData | null>>;
   findCurbClusterAtWorld: (
@@ -49,6 +52,7 @@ export interface UseMapTileActionsDeps {
   ) => boolean;
   showToast: (msg: string) => void;
   syncHud: () => void;
+  onOpenStationBoxEditor?: (stn: Station) => void;
 }
 
 export interface TileDraftFields {
@@ -72,11 +76,13 @@ export interface TileInspectContext {
   setHoveredTerminal: UseMapTileActionsDeps['setHoveredTerminal'];
   setTerminalPopover: UseMapTileActionsDeps['setTerminalPopover'];
   setStationPopover: UseMapTileActionsDeps['setStationPopover'];
+  setDepotPopover: UseMapTileActionsDeps['setDepotPopover'];
   setTrackPopover: UseMapTileActionsDeps['setTrackPopover'];
   setLoopOrIslandPopover: UseMapTileActionsDeps['setLoopOrIslandPopover'];
   findCurbClusterAtWorld: UseMapTileActionsDeps['findCurbClusterAtWorld'];
   worldToScreen: UseMapTileActionsDeps['worldToScreen'];
   showToast: UseMapTileActionsDeps['showToast'];
+  onOpenStationBoxEditor?: UseMapTileActionsDeps['onOpenStationBoxEditor'];
 }
 
 export interface TileToolContext {

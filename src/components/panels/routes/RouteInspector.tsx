@@ -28,6 +28,7 @@ import {
 } from '../../../utils/format';
 import { RidershipChart } from '../../RidershipChart';
 import {
+  ConsoleInfoKey,
   ConsolePlate,
   HardSwitchKey,
   LcdWell,
@@ -132,6 +133,7 @@ export const RouteInspector: React.FC<RouteInspectorProps> = ({
   onOpenScheduleOverview,
   onReopenMandatedRoute,
 }) => {
+  const [showAtcInfo, setShowAtcInfo] = React.useState(false);
   const isRailRoute = draftRoute.mode !== 'bus';
   const isNightRoute = draftRoute.serviceType === 'Night';
   const units = gameState.settings?.units || 'metric';
@@ -577,13 +579,19 @@ export const RouteInspector: React.FC<RouteInspectorProps> = ({
           onClick={() => onStartPlaceStops(selectedRoute.id)}
           className="!min-h-[36px] !px-2.5"
         >
-          Add / Sweep Stops
+          Edit Stops
         </HardSwitchKey>
         {selectedRoute.mode !== 'bus' && (
           <div className="ml-auto flex items-center gap-1.5 pl-2">
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-300">
               ATC
             </span>
+            <ConsoleInfoKey
+              open={showAtcInfo}
+              onClick={() => setShowAtcInfo((v) => !v)}
+              ariaLabel="Automatic Train Control info"
+              className="!min-w-[30px] !min-h-[30px] -my-1 -mx-1"
+            />
             <RockerSwitch
               compact
               checked={draft.atc}
@@ -595,6 +603,19 @@ export const RouteInspector: React.FC<RouteInspectorProps> = ({
           </div>
         )}
       </div>
+
+      {selectedRoute.mode !== 'bus' && showAtcInfo && (
+        <div className="rounded-lg border border-sky-400/35 bg-[#0e1b29] px-3 py-2 text-[11px] leading-snug text-slate-200 shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)]">
+          <div className="font-extrabold text-sky-200 mb-0.5">
+            Automatic Train Control (ATC)
+          </div>
+          <p className="text-slate-300">
+            Replaces fixed block signals with computer-spaced trains. Raises corridor capacity
+            from <strong>26 to 40 trips/hr</strong> and keeps trains moving much faster through
+            busy junctions and heavy headways.
+          </p>
+        </div>
+      )}
 
       {/* In-Window Confirmation Bar (Save / Revert / Exit Without Saving) */}
       <div
