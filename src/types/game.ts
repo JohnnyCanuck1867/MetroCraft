@@ -56,6 +56,18 @@ export interface ScheduleDayColors {
   sunday: string;
 }
 
+export type RouteAdvisorModePref = 'auto' | 'bus' | 'streetcar' | 'lrt' | 'subway';
+export type RouteAdvisorLengthUnit = 'km' | 'min';
+export type RouteAdvisorLayoutStyle = 'neighbourhood' | 'grid' | 'either';
+
+export interface RouteAdvisorSettings {
+  proposalCount: number; // 3..6
+  modePreference: RouteAdvisorModePref;
+  maxLengthUnit: RouteAdvisorLengthUnit; // 'km' = one-way corridor km, 'min' = round-trip minutes
+  maxLengthValue: number;
+  layoutStyle: RouteAdvisorLayoutStyle;
+}
+
 export interface AgencySettings {
   defaultRouteColors: DefaultRouteColors;
   showRouteShields: boolean;
@@ -70,6 +82,7 @@ export interface AgencySettings {
   neighbourhoodSingleColor?: string;
   neighbourhoodPalette?: [string, string, string, string];
   scheduleDayColors?: ScheduleDayColors;
+  routeAdvisorSettings?: RouteAdvisorSettings;
 }
 
 export interface TileCoord {
@@ -535,6 +548,80 @@ export type FareModelId =
   | 'custom';
 export type FareTransitionNotice = 'instant' | '2w' | '1m' | '2m' | '3m' | '6m';
 
+export type RiderGroupId = 'adult' | 'child' | 'youth' | 'post_secondary' | 'senior';
+export type ConcessionPricingMode = 'pct' | 'flat';
+
+export interface ConcessionUniversalSettings {
+  childEnabled: boolean;
+  youthEnabled: boolean;
+  postSecondaryEnabled: boolean;
+  seniorEnabled: boolean;
+  pricingMode: ConcessionPricingMode;
+  passesEnabled: boolean;
+}
+
+export interface ConcessionModelRates {
+  childMaxAge: number;
+  childFree: boolean;
+  childPctOff: number;
+  childFlatFare: number;
+  youthMaxAge: number;
+  youthFree: boolean;
+  youthPctOff: number;
+  youthFlatFare: number;
+  postSecFree: boolean;
+  postSecPctOff: number;
+  postSecFlatFare: number;
+  seniorMinAge: number;
+  seniorFree: boolean;
+  seniorPctOff: number;
+  seniorFlatFare: number;
+  passDiscountPct: number;
+}
+
+export type CustomZoneMode = 'none' | 'rings' | 'neighbourhoods';
+export type CustomModeKey = 'bus' | 'streetcar' | 'lrt' | 'subway';
+
+export interface CustomZoneModeApplies {
+  bus: boolean;
+  streetcar: boolean;
+  lrt: boolean;
+  subway: boolean;
+}
+
+export interface CustomFareConfig {
+  name: string;
+  // Page 1 collapsible clause toggles
+  concessionsEnabled: boolean;
+  passesEnabled: boolean;
+  shortHopEnabled: boolean;
+  shortHopPrice: number;
+  shortHopMinutes: number;
+  // Page 2 modifier clause toggles
+  distanceEnabled: boolean;
+  modeMultipliersEnabled: boolean;
+  peakEnabled: boolean;
+  // Page 3 Schrödinger's map zone state
+  zonesEnabled: boolean;
+  activeZoneMode: CustomZoneMode;
+  // Cached drafts during editing — unselected mode is cleared on final stamp
+  ringCountCache?: number;
+  ringRadiiCache?: number[];
+  ringPremiumZonesCache?: number[];
+  gridCountCache?: number;
+  gridAssignmentsCache?: Record<string, number>;
+  gridCoreWardIdCache?: string;
+  gridPremiumZonesCache?: number[];
+  zoneConnectionFee: number;
+  flatBusWhenNoMult: boolean;
+  zoneAppliesToModes: CustomZoneModeApplies;
+  premiumZonesEnabled: boolean;
+  premiumZoneSurchargeMode: 'extra_zone' | 'flat_fee';
+  premiumZoneFlatFee: number;
+  premiumPassEnabled: boolean;
+  premiumPassAddonPrice: number;
+}
+
 export interface FareModelPricing {
   baseFare: number;
   dayPassPrice: number;
@@ -571,6 +658,10 @@ export interface FareModelPricing {
   zurichShortHopEnabled?: boolean;
   zurichShortHopPrice?: number;
   zurichShortHopMinutes?: number;
+  // Age/student concession rates per model
+  concessions?: Partial<ConcessionModelRates>;
+  // Custom fare builder configuration
+  customConfig?: CustomFareConfig;
 }
 
 export interface LuxSubsidyMonthRecord {
@@ -616,6 +707,8 @@ export interface FareNotebookSnapshot {
   transferPolicy: 'timed2h' | 'per_board';
   transferWindowMinutes?: number;
   maxFreeTransfers?: number;
+  transferCountExpiryMode?: 'hours' | 'never';
+  transferCountExpiryHours?: number;
   regionalCoFare: boolean;
   paymentMethods: PaymentMethodsPolicy;
   smartcardName?: string;
@@ -633,6 +726,7 @@ export interface FareNotebookSnapshot {
   tier2SpendThreshold?: number;
   tier2DiscountPct?: number;
   fareTransitionNotice: FareTransitionNotice;
+  concessionSettings?: ConcessionUniversalSettings;
   fareModelPricing: Partial<Record<FareModelId, Partial<FareModelPricing>>>;
 }
 
@@ -651,9 +745,11 @@ export interface FareChangeLogEntry {
   day: number;
   label: string;
   modelId: FareModelId;
+  customName?: string;
   revDeltaPct: number;
   paxDeltaPct: number;
   rushed?: boolean;
+  snapshot?: FareNotebookSnapshot;
 }
 
 export interface RouteFleetAllocation {
@@ -832,6 +928,8 @@ export interface GameState {
   smartcardName?: string;
   transferWindowMinutes?: number;
   maxFreeTransfers?: number;
+  transferCountExpiryMode?: 'hours' | 'never';
+  transferCountExpiryHours?: number;
   dayPassEnabled?: boolean;
   annualPassEnabled?: boolean;
   dayPassPrice?: number;
@@ -841,6 +939,7 @@ export interface GameState {
   tier2SpendThreshold?: number;
   tier2DiscountPct?: number;
   fareTransitionNotice?: FareTransitionNotice;
+  concessionSettings?: ConcessionUniversalSettings;
   fareModelPricing?: Partial<Record<FareModelId, Partial<FareModelPricing>>>;
   pendingFareChange?: PendingFareChange | null;
   fareChangeLog?: FareChangeLogEntry[];

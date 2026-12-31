@@ -714,7 +714,7 @@ export function stepSimulationTick(gameState: GameState, dtHours: number): strin
         }
         veh.dwellTimer = baseDwell;
         veh.loadPct = Math.min(
-          1.15,
+          1.2,
           Math.max(
             0.15,
             (gameState.demandArr[idxOf(nextPt.x, nextPt.y)] / 95) * period.demandMult * 0.65

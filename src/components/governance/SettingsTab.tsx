@@ -1,13 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, Hammer, Keyboard, RotateCcw } from 'lucide-react';
+import { ChevronDown, Compass, Hammer, Keyboard, RotateCcw } from 'lucide-react';
 import {
   AgencySettings,
   DEFAULT_NEIGHBOURHOOD_PALETTE,
   DEFAULT_NEIGHBOURHOOD_SINGLE_COLOR,
+  DEFAULT_ROUTE_ADVISOR_SETTINGS,
   DEFAULT_ROUTE_COLORS,
   DEFAULT_SCHEDULE_DAY_COLORS,
   DefaultRouteColors,
   GameState,
+  RouteAdvisorLayoutStyle,
+  RouteAdvisorLengthUnit,
+  RouteAdvisorModePref,
+  RouteAdvisorSettings,
   ScheduleDayColors,
 } from '../../types/game';
 import {
@@ -91,6 +96,25 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     settings?.neighbourhoodPalette && settings.neighbourhoodPalette.length === 4
       ? settings.neighbourhoodPalette
       : [...DEFAULT_NEIGHBOURHOOD_PALETTE];
+  const advisor: RouteAdvisorSettings = {
+    ...DEFAULT_ROUTE_ADVISOR_SETTINGS,
+    ...(settings?.routeAdvisorSettings || {}),
+  };
+  const updateAdvisor = (patch: Partial<RouteAdvisorSettings>) => {
+    onUpdateSettings({
+      routeAdvisorSettings: {
+        ...advisor,
+        ...patch,
+      },
+    });
+  };
+  const advisorIsImperial = units === 'imperial';
+  const advisorMaxDisplay =
+    advisor.maxLengthUnit === 'km'
+      ? advisorIsImperial
+        ? `${(advisor.maxLengthValue * 0.621371).toFixed(1)} mi`
+        : `${advisor.maxLengthValue.toFixed(1)} km`
+      : `${Math.round(advisor.maxLengthValue)} min`;
 
   return (
     <>
@@ -544,6 +568,154 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           >
             {settings?.enableRedevelopments === false ? 'Dormant' : 'Active'}
           </LcdWell>
+        </div>
+      </div>
+
+      {/* Route Suggestions (Advisory Proto Routes) */}
+      <div className={`${CONSOLE_MODULE_CLASS} space-y-2.5`} style={CONSOLE_MODULE_STYLE}>
+        <div className="flex items-center justify-between gap-2">
+          <div
+            className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider"
+            style={CONSOLE_SECTION_HEADER_STYLE}
+          >
+            <Compass className="w-3.5 h-3.5 text-sky-300" />
+            <span>Route Suggestions</span>
+          </div>
+          <LcdWell tone="green" className="px-2 py-0.5 text-[10px] font-bold uppercase">
+            {advisor.proposalCount} Ideas
+          </LcdWell>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div className={CONSOLE_SUBWELL_CLASS}>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+              Proposals Shown
+            </div>
+            <div className="grid grid-cols-4 gap-1">
+              {[3, 4, 5, 6].map((n) => (
+                <HardSwitchKey
+                  key={n}
+                  compact
+                  tone="frost"
+                  active={advisor.proposalCount === n}
+                  onClick={() => updateAdvisor({ proposalCount: n })}
+                  className="text-[11px] px-0"
+                >
+                  {n}
+                </HardSwitchKey>
+              ))}
+            </div>
+          </div>
+
+          <div className={CONSOLE_SUBWELL_CLASS}>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+              Layout Style
+            </div>
+            <div className="grid grid-cols-3 gap-1">
+              {(
+                [
+                  { key: 'neighbourhood', label: 'Nbhd' },
+                  { key: 'grid', label: 'Grid' },
+                  { key: 'either', label: 'Either' },
+                ] as { key: RouteAdvisorLayoutStyle; label: string }[]
+              ).map((opt) => (
+                <HardSwitchKey
+                  key={opt.key}
+                  compact
+                  tone="frost"
+                  active={advisor.layoutStyle === opt.key}
+                  onClick={() => updateAdvisor({ layoutStyle: opt.key })}
+                  className="text-[10.5px] px-1"
+                  title={opt.key === 'neighbourhood' ? 'Neighbourhood' : opt.label}
+                >
+                  {opt.label}
+                </HardSwitchKey>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className={CONSOLE_SUBWELL_CLASS}>
+          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+            Preferred Mode
+          </div>
+          <div className="grid grid-cols-5 gap-1">
+            {(
+              [
+                { key: 'auto', label: 'Auto' },
+                { key: 'bus', label: 'Bus' },
+                { key: 'streetcar', label: 'SC' },
+                { key: 'lrt', label: 'LRT' },
+                { key: 'subway', label: 'Sub' },
+              ] as { key: RouteAdvisorModePref; label: string }[]
+            ).map((opt) => (
+              <HardSwitchKey
+                key={opt.key}
+                compact
+                tone="amber"
+                active={advisor.modePreference === opt.key}
+                onClick={() => updateAdvisor({ modePreference: opt.key })}
+                className="text-[10.5px] px-1"
+                title={opt.key === 'streetcar' ? 'Streetcar' : opt.key === 'subway' ? 'Subway' : opt.label}
+              >
+                {opt.label}
+              </HardSwitchKey>
+            ))}
+          </div>
+        </div>
+
+        <div className={`${CONSOLE_SUBWELL_CLASS} space-y-2`}>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Max Route Length
+            </span>
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  { key: 'km', label: advisorIsImperial ? 'One-way mi' : 'One-way km' },
+                  { key: 'min', label: 'Round-trip min' },
+                ] as { key: RouteAdvisorLengthUnit; label: string }[]
+              ).map((u) => (
+                <HardSwitchKey
+                  key={u.key}
+                  compact
+                  tone="frost"
+                  active={advisor.maxLengthUnit === u.key}
+                  onClick={() => {
+                    if (advisor.maxLengthUnit === u.key) return;
+                    const converted =
+                      u.key === 'km'
+                        ? Math.max(2, Math.min(22, Math.round((advisor.maxLengthValue / 9.5) * 2) / 2))
+                        : Math.max(20, Math.min(180, Math.round((advisor.maxLengthValue * 9.5) / 5) * 5));
+                    updateAdvisor({ maxLengthUnit: u.key, maxLengthValue: converted });
+                  }}
+                  className="text-[10px] px-1.5"
+                >
+                  {u.label}
+                </HardSwitchKey>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <input
+              type="range"
+              min={advisor.maxLengthUnit === 'km' ? 2 : 20}
+              max={advisor.maxLengthUnit === 'km' ? 22 : 180}
+              step={advisor.maxLengthUnit === 'km' ? 0.5 : 5}
+              value={advisor.maxLengthValue}
+              onChange={(e) => updateAdvisor({ maxLengthValue: Number(e.target.value) })}
+              aria-label="Maximum route length"
+              className="flex-1 accent-sky-400 cursor-pointer"
+            />
+            <LcdWell tone="neutral" className="px-2 py-0.5 text-[11px] font-bold min-w-[66px] text-center tabular-nums">
+              {advisorMaxDisplay}
+            </LcdWell>
+          </div>
+
+          <p className="text-[10.5px] text-slate-400 leading-snug">
+            Round-trip minutes include dwell and terminal recovery; distance measures one-way corridor length. Over-ambitious staff pitches may stretch up to 10% past this cap.
+          </p>
         </div>
       </div>
 

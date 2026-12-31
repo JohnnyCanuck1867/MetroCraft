@@ -5,14 +5,17 @@ import {
   clampZurichZoneCount,
   cloneSnapshot,
   getZurichCoreWardId,
+  hasAnyConcessionEnabled,
   isLuxNoticeLocked,
   normalizeLondonRadii,
   normalizeZurichAssignments,
   normalizeZurichPremiumZones,
+  resolveConcessionSettings,
+  resolveCustomFareConfig,
   resolveModelPricing,
 } from '../../../engine/fareModels';
 
-export type NotebookTabId = 'guide' | 'general' | Batch1FareModelId | 'history';
+export type NotebookTabId = 'guide' | 'general' | Batch1FareModelId | 'custom' | 'history';
 
 export interface DragToolState {
   tool: 'eraser' | 'stamp';
@@ -24,43 +27,143 @@ export interface DragToolState {
   overCancelZone: boolean;
 }
 
-export const BOOK_PAGES: { tab: NotebookTabId; subPage: number; nextLabel: string }[] = [
-  { tab: 'guide', subPage: 1, nextLabel: 'Cont.' },              // Page 01
-  { tab: 'guide', subPage: 2, nextLabel: 'Next – General' },     // Page 02
-  { tab: 'general', subPage: 1, nextLabel: 'Cont.' },            // Page 03
-  { tab: 'general', subPage: 2, nextLabel: 'Next – Toronto' },   // Page 04
-  { tab: 'toronto', subPage: 1, nextLabel: 'Cont.' },            // Page 05
-  { tab: 'toronto', subPage: 2, nextLabel: 'Next – Sydney' },    // Page 06
-  { tab: 'sydney', subPage: 1, nextLabel: 'Cont.' },             // Page 07
-  { tab: 'sydney', subPage: 2, nextLabel: 'Next – DC' },         // Page 08
-  { tab: 'dc', subPage: 1, nextLabel: 'Cont.' },                 // Page 09
-  { tab: 'dc', subPage: 2, nextLabel: 'Next – Luxembourg' },     // Page 10
-  { tab: 'luxembourg', subPage: 1, nextLabel: 'Cont.' },         // Page 11
-  { tab: 'luxembourg', subPage: 2, nextLabel: 'Next – London' }, // Page 12
-  { tab: 'london', subPage: 1, nextLabel: 'Cont.' },             // Page 13
-  { tab: 'london', subPage: 2, nextLabel: 'Cont.' },             // Page 14
-  { tab: 'london', subPage: 3, nextLabel: 'Next – Zurich' },     // Page 15
-  { tab: 'zurich', subPage: 1, nextLabel: 'Cont.' },             // Page 16
-  { tab: 'zurich', subPage: 2, nextLabel: 'Cont.' },             // Page 17
-  { tab: 'zurich', subPage: 3, nextLabel: 'Next – History' },    // Page 18
-  { tab: 'history', subPage: 1, nextLabel: 'End' },              // Page 19
-];
+export type CustomPageSection =
+  | 'checklist'
+  | 'short_hop'
+  | 'concessions'
+  | 'passes'
+  | 'modifiers'
+  | 'zones'
+  | 'receipts';
 
+export interface BookPageSlot {
+  tab: NotebookTabId;
+  subPage: number;
+  nextLabel: string;
+  customSection?: CustomPageSection;
+}
+
+/** Ordered list of checked Custom worksheet sections shared by mini-booklet & post-approval chapter. */
+export function getCustomWorksheetSections(draft?: FareNotebookSnapshot): CustomPageSection[] {
+  if (!draft) return [];
+  const cfg = resolveCustomFareConfig(draft.fareModelPricing.custom);
+  const concOn = hasAnyConcessionEnabled(resolveConcessionSettings(draft.concessionSettings));
+  const hasWeekly = draft.passPolicy === 'weekly' || draft.passPolicy === 'both';
+  const hasMonthly = draft.passPolicy === 'monthly' || draft.passPolicy === 'both';
+  const anyPassOrCap =
+    draft.dayPassEnabled ||
+    hasWeekly ||
+    hasMonthly ||
+    Boolean(draft.annualPassEnabled) ||
+    draft.fareCapMode !== 'none';
+
+  const sections: CustomPageSection[] = [];
+  if (cfg.shortHopEnabled) sections.push('short_hop');
+  if (concOn && cfg.concessionsEnabled) sections.push('concessions');
+  if (anyPassOrCap && cfg.passesEnabled) sections.push('passes');
+  if (cfg.distanceEnabled || cfg.modeMultipliersEnabled || cfg.peakEnabled) {
+    sections.push('modifiers');
+  }
+  if (cfg.zonesEnabled) sections.push('zones');
+  return sections;
+}
+
+/**
+ * Dynamic page array adapting paid city Concessions pages to General options.
+ * Custom stays a tidy 2-page chapter (Checklist -> Examples) until approved,
+ * then formally binds its saved worksheet pages into the coiled notebook.
+ */
+export function buildBookPages(
+  draft?: FareNotebookSnapshot,
+  approvedActiveModel?: string
+): BookPageSlot[] {
+  const concOn = draft ? hasAnyConcessionEnabled(resolveConcessionSettings(draft.concessionSettings)) : false;
+  const pushCity = (
+    pages: BookPageSlot[],
+    tab: Batch1FareModelId,
+    hasMap: boolean,
+    nextLabel: string
+  ) => {
+    pages.push({ tab, subPage: 1, nextLabel: 'Cont.' });
+    if (hasMap) {
+      pages.push({ tab, subPage: 2, nextLabel: 'Cont.' });
+      pages.push({ tab, subPage: 3, nextLabel: concOn ? 'Reduced' : 'Examples' });
+      if (concOn) pages.push({ tab, subPage: 4, nextLabel: 'Examples' });
+      pages.push({ tab, subPage: concOn ? 5 : 4, nextLabel });
+    } else {
+      pages.push({ tab, subPage: 2, nextLabel: concOn ? 'Reduced' : 'Examples' });
+      if (concOn) pages.push({ tab, subPage: 3, nextLabel: 'Examples' });
+      pages.push({ tab, subPage: concOn ? 4 : 3, nextLabel });
+    }
+  };
+  const pages: BookPageSlot[] = [
+    { tab: 'guide', subPage: 1, nextLabel: 'Cont.' },
+    { tab: 'guide', subPage: 2, nextLabel: 'Next – General' },
+    { tab: 'general', subPage: 1, nextLabel: 'Cont.' },
+    { tab: 'general', subPage: 2, nextLabel: 'Cont.' },
+    { tab: 'general', subPage: 3, nextLabel: 'Next – Toronto' },
+  ];
+  pushCity(pages, 'toronto', false, 'Next – Sydney');
+  pushCity(pages, 'sydney', false, 'Next – DC');
+  pushCity(pages, 'dc', false, 'Next – Lux.');
+  pages.push(
+    { tab: 'luxembourg', subPage: 1, nextLabel: 'Cont.' },
+    { tab: 'luxembourg', subPage: 2, nextLabel: 'Next – London' }
+  );
+  pushCity(pages, 'london', true, 'Next – Zurich');
+  pushCity(pages, 'zurich', true, 'Next – Custom');
+  const customApproved = approvedActiveModel === 'custom';
+  const customSections: CustomPageSection[] = customApproved
+    ? ['checklist', ...getCustomWorksheetSections(draft), 'receipts']
+    : ['checklist', 'receipts'];
+
+  customSections.forEach((sec, idx) => {
+    const nextSec = customSections[idx + 1];
+    const nextLabel =
+      sec === 'receipts'
+        ? 'Next – History'
+        : nextSec === 'receipts'
+        ? 'Examples'
+        : nextSec === 'concessions'
+        ? 'Reduced'
+        : 'Cont.';
+    pages.push({ tab: 'custom', subPage: idx + 1, nextLabel, customSection: sec });
+  });
+
+  pages.push({ tab: 'history', subPage: 1, nextLabel: 'End' });
+  return pages;
+}
+
+export const BOOK_PAGES: BookPageSlot[] = buildBookPages();
 export const MAX_BOOK_PAGE = BOOK_PAGES.length;
 
-export function getBookPageForTab(tab: NotebookTabId, subPage = 1): number {
-  const idx = BOOK_PAGES.findIndex((p) => p.tab === tab && p.subPage === subPage);
+export function getBookPageForTab(
+  tab: NotebookTabId,
+  subPage = 1,
+  pages: BookPageSlot[] = BOOK_PAGES
+): number {
+  const idx = pages.findIndex((p) => p.tab === tab && p.subPage === subPage);
   return idx >= 0 ? idx + 1 : 1;
 }
 
-export const NOTEBOOK_TABS: { id: NotebookTabId; label: string; shortLabel: string; tint: string }[] = [
-  { id: 'general', label: 'General', shortLabel: 'Gen', tint: '#f1eee4' },
-  { id: 'toronto', label: FARE_MODEL_PRESETS.toronto.tabLabel, shortLabel: 'TOR', tint: FARE_MODEL_PRESETS.toronto.tabTint },
-  { id: 'sydney', label: FARE_MODEL_PRESETS.sydney.tabLabel, shortLabel: 'SYD', tint: FARE_MODEL_PRESETS.sydney.tabTint },
-  { id: 'dc', label: FARE_MODEL_PRESETS.dc.tabLabel, shortLabel: 'DC', tint: FARE_MODEL_PRESETS.dc.tabTint },
-  { id: 'luxembourg', label: FARE_MODEL_PRESETS.luxembourg.tabLabel, shortLabel: 'LUX', tint: FARE_MODEL_PRESETS.luxembourg.tabTint },
-  { id: 'london', label: FARE_MODEL_PRESETS.london.tabLabel, shortLabel: 'LDN', tint: FARE_MODEL_PRESETS.london.tabTint },
-  { id: 'zurich', label: FARE_MODEL_PRESETS.zurich.tabLabel, shortLabel: 'ZRH', tint: FARE_MODEL_PRESETS.zurich.tabTint },
+export function getBookPageForCustomSection(
+  section: CustomPageSection,
+  pages: BookPageSlot[] = BOOK_PAGES
+): number {
+  const idx = pages.findIndex((p) => p.tab === 'custom' && p.customSection === section);
+  return idx >= 0 ? idx + 1 : getBookPageForTab('custom', 1, pages);
+}
+
+// Help & History = permanent cream bookends (#ece4d2); General = charcoal grey (#3f3f46) w/ cream ink; 7 models = pastel ROYGBIV
+export const NOTEBOOK_TABS: { id: NotebookTabId; label: string; shortLabel: string; tint: string; textColor?: string }[] = [
+  { id: 'general', label: 'General', shortLabel: 'Gen', tint: '#3f3f46', textColor: '#faf6ed' },
+  { id: 'toronto', label: FARE_MODEL_PRESETS.toronto.tabLabel, shortLabel: 'TOR', tint: '#EAC4C9' },
+  { id: 'sydney', label: FARE_MODEL_PRESETS.sydney.tabLabel, shortLabel: 'SYD', tint: '#f3d4bd' },
+  { id: 'dc', label: FARE_MODEL_PRESETS.dc.tabLabel, shortLabel: 'DC', tint: '#f5e9bd' },
+  { id: 'luxembourg', label: FARE_MODEL_PRESETS.luxembourg.tabLabel, shortLabel: 'LUX', tint: '#cde5c8' },
+  { id: 'london', label: FARE_MODEL_PRESETS.london.tabLabel, shortLabel: 'LDN', tint: '#c8def2' },
+  { id: 'zurich', label: FARE_MODEL_PRESETS.zurich.tabLabel, shortLabel: 'ZRH', tint: '#d1d1ef' },
+  { id: 'custom', label: 'Custom', shortLabel: 'CST', tint: '#e3d0ed' },
 ];
 
 export function getTabOrderIndex(tab: NotebookTabId): number {
@@ -83,12 +186,26 @@ export function revertFareSnapshotField(
   else if (fieldKey === 'transfer_policy') next.transferPolicy = orig.transferPolicy;
   else if (fieldKey === 'transfer_window') next.transferWindowMinutes = orig.transferWindowMinutes;
   else if (fieldKey === 'max_free_transfers') next.maxFreeTransfers = orig.maxFreeTransfers;
+  else if (fieldKey === 'transfer_count_expiry') {
+    next.transferCountExpiryMode = orig.transferCountExpiryMode;
+    next.transferCountExpiryHours = orig.transferCountExpiryHours;
+  }
   else if (fieldKey === 'pass_day') next.dayPassEnabled = orig.dayPassEnabled;
   else if (fieldKey === 'pass_annual') next.annualPassEnabled = orig.annualPassEnabled;
   else if (fieldKey === 'pass_policy') next.passPolicy = orig.passPolicy;
   else if (fieldKey === 'cap_mode') next.fareCapMode = orig.fareCapMode;
   else if (fieldKey === 'notice_period') next.fareTransitionNotice = orig.fareTransitionNotice;
-  else if (fieldKey.startsWith('model_')) {
+  else if (fieldKey === 'concession_settings') {
+    next.concessionSettings = orig.concessionSettings ? { ...orig.concessionSettings } : undefined;
+  } else if (fieldKey.endsWith('_concessions')) {
+    const id = fieldKey.replace('_concessions', '') as Batch1FareModelId | 'custom';
+    next.fareModelPricing[id] = {
+      ...(next.fareModelPricing[id] || {}),
+      concessions: orig.fareModelPricing[id]?.concessions
+        ? { ...orig.fareModelPricing[id]!.concessions }
+        : undefined,
+    };
+  } else if (fieldKey.startsWith('model_')) {
     next.activeFareModel = orig.activeFareModel;
   } else if (fieldKey.endsWith('_base')) {
     next.baseFare = orig.baseFare;

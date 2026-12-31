@@ -12,10 +12,10 @@ import {
   computeEffectiveFareDay,
   formatGameDateShort,
   formatTransferWindow,
-  getModelLabel,
   isLuxNoticeLocked,
   isZurichCoFareLocked,
   parseTransferWindow,
+  resolveConcessionSettings,
 } from '../../../engine/fareModels';
 import {
   FareInkCheckbox,
@@ -27,7 +27,7 @@ import {
 } from './FareInkFields';
 
 interface FareGeneralPageProps {
-  page: number; // 1 = Payments/Passes/Transfers, 2 = Cap/Transition Notice, 3 = Change History
+  page: number; // 1 = Payments & Passes, 2 = Transfers & Concessions, 3 = Caps & Notice Period
   currentDay: number;
   orig: FareNotebookSnapshot;
   draft: FareNotebookSnapshot;
@@ -46,10 +46,7 @@ export const FareGeneralPage: React.FC<FareGeneralPageProps> = ({
   draft,
   editMode,
   flashKey,
-  pendingFareChange,
-  fareChangeLog = [],
   onUpdateDraft,
-  onCancelPending,
 }) => {
   const origWeekly = orig.passPolicy === 'weekly' || orig.passPolicy === 'both';
   const origMonthly = orig.passPolicy === 'monthly' || orig.passPolicy === 'both';
@@ -88,82 +85,12 @@ export const FareGeneralPage: React.FC<FareGeneralPageProps> = ({
     { id: 'monthly_tiered', label: 'Tiered Monthly Discount', desc: '2-tier % off after $ spend in a month' },
   ];
 
-  // Page 3: Policy Change History Ledger
+  // Page 3: Fare Cap Type (6 options) side-by-side with Transition Notice (6 options)
   if (page === 3) {
-    const rows = [...fareChangeLog].reverse().slice(0, 6);
     return (
-      <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
-        <div className="border-b-2 border-stone-900 pb-0.5 pr-16 shrink-0">
-          <h3 className="text-[14.5px] font-extrabold text-stone-950 tracking-tight leading-tight">
-            Policy Change History
-          </h3>
-        </div>
-
-        {pendingFareChange && (
-          <div className="border border-stone-800 border-dashed bg-[#fef9c3]/55 px-2 py-1 rounded-[2px] text-[10px] flex items-center justify-between gap-2 shrink-0">
-            <div className="min-w-0">
-              <div className="font-extrabold uppercase tracking-wider text-[9px] text-stone-800">
-                Scheduled · Eff. {formatGameDateShort(pendingFareChange.effectiveDay)}
-              </div>
-              <div className="font-semibold text-stone-900 truncate">{pendingFareChange.label}</div>
-            </div>
-            <button
-              type="button"
-              onClick={onCancelPending}
-              className="shrink-0 px-1.5 py-0.5 border border-stone-800 bg-[#fdfbf6] text-[9px] font-extrabold uppercase text-[#b91c1c] hover:bg-red-50 cursor-pointer"
-            >
-              Void
-            </button>
-          </div>
-        )}
-
-        <div className="border border-stone-700/80 rounded-[1px] overflow-hidden text-[10px] shrink-0">
-          <div className="grid grid-cols-[58px_minmax(0,1fr)_40px_40px] bg-stone-900/10 border-b border-stone-700 px-1.5 py-1 font-extrabold uppercase tracking-wider text-[8.5px] text-stone-800">
-            <span>Date</span>
-            <span>Resolution</span>
-            <span className="text-right">Rev</span>
-            <span className="text-right">Pax</span>
-          </div>
-          {rows.length === 0 ? (
-            <div className="px-2 py-4 text-center text-[10.5px] text-stone-500 italic">
-              No approved fare amendments recorded yet.
-            </div>
-          ) : (
-            rows.map((entry, idx) => (
-              <div
-                key={`${entry.day}-${idx}`}
-                className="grid grid-cols-[58px_minmax(0,1fr)_40px_40px] items-center px-1.5 py-1 border-b border-stone-400/50 last:border-b-0 font-mono-num text-[9.5px]"
-              >
-                <span className="text-stone-600">{formatGameDateShort(entry.day)}</span>
-                <span className="font-sans font-semibold text-stone-900 truncate pr-1">
-                  {entry.label || getModelLabel(entry.modelId)}
-                </span>
-                <span className={`text-right font-bold ${entry.revDeltaPct >= 0 ? 'text-[#15803d]' : 'text-[#b91c1c]'}`}>
-                  {entry.revDeltaPct >= 0 ? '+' : ''}
-                  {entry.revDeltaPct.toFixed(1)}%
-                </span>
-                <span className={`text-right font-bold ${entry.paxDeltaPct >= 0 ? 'text-[#15803d]' : 'text-[#b91c1c]'}`}>
-                  {entry.paxDeltaPct >= 0 ? '+' : ''}
-                  {entry.paxDeltaPct.toFixed(1)}%
-                </span>
-              </div>
-            ))
-          )}
-        </div>
-
-        <p className="text-[9.5px] leading-snug text-stone-600">
-          Stamped changes are also flagged on the Operational Day ridership chart.
-        </p>
-      </div>
-    );
-  }
-
-  // Page 2: Fare Cap Type (5 options) side-by-side with Transition Notice (6 options)
-  if (page === 2) {
-    return (
-      <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
-        <div className="border-b-2 border-stone-900 pb-0.5 pr-16 shrink-0">
-          <h3 className="text-[14.5px] font-extrabold text-stone-950 tracking-tight leading-tight">
+      <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto pr-0.5">
+        <div className="border-b-2 border-stone-900 pb-0.5 pr-12 shrink-0">
+          <h3 className="text-[13.5px] font-extrabold text-stone-950 tracking-tight leading-tight truncate">
             Caps &amp; Notice Period
           </h3>
         </div>
@@ -313,7 +240,7 @@ export const FareGeneralPage: React.FC<FareGeneralPageProps> = ({
           </div>
         </div>
 
-        <div className="mt-auto pt-1 text-[10px] text-stone-700 text-center leading-tight shrink-0">
+        <div className="mt-auto pt-1 text-[9.5px] text-stone-700 text-center leading-tight shrink-0">
           New policies will be effective as of{' '}
           <span className="font-mono-num font-bold text-stone-950">
             {formatGameDateShort(effPreview.effectiveDay)}
@@ -323,19 +250,295 @@ export const FareGeneralPage: React.FC<FareGeneralPageProps> = ({
     );
   }
 
-  // Page 1: Payments, Passes Offered, Transfers & Regional Link
+  // Page 2: Transfers, Regional Link & Age/Student Fares
+  if (page === 2) {
+    const expiryMode = draft.transferCountExpiryMode ?? 'hours';
+    const origExpiryMode = orig.transferCountExpiryMode ?? 'hours';
+    const expiryHours = draft.transferCountExpiryHours ?? 3;
+    const origExpiryHours = orig.transferCountExpiryHours ?? 3;
+    const origConc = resolveConcessionSettings(orig.concessionSettings);
+    const draftConc = resolveConcessionSettings(draft.concessionSettings);
+    const updateConc = (patch: Partial<typeof draftConc>) =>
+      onUpdateDraft((prev) => ({
+        ...prev,
+        concessionSettings: {
+          ...resolveConcessionSettings(prev.concessionSettings),
+          ...patch,
+        },
+      }));
+
+    return (
+      <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto pr-0.5">
+        <div className="border-b-2 border-stone-900 pb-0.5 pr-12 shrink-0">
+          <h3 className="text-[13.5px] font-extrabold text-stone-950 tracking-tight leading-tight truncate">
+            Transfers &amp; Reduced Fares
+          </h3>
+        </div>
+
+        {/* Transfers & Regional Link */}
+        <div className="shrink-0">
+          <FarePaperSectionTitle>Transfers &amp; Regional Link</FarePaperSectionTitle>
+          <div className="space-y-0.5">
+            <FareInkCheckbox
+              fieldKey="transfer_policy"
+              label="Timed Window"
+              sublabel="Uncheck for transfer count (0 = per board)"
+              checked={draft.transferPolicy === 'timed2h'}
+              originalChecked={orig.transferPolicy === 'timed2h'}
+              editMode={editMode}
+              scrubFlash={flashKey === 'transfer_policy'}
+              onToggle={() =>
+                onUpdateDraft((prev) => ({
+                  ...prev,
+                  transferPolicy: prev.transferPolicy === 'timed2h' ? 'per_board' : 'timed2h',
+                }))
+              }
+            />
+            {draft.transferPolicy === 'timed2h' ? (
+              <FarePaperDurationField
+                fieldKey="transfer_window"
+                label="Duration"
+                sublabel="0:30–4:00"
+                minutes={draft.transferWindowMinutes ?? 120}
+                originalMinutes={orig.transferWindowMinutes ?? 120}
+                editMode={editMode}
+                scrubFlash={flashKey === 'transfer_window'}
+                formatFn={formatTransferWindow}
+                parseFn={parseTransferWindow}
+                onChange={(nextMins) =>
+                  onUpdateDraft((prev) => ({ ...prev, transferWindowMinutes: nextMins }))
+                }
+              />
+            ) : (
+              <div className="pl-5 space-y-1">
+                <FarePaperNumberField
+                  fieldKey="max_free_transfers"
+                  label="Max Free Transfers"
+                  sublabel="0 = pay per boarding"
+                  value={draft.maxFreeTransfers ?? 0}
+                  originalValue={orig.maxFreeTransfers ?? 0}
+                  editMode={editMode}
+                  min={0}
+                  max={5}
+                  step={1}
+                  decimals={0}
+                  compact
+                  scrubFlash={flashKey === 'max_free_transfers'}
+                  onChange={(nextVal) =>
+                    onUpdateDraft((prev) => ({
+                      ...prev,
+                      maxFreeTransfers: Math.max(0, Math.min(5, Math.round(nextVal))),
+                    }))
+                  }
+                />
+
+                {(draft.maxFreeTransfers ?? 0) > 0 && (
+                  <div
+                    data-fare-field="transfer_count_expiry"
+                    className={`rounded-[2px] pt-0.5 space-y-1 ${
+                      flashKey === 'transfer_count_expiry' ? 'bg-pink-200/70 p-0.5' : ''
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                      <span className="text-[8.5px] font-bold uppercase tracking-wider text-stone-700">
+                        Expiry Backstop
+                      </span>
+                      <div className="flex items-center gap-1 text-[8px] font-bold">
+                        {(
+                          [
+                            { id: 'hours', label: 'Hours' },
+                            { id: 'never', label: 'Never' },
+                          ] as const
+                        ).map((opt) => {
+                          const active = expiryMode === opt.id;
+                          const wasOrig = origExpiryMode === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              disabled={!editMode}
+                              onClick={() =>
+                                onUpdateDraft((prev) => ({
+                                  ...prev,
+                                  transferCountExpiryMode: opt.id,
+                                }))
+                              }
+                              className={`px-1.5 py-[1.5px] rounded-[2px] border transition-colors whitespace-nowrap ${
+                                active
+                                  ? editMode && !wasOrig
+                                    ? 'border-[#1d4ed8] bg-[#fef08a]/85 text-[#1d4ed8]'
+                                    : editMode
+                                    ? 'border-[#b91c1c] text-[#b91c1c] bg-red-50/40'
+                                    : 'border-stone-900 bg-stone-900 text-[#faf6ed]'
+                                  : 'border-stone-400/70 text-stone-600'
+                              } ${editMode ? 'cursor-pointer' : 'cursor-default'}`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {expiryMode === 'hours' && (
+                      <FarePaperNumberField
+                        fieldKey="transfer_count_expiry"
+                        label="Max Validity"
+                        sublabel="Decimal hours OK (default 3)"
+                        suffix=" hrs"
+                        value={expiryHours}
+                        originalValue={origExpiryHours}
+                        editMode={editMode}
+                        min={0.5}
+                        max={24}
+                        step={0.5}
+                        decimals={1}
+                        compact
+                        onChange={(v) =>
+                          onUpdateDraft((prev) => ({
+                            ...prev,
+                            transferCountExpiryHours: Math.max(0.5, Math.min(24, Number(v.toFixed(1)))),
+                          }))
+                        }
+                      />
+                    )}
+                    {expiryMode === 'never' && (
+                      <p className="text-[8.5px] text-amber-900 italic leading-tight">
+                        No time limit — riders can carry unused transfers across days (slight revenue leak).
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <FareInkCheckbox
+              fieldKey="regional_cofare"
+              label="Regional Rail Co-Fare"
+              sublabel={
+                isZurichCoFareLocked(draft.activeFareModel)
+                  ? 'Included in Zurich unified zone ticket'
+                  : 'Reduced transfer link'
+              }
+              checked={isZurichCoFareLocked(draft.activeFareModel) ? true : draft.regionalCoFare}
+              originalChecked={
+                isZurichCoFareLocked(orig.activeFareModel) ? true : orig.regionalCoFare
+              }
+              disabled={isZurichCoFareLocked(draft.activeFareModel)}
+              editMode={editMode}
+              scrubFlash={flashKey === 'regional_cofare'}
+              onToggle={() =>
+                onUpdateDraft((prev) =>
+                  isZurichCoFareLocked(prev.activeFareModel)
+                    ? prev
+                    : { ...prev, regionalCoFare: !prev.regionalCoFare }
+                )
+              }
+            />
+          </div>
+        </div>
+
+        {/* Concessions Structure (Universal — rates & cutoffs set per city / Custom tab) */}
+        <div
+          data-fare-field="concession_settings"
+          className={`border-t border-stone-500/60 pt-1.5 shrink-0 ${
+            flashKey === 'concession_settings' ? 'bg-pink-200/70 rounded-sm p-0.5' : ''
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2 mb-0.5">
+            <span className="text-[9px] font-extrabold uppercase tracking-[0.09em] text-stone-900">
+              Age &amp; Student Fares
+            </span>
+            <div className="flex items-center gap-1 text-[8px] font-bold">
+              {(['pct', 'flat'] as const).map((mode) => {
+                const active = draftConc.pricingMode === mode;
+                const origActive = origConc.pricingMode === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    disabled={!editMode}
+                    onClick={() => updateConc({ pricingMode: mode })}
+                    className={`px-1.5 py-[1px] rounded-[2px] border transition-colors ${
+                      active
+                        ? editMode && !origActive
+                          ? 'border-[#1d4ed8] bg-[#fef08a]/85 text-[#1d4ed8]'
+                          : editMode
+                          ? 'border-[#b91c1c] text-[#b91c1c] bg-red-50/40'
+                          : 'border-stone-900 bg-stone-900 text-[#faf6ed]'
+                        : 'border-stone-400/70 text-stone-600'
+                    } ${editMode ? 'cursor-pointer' : 'cursor-default'}`}
+                  >
+                    {mode === 'pct' ? '% off' : 'Flat $'}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-x-2 gap-y-0">
+            <FareInkCheckbox
+              fieldKey="concession_settings"
+              label="Child"
+              checked={draftConc.childEnabled}
+              originalChecked={origConc.childEnabled}
+              editMode={editMode}
+              onToggle={() => updateConc({ childEnabled: !draftConc.childEnabled })}
+            />
+            <FareInkCheckbox
+              fieldKey="concession_settings"
+              label="Youth"
+              checked={draftConc.youthEnabled}
+              originalChecked={origConc.youthEnabled}
+              editMode={editMode}
+              onToggle={() => updateConc({ youthEnabled: !draftConc.youthEnabled })}
+            />
+            <FareInkCheckbox
+              fieldKey="concession_settings"
+              label="Post-Sec (ID)"
+              checked={draftConc.postSecondaryEnabled}
+              originalChecked={origConc.postSecondaryEnabled}
+              editMode={editMode}
+              onToggle={() => updateConc({ postSecondaryEnabled: !draftConc.postSecondaryEnabled })}
+            />
+            <FareInkCheckbox
+              fieldKey="concession_settings"
+              label="Senior"
+              checked={draftConc.seniorEnabled}
+              originalChecked={origConc.seniorEnabled}
+              editMode={editMode}
+              onToggle={() => updateConc({ seniorEnabled: !draftConc.seniorEnabled })}
+            />
+          </div>
+          <div className="pt-[1px]">
+            <FareInkCheckbox
+              fieldKey="concession_settings"
+              label="Offer Reduced-Fare Passes"
+              sublabel="Adds a Reduced Fares page on each paid city"
+              inlineSublabel
+              checked={draftConc.passesEnabled}
+              originalChecked={origConc.passesEnabled}
+              editMode={editMode}
+              onToggle={() => updateConc({ passesEnabled: !draftConc.passesEnabled })}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Page 1: Payments & Passes Offered
   return (
-    <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
-      <div className="border-b-2 border-stone-900 pb-0.5 pr-16 shrink-0">
-        <h3 className="text-[14.5px] font-extrabold text-stone-950 tracking-tight leading-tight">
-          Universal Fare Settings
+    <div className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-y-auto pr-0.5">
+      <div className="border-b-2 border-stone-900 pb-0.5 pr-12 shrink-0">
+        <h3 className="text-[13.5px] font-extrabold text-stone-950 tracking-tight leading-tight truncate">
+          Payments &amp; Passes
         </h3>
       </div>
 
       {/* Accepted Payment Media — inline descriptions */}
       <div>
         <FarePaperSectionTitle>Accepted Payment Media</FarePaperSectionTitle>
-        <div className="space-y-0.5">
+        <div className="space-y-1">
           <FareInkCheckbox
             fieldKey="pay_cash"
             label="Cash / Tokens"
@@ -391,7 +594,7 @@ export const FareGeneralPage: React.FC<FareGeneralPageProps> = ({
         <FarePaperSectionTitle note="Prices set in city tab">
           Passes Offered
         </FarePaperSectionTitle>
-        <div className="grid grid-cols-2 gap-x-3 gap-y-[1px] pt-0.5">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-1 pt-0.5">
           <FareInkCheckbox
             fieldKey="pass_day"
             label="Day"
@@ -433,89 +636,9 @@ export const FareGeneralPage: React.FC<FareGeneralPageProps> = ({
         </div>
       </div>
 
-      {/* Transfers & Co-Fare */}
-      <div>
-        <FarePaperSectionTitle>Transfers &amp; Regional Link</FarePaperSectionTitle>
-        <div className="space-y-0.5">
-          <FareInkCheckbox
-            fieldKey="transfer_policy"
-            label="Timed Window"
-            sublabel="Uncheck for transfer count (0 = per board)"
-            checked={draft.transferPolicy === 'timed2h'}
-            originalChecked={orig.transferPolicy === 'timed2h'}
-            editMode={editMode}
-            scrubFlash={flashKey === 'transfer_policy'}
-            onToggle={() =>
-              onUpdateDraft((prev) => ({
-                ...prev,
-                transferPolicy: prev.transferPolicy === 'timed2h' ? 'per_board' : 'timed2h',
-              }))
-            }
-          />
-          {draft.transferPolicy === 'timed2h' ? (
-            <FarePaperDurationField
-              fieldKey="transfer_window"
-              label="Duration"
-              sublabel="0:30–4:00"
-              minutes={draft.transferWindowMinutes ?? 120}
-              originalMinutes={orig.transferWindowMinutes ?? 120}
-              editMode={editMode}
-              scrubFlash={flashKey === 'transfer_window'}
-              formatFn={formatTransferWindow}
-              parseFn={parseTransferWindow}
-              onChange={(nextMins) =>
-                onUpdateDraft((prev) => ({ ...prev, transferWindowMinutes: nextMins }))
-              }
-            />
-          ) : (
-            <div className="pl-5">
-              <FarePaperNumberField
-                fieldKey="max_free_transfers"
-                label="Max Free Transfers"
-                sublabel="0 = pay per boarding"
-                value={draft.maxFreeTransfers ?? 0}
-                originalValue={orig.maxFreeTransfers ?? 0}
-                editMode={editMode}
-                min={0}
-                max={5}
-                step={1}
-                decimals={0}
-                compact
-                scrubFlash={flashKey === 'max_free_transfers'}
-                onChange={(nextVal) =>
-                  onUpdateDraft((prev) => ({
-                    ...prev,
-                    maxFreeTransfers: Math.max(0, Math.min(5, Math.round(nextVal))),
-                  }))
-                }
-              />
-            </div>
-          )}
-          <FareInkCheckbox
-            fieldKey="regional_cofare"
-            label="Regional Rail Co-Fare"
-            sublabel={
-              isZurichCoFareLocked(draft.activeFareModel)
-                ? 'Included in Zurich unified zone ticket'
-                : 'Reduced transfer link'
-            }
-            checked={isZurichCoFareLocked(draft.activeFareModel) ? true : draft.regionalCoFare}
-            originalChecked={
-              isZurichCoFareLocked(orig.activeFareModel) ? true : orig.regionalCoFare
-            }
-            disabled={isZurichCoFareLocked(draft.activeFareModel)}
-            editMode={editMode}
-            scrubFlash={flashKey === 'regional_cofare'}
-            onToggle={() =>
-              onUpdateDraft((prev) =>
-                isZurichCoFareLocked(prev.activeFareModel)
-                  ? prev
-                  : { ...prev, regionalCoFare: !prev.regionalCoFare }
-              )
-            }
-          />
-        </div>
-      </div>
+      <p className="mt-auto text-[9px] text-stone-500 italic leading-snug pt-1">
+        Flip forward to configure transfer rules, age &amp; student fares, fare caps, and notice periods.
+      </p>
     </div>
   );
 };

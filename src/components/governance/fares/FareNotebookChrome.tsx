@@ -173,7 +173,7 @@ export const FareTopBezel: React.FC<FareTopBezelProps> = ({
 
 interface FareClosedCoverProps {
   coils: number[];
-  tabDirty: Partial<Record<'general' | Batch1FareModelId, boolean>>;
+  tabDirty: Partial<Record<'general' | Batch1FareModelId | 'custom', boolean>>;
   onOpenToTab: (tab: NotebookTabId, subPage?: number) => void;
 }
 
@@ -263,9 +263,13 @@ export const FareClosedCover: React.FC<FareClosedCoverProps> = ({
             type="button"
             onClick={() => onOpenToTab(tab.id, 1)}
             className="relative flex-1 rounded-r-md border border-l-0 border-stone-700/90 flex items-center justify-center cursor-pointer transition-transform hover:translate-x-0.5 shadow-[3px_2px_6px_rgba(0,0,0,0.45)]"
-            style={{ backgroundColor: tab.tint, writingMode: 'vertical-rl' }}
+            style={{
+              backgroundColor: tab.tint,
+              color: tab.textColor || '#1c1917',
+              writingMode: 'vertical-rl',
+            }}
           >
-            <span className="text-[8.5px] font-extrabold tracking-tight text-stone-900 leading-none py-0.5">
+            <span className="text-[8.5px] font-extrabold tracking-tight leading-none py-0.5">
               {tab.label}
             </span>
             {isDirty && (
@@ -281,8 +285,8 @@ export const FareClosedCover: React.FC<FareClosedCoverProps> = ({
 export const FareQuickGuidePage: React.FC<{ subPage?: number }> = ({ subPage = 1 }) => {
   if (subPage === 2) {
     return (
-      <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
-        <div className="border-b-2 border-stone-900 pb-0.5 pr-16 shrink-0">
+      <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto pr-0.5">
+        <div className="border-b-2 border-stone-900 pb-0.5 pr-12 shrink-0">
           <h3 className="text-[14px] font-extrabold text-stone-950 tracking-tight leading-tight">
             Pending Changes &amp; Maps
           </h3>
@@ -319,7 +323,8 @@ export const FareQuickGuidePage: React.FC<{ subPage?: number }> = ({ subPage = 1
           <div>
             <div className="font-extrabold text-stone-950">Receipts &amp; Play-Map Overlays</div>
             <p className="text-stone-600 text-[9.2px] leading-tight">
-              In edit mode, tap <strong>Receipt</strong> to pull a sample thermal ticket. Saved
+              Flip to each model&apos;s <strong>Examples</strong> page to pull clipped sample
+              receipts. Saved
               London rings and Zurich zones can stay pinned on the play map via the manual or{' '}
               <strong>Analytics → Boundaries</strong>.
             </p>
@@ -330,8 +335,8 @@ export const FareQuickGuidePage: React.FC<{ subPage?: number }> = ({ subPage = 1
   }
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">
-      <div className="border-b-2 border-stone-900 pb-0.5 pr-16 shrink-0">
+    <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto pr-0.5">
+      <div className="border-b-2 border-stone-900 pb-0.5 pr-12 shrink-0">
         <h3 className="text-[14.5px] font-extrabold text-stone-950 tracking-tight leading-tight">
           FareCraft Quick Guide
         </h3>
@@ -384,7 +389,7 @@ export const FareQuickGuidePage: React.FC<{ subPage?: number }> = ({ subPage = 1
 
 interface FareTopTabsProps {
   activeTab: NotebookTabId;
-  tabDirty: Partial<Record<'general' | Batch1FareModelId, boolean>>;
+  tabDirty: Partial<Record<'general' | Batch1FareModelId | 'custom', boolean>>;
   onOpenToTab: (tab: NotebookTabId, subPage?: number) => void;
   closed?: boolean;
 }
@@ -396,66 +401,62 @@ export const FareTopTabs: React.FC<FareTopTabsProps> = ({
   closed = false,
 }) => {
   const activeIdx = getTabOrderIndex(activeTab);
-  // Only sections already flipped past park along the top edge; the active chapter stays on the right edge
-  const parkedTabs = closed ? [] : NOTEBOOK_TABS.filter((_, i) => i < activeIdx);
 
+  // Fixed 10-track grid: Help & History are permanent cream bookends (#ece4d2).
+  // All 8 travelling tabs occupy permanent equal-width slots so tabs never resize or shift.
   return (
-    <div className={`flex items-end justify-between gap-0.5 pr-[28px] sm:pr-[32px] -mb-[1px] relative z-10 min-h-[20px] ${closed ? 'pl-[24px]' : 'pl-[24px]'}`}>
-      <div className="flex items-end gap-[2px] min-w-0">
-        {/* Anchored left Help tab */}
-        <button
-          type="button"
-          onClick={() => onOpenToTab('guide', 1)}
-          className={`px-1.5 sm:px-2 py-[3px] rounded-t-[4px] border border-b-0 text-[7.5px] sm:text-[8.5px] font-extrabold tracking-tight leading-none cursor-pointer transition-colors shrink-0 ${
-            !closed && activeTab === 'guide'
-              ? 'border-stone-700 bg-[#faf6ed] text-stone-950 shadow-[0_-2px_4px_rgba(0,0,0,0.2)]'
-              : 'border-stone-700/75 bg-[#e2e8f0] text-stone-800 hover:bg-[#f1f5f9]'
-          }`}
-          title="FareCraft Quick Guide"
-        >
-          Help
-        </button>
+    <div className="grid grid-cols-[auto_repeat(8,minmax(0,1fr))_auto] items-end gap-[2px] pl-[18px] pr-[28px] sm:pr-[32px] -mb-[1px] relative z-10 min-h-[20px]">
+      {/* Anchored left Help bookend */}
+      <button
+        type="button"
+        onClick={() => onOpenToTab('guide', 1)}
+        className={`px-1.5 py-[3px] rounded-t-[4px] border border-b-0 text-[7px] sm:text-[8px] font-extrabold tracking-tight leading-none cursor-pointer transition-colors whitespace-nowrap ${
+          !closed && activeTab === 'guide'
+            ? 'border-stone-700 bg-[#faf6ed] text-stone-950 shadow-[0_-2px_4px_rgba(0,0,0,0.2)]'
+            : 'border-stone-700/75 bg-[#ece4d2] text-stone-900 hover:bg-[#f4eee1]'
+        }`}
+        title="FareCraft Quick Guide"
+      >
+        Help
+      </button>
 
-        {/* Flipped-past section tabs */}
-        {parkedTabs.map((tab) => {
-          const isAct = activeTab === tab.id;
-          const isDirty = tabDirty[tab.id as 'general' | Batch1FareModelId];
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => onOpenToTab(tab.id, 1)}
-              className={`relative px-1 sm:px-1.5 py-[3px] rounded-t-[4px] border border-b-0 text-[7.5px] sm:text-[8px] font-extrabold tracking-tight leading-none cursor-pointer transition-colors shrink-0 ${
-                isAct
-                  ? 'border-stone-700 text-stone-950 shadow-[0_-2px_4px_rgba(0,0,0,0.22)] z-20'
-                  : 'border-stone-700/75 text-stone-800 opacity-90 hover:opacity-100'
-              }`}
-              style={{
-                background: isAct
-                  ? `linear-gradient(180deg, ${tab.tint} 0%, #faf6ed 100%)`
-                  : tab.tint,
-              }}
-              title={tab.label}
-            >
-              {tab.shortLabel}
-              {isDirty && (
-                <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-[#1d4ed8] ring-1 ring-white" />
-              )}
-            </button>
-          );
-        })}
-      </div>
+      {/* Fixed equal-width tracks for all 8 travelling section tabs */}
+      {NOTEBOOK_TABS.map((tab, i) => {
+        const isParked = !closed && i < activeIdx;
+        if (!isParked) {
+          return <div key={tab.id} aria-hidden="true" className="h-[1px]" />;
+        }
+        const isDirty = tabDirty[tab.id as 'general' | Batch1FareModelId | 'custom'];
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => onOpenToTab(tab.id, 1)}
+            className="relative w-full min-w-0 py-[3px] px-0.5 rounded-t-[4px] border border-b-0 border-stone-700/80 text-[6.5px] sm:text-[7.5px] font-extrabold tracking-tight leading-none cursor-pointer transition-opacity opacity-95 hover:opacity-100 truncate text-center"
+            style={{
+              backgroundColor: tab.tint,
+              color: tab.textColor || '#1c1917',
+            }}
+            title={tab.label}
+          >
+            {tab.shortLabel}
+            {isDirty && (
+              <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-[#1d4ed8] ring-1 ring-white" />
+            )}
+          </button>
+        );
+      })}
 
-      {/* Anchored right History tab */}
+      {/* Anchored right History bookend */}
       <button
         type="button"
         onClick={() => onOpenToTab('history', 1)}
-        className={`px-1.5 sm:px-2 py-[3px] rounded-t-[4px] border border-b-0 text-[7.5px] sm:text-[8.5px] font-extrabold tracking-tight leading-none cursor-pointer transition-colors shrink-0 ${
+        className={`px-1.5 py-[3px] rounded-t-[4px] border border-b-0 text-[7px] sm:text-[8px] font-extrabold tracking-tight leading-none cursor-pointer transition-colors whitespace-nowrap ${
           !closed && activeTab === 'history'
             ? 'border-stone-700 bg-[#faf6ed] text-stone-950 shadow-[0_-2px_4px_rgba(0,0,0,0.2)]'
-            : 'border-stone-700/75 bg-[#e6dfd1] text-stone-800 hover:bg-[#f3eee1]'
+            : 'border-stone-700/75 bg-[#ece4d2] text-stone-900 hover:bg-[#f4eee1]'
         }`}
-        title="Policy Change History"
+        title="Fare History"
       >
         History
       </button>
@@ -489,7 +490,7 @@ export const FareFloatingDragTool: React.FC<{ dragTool: DragToolState }> = ({ dr
 const AGENCY_SUFFIX_RE =
   /\b(TRANSIT|AUTHORITY|COMMISSION|METRO|METROPOLITAN|RAIL|RAILWAY|TRANSPORT|EXPRESS|MOBILITY|SYSTEM|LINES|BUS|REGIONAL|DISTRICT|MUNICIPAL)\b/i;
 
-function splitAgencyRoundelLines(rawName: string): { top: string; bottom: string } {
+export function splitAgencyRoundelLines(rawName: string): { top: string; bottom: string } {
   const cleaned = (rawName || '').trim().replace(/\s+/g, ' ').toUpperCase();
   if (!cleaned) return { top: 'METROCRAFT', bottom: 'TRANSIT' };
 

@@ -14,6 +14,7 @@ import {
 } from '../../types/game';
 import { idxOf, inBounds } from '../cityGenerator';
 import { isTerminalDrivewayRoadTile } from '../routing/roadLanesAndStreetcar';
+import type { ProtoRouteSuggestion } from '../routeRecommender';
 
 export interface CameraState {
   x: number;
@@ -38,6 +39,8 @@ export interface RenderOptions {
   hoveredStopClusterId?: string | null;
   londonRingPreview?: LondonRingPreview | null;
   zurichZonePreview?: ZurichZonePreview | null;
+  protoRoutePreview?: ProtoRouteSuggestion | null;
+  protoRoutePinned?: boolean;
 }
 
 export interface RenderBounds {

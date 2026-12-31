@@ -17,6 +17,7 @@ import {
 } from '../engine/fares/zurichZones';
 import { getLondonZoneCenter, normalizeLondonRadii } from '../engine/fareModels';
 import { CameraState } from '../engine/render/renderUtils';
+import type { ProtoRouteSuggestion } from '../engine/routeRecommender';
 
 interface UseAppSimulationLoopParams {
   gameState: GameState | null;
@@ -40,6 +41,8 @@ interface UseAppSimulationLoopParams {
   zurichZonePreview: ZurichZonePreview | null;
   showLondonRingOverlay: boolean;
   showZurichZoneOverlay: boolean;
+  protoRoutePreview?: ProtoRouteSuggestion | null;
+  protoRoutePinned?: boolean;
   blockingModalOpen?: boolean;
   setShowRedevelopmentModal: (open: boolean) => void;
   syncHud: () => void;
@@ -68,6 +71,8 @@ export function useAppSimulationLoop({
   zurichZonePreview,
   showLondonRingOverlay,
   showZurichZoneOverlay,
+  protoRoutePreview = null,
+  protoRoutePinned = false,
   blockingModalOpen = false,
   setShowRedevelopmentModal,
   syncHud,
@@ -157,6 +162,8 @@ export function useAppSimulationLoop({
             hoveredStopClusterId: hoveredStopClusterIdRef.current,
             londonRingPreview: effectiveLondonPreview,
             zurichZonePreview: effectiveZurichPreview,
+            protoRoutePreview,
+            protoRoutePinned,
           });
           if (blockingModalOpen) drewWhileBlocked = true;
         }
@@ -194,6 +201,8 @@ export function useAppSimulationLoop({
     selectedStopRef,
     effectiveLondonPreview,
     effectiveZurichPreview,
+    protoRoutePreview,
+    protoRoutePinned,
     blockingModalOpen,
     syncHud,
     showToast,

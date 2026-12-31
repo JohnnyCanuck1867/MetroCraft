@@ -72,7 +72,7 @@ export const TerminalOverlays: React.FC<TerminalOverlaysProps> = ({
 }) => {
   const formatCapStatus = (stats: TerminalCapacityStats) => {
     const r = Math.max(stats.slotRatio, stats.paxRatio);
-    if (r > 1.15) return 'Over Capacity';
+    if (r > 1.2) return 'Over Capacity';
     if (r > 0.95) return 'Near Limit';
     if (r > 0.65) return 'Busy';
     return 'Fluid';

@@ -38,6 +38,14 @@ export const DEFAULT_SCHEDULE_DAY_COLORS: ScheduleDayColors = {
   sunday: '#ebe1bf',
 };
 
+export const DEFAULT_ROUTE_ADVISOR_SETTINGS = {
+  proposalCount: 4,
+  modePreference: 'auto' as const,
+  maxLengthUnit: 'min' as const,
+  maxLengthValue: 75,
+  layoutStyle: 'either' as const,
+};
+
 export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
   defaultRouteColors: { ...DEFAULT_ROUTE_COLORS },
   showRouteShields: true,
@@ -52,6 +60,7 @@ export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
   neighbourhoodSingleColor: DEFAULT_NEIGHBOURHOOD_SINGLE_COLOR,
   neighbourhoodPalette: [...DEFAULT_NEIGHBOURHOOD_PALETTE],
   scheduleDayColors: { ...DEFAULT_SCHEDULE_DAY_COLORS },
+  routeAdvisorSettings: { ...DEFAULT_ROUTE_ADVISOR_SETTINGS },
 };
 
 // Zone Codes:

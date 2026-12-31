@@ -628,7 +628,7 @@ export function settleHourlyOperations(
         paymentRidershipMult *
         passRidershipMult *
         capRidershipMult;
-    const actualRiders = Math.round(Math.min(maxHourlyCap * 1.15, rawDemand));
+    const actualRiders = Math.round(Math.min(maxHourlyCap * 1.2, rawDemand));
 
     const transferDiscount = gameState.transferPolicy === 'timed2h' ? 0.78 : 1.0;
     const rev =

@@ -14,9 +14,12 @@ import {
   getMonthKeyFromDay,
   getNextFirstOfMonthDay,
   getZurichCoreWardId,
+  hasAnyConcessionEnabled,
   normalizeLondonRadii,
   normalizeZurichAssignments,
   normalizeZurichPremiumZones,
+  resolveConcessionRates,
+  resolveConcessionSettings,
   resolveModelPricing,
 } from '../../../engine/fareModels';
 import {
@@ -35,6 +38,7 @@ interface FareCityPageProps {
   draft: FareNotebookSnapshot;
   editMode: boolean;
   flashKey: string | null;
+  concessionsOnly?: boolean;
   onActivateModel: (id: Batch1FareModelId) => void;
   onUpdateDraft: (fn: (prev: FareNotebookSnapshot) => FareNotebookSnapshot) => void;
   onPreviewLondonMap?: () => void;
@@ -54,6 +58,7 @@ export const FareCityPage: React.FC<FareCityPageProps> = ({
   draft,
   editMode,
   flashKey,
+  concessionsOnly = false,
   onActivateModel,
   onUpdateDraft,
   onPreviewLondonMap,
@@ -125,11 +130,218 @@ export const FareCityPage: React.FC<FareCityPageProps> = ({
     });
   };
 
+  if (concessionsOnly) {
+    const concSettings = resolveConcessionSettings(draft.concessionSettings);
+    const origConc = resolveConcessionRates(origP, modelId);
+    const draftConc = resolveConcessionRates(draftP, modelId);
+    const updateConcRate = <K extends keyof typeof draftConc>(k: K, v: (typeof draftConc)[K]) => {
+      onUpdateDraft((prev) => ({
+        ...prev,
+        activeFareModel: modelId,
+        fareModelPricing: {
+          ...prev.fareModelPricing,
+          [modelId]: {
+            ...resolveModelPricing(prev, modelId),
+            concessions: {
+              ...resolveConcessionRates(prev.fareModelPricing[modelId], modelId),
+              [k]: v,
+            },
+          },
+        },
+      }));
+    };
+    const isFlat = concSettings.pricingMode === 'flat';
+    const rows: {
+      enabled: boolean;
+      label: string;
+      ageNote: string;
+      freeKey: 'childFree' | 'youthFree' | 'postSecFree' | 'seniorFree';
+      valKey:
+        | 'childPctOff'
+        | 'childFlatFare'
+        | 'youthPctOff'
+        | 'youthFlatFare'
+        | 'postSecPctOff'
+        | 'postSecFlatFare'
+        | 'seniorPctOff'
+        | 'seniorFlatFare';
+      ageKey?: 'childMaxAge' | 'youthMaxAge' | 'seniorMinAge';
+      agePrefix?: string;
+    }[] = [
+      {
+        enabled: concSettings.childEnabled,
+        label: 'Child',
+        ageNote: `0–${draftConc.childMaxAge}`,
+        freeKey: 'childFree',
+        valKey: isFlat ? 'childFlatFare' : 'childPctOff',
+        ageKey: 'childMaxAge',
+        agePrefix: '≤',
+      },
+      {
+        enabled: concSettings.youthEnabled,
+        label: 'Youth',
+        ageNote: `${draftConc.childMaxAge + 1}–${draftConc.youthMaxAge}`,
+        freeKey: 'youthFree',
+        valKey: isFlat ? 'youthFlatFare' : 'youthPctOff',
+        ageKey: 'youthMaxAge',
+        agePrefix: '≤',
+      },
+      {
+        enabled: concSettings.postSecondaryEnabled,
+        label: 'Post-Sec',
+        ageNote: 'Valid ID',
+        freeKey: 'postSecFree',
+        valKey: isFlat ? 'postSecFlatFare' : 'postSecPctOff',
+      },
+      {
+        enabled: concSettings.seniorEnabled,
+        label: 'Senior',
+        ageNote: `${draftConc.seniorMinAge}+`,
+        freeKey: 'seniorFree',
+        valKey: isFlat ? 'seniorFlatFare' : 'seniorPctOff',
+        ageKey: 'seniorMinAge',
+        agePrefix: '≥',
+      },
+    ];
+
+    return (
+      <div className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto pr-0.5">
+        <div className="border-b-2 border-stone-900 pb-0.5 pr-12 shrink-0">
+          <h3 className="text-[13.5px] font-extrabold text-stone-950 tracking-tight leading-tight truncate">
+            {preset.tabLabel} Reduced Fares
+          </h3>
+        </div>
+
+        <FarePaperSectionTitle
+          note={isFlat ? 'Flat $ per ride' : '% off adult fare'}
+        >
+          Age &amp; Student Rates
+        </FarePaperSectionTitle>
+
+        {!hasAnyConcessionEnabled(concSettings) ? (
+          <p className="text-[10px] text-stone-500 italic">
+            Enable rider groups on the General tab to configure rates here.
+          </p>
+        ) : (
+          <div className="space-y-2 text-[10px]">
+            <div className="grid grid-cols-[minmax(0,1fr)_50px_42px_56px] items-center gap-1.5 text-[8px] font-extrabold uppercase tracking-wider text-stone-500 border-b border-stone-400/50 pb-0.5">
+              <span>Group</span>
+              <span className="text-right">Age</span>
+              <span className="text-center">Free</span>
+              <span className="text-right">{isFlat ? 'Fare $' : '% Off'}</span>
+            </div>
+            {rows
+              .filter((r) => r.enabled)
+              .map((r) => {
+                const isFree = draftConc[r.freeKey];
+                const origFree = origConc[r.freeKey];
+                return (
+                  <div
+                    key={r.label}
+                    data-fare-field={`${modelId}_concessions`}
+                    className={`grid grid-cols-[minmax(0,1fr)_50px_42px_56px] items-center gap-1.5 py-1 border-b border-dashed border-stone-400/40 ${
+                      flashKey === `${modelId}_concessions` ? 'bg-pink-200/60' : ''
+                    }`}
+                  >
+                    <div className="min-w-0 leading-tight">
+                      <div className="font-bold text-stone-900 truncate">{r.label}</div>
+                      <div className="text-[8px] text-stone-500">{r.ageNote}</div>
+                    </div>
+                    {r.ageKey ? (
+                      <input
+                        type="number"
+                        disabled={!editMode}
+                        min={r.ageKey === 'seniorMinAge' ? 50 : r.ageKey === 'youthMaxAge' ? 6 : 1}
+                        max={r.ageKey === 'seniorMinAge' ? 80 : r.ageKey === 'youthMaxAge' ? 25 : 16}
+                        value={draftConc[r.ageKey]}
+                        aria-label={`${r.label} age cutoff`}
+                        onChange={(e) => {
+                          const n = parseInt(e.target.value, 10);
+                          if (Number.isFinite(n)) updateConcRate(r.ageKey!, n);
+                        }}
+                        className={`w-full bg-transparent text-right border-b text-[10.5px] px-0.5 focus:outline-none ${
+                          editMode
+                            ? 'font-handwriting text-[#1d4ed8] border-[#1d4ed8]/70 font-bold text-[13px]'
+                            : 'font-mono-num text-stone-700 border-stone-400/60'
+                        }`}
+                        title={`${r.agePrefix} age`}
+                      />
+                    ) : (
+                      <span className="text-[8.5px] text-stone-500 text-right font-mono-num">ID</span>
+                    )}
+                    <button
+                      type="button"
+                      disabled={!editMode}
+                      onClick={() => updateConcRate(r.freeKey, !isFree)}
+                      className={`py-[2px] rounded-[2px] border text-[7.5px] font-extrabold uppercase ${
+                        isFree
+                          ? editMode && !origFree
+                            ? 'border-[#1d4ed8] bg-[#fef08a]/85 text-[#1d4ed8]'
+                            : editMode
+                            ? 'border-[#b91c1c] text-[#b91c1c]'
+                            : 'border-stone-900 bg-stone-900 text-[#faf6ed]'
+                          : 'border-stone-400/70 text-stone-500'
+                      } ${editMode ? 'cursor-pointer' : 'cursor-default'}`}
+                    >
+                      Free
+                    </button>
+                    {isFree ? (
+                      <span className="text-right font-mono-num text-[9.5px] text-stone-500 font-bold">$0.00</span>
+                    ) : (
+                      <input
+                        type="number"
+                        step={isFlat ? 0.05 : 5}
+                        disabled={!editMode}
+                        min={isFlat ? 0.05 : 5}
+                        max={isFlat ? 15 : 95}
+                        value={draftConc[r.valKey]}
+                        aria-label={`${r.label} rate`}
+                        onChange={(e) => {
+                          const n = parseFloat(e.target.value);
+                          if (Number.isFinite(n)) updateConcRate(r.valKey, n);
+                        }}
+                        className={`w-full bg-transparent text-right border-b text-[10.5px] px-0.5 focus:outline-none ${
+                          editMode
+                            ? 'font-handwriting text-[#1d4ed8] border-[#1d4ed8]/70 font-bold text-[13px]'
+                            : 'font-mono-num text-stone-900 font-bold border-stone-400/60'
+                        }`}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+
+            {concSettings.passesEnabled && (
+              <div className="pt-1">
+                <FarePaperNumberField
+                  fieldKey={`${modelId}_concessions`}
+                  label="Reduced-Fare Pass Discount"
+                  sublabel="Applied to Day, Weekly, Monthly & Annual passes"
+                  suffix="%"
+                  value={draftConc.passDiscountPct}
+                  originalValue={origConc.passDiscountPct}
+                  editMode={editMode}
+                  min={0}
+                  max={90}
+                  step={5}
+                  decimals={0}
+                  compact
+                  scrubFlash={flashKey === `${modelId}_concessions`}
+                  onChange={(v) => updateConcRate('passDiscountPct', Math.round(v))}
+                />
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   if (page === 1) {
     return (
-      <div className="flex-1 min-h-0 flex flex-col gap-1.5 overflow-hidden">
-        <div className="border-b-2 border-stone-900 pb-0.5 pr-16 flex items-center gap-1.5 shrink-0">
-          <h3 className="text-[14px] font-extrabold text-stone-950 tracking-tight leading-tight truncate">
+      <div className="flex-1 min-h-0 flex flex-col gap-1.5 overflow-y-auto pr-0.5">
+        <div className="border-b-2 border-stone-900 pb-0.5 flex items-center gap-1.5 pr-12 shrink-0">
+          <h3 className="text-[13.5px] font-extrabold text-stone-950 tracking-tight leading-tight truncate">
             {preset.title}
           </h3>
           {isOrigActiveModel && (
@@ -146,7 +358,7 @@ export const FareCityPage: React.FC<FareCityPageProps> = ({
           <FareInkCheckbox
             fieldKey={`model_${modelId}`}
             label={`Use ${preset.tabLabel} Fare Model`}
-            sublabel={isDraftActiveModel ? 'Selected — stamp seal to enact' : 'Browsing only unless ticked'}
+            sublabel={isDraftActiveModel ? 'Selected — stamp box to apply' : 'Browsing only unless ticked'}
             checked={isDraftActiveModel}
             originalChecked={isOrigActiveModel}
             editMode={editMode}
@@ -214,9 +426,9 @@ export const FareCityPage: React.FC<FareCityPageProps> = ({
     );
 
     return (
-      <div className="flex-1 min-h-0 flex flex-col gap-1.5 overflow-hidden">
-        <div className="border-b-2 border-stone-900 pb-0.5 pr-16 shrink-0">
-          <h3 className="text-[14px] font-extrabold text-stone-950 tracking-tight leading-tight truncate">
+      <div className="flex-1 min-h-0 flex flex-col gap-1.5 overflow-y-auto pr-0.5">
+        <div className="border-b-2 border-stone-900 pb-0.5 pr-12 shrink-0">
+          <h3 className="text-[13.5px] font-extrabold text-stone-950 tracking-tight leading-tight truncate">
             Subsidy Ledger
           </h3>
         </div>
@@ -460,9 +672,9 @@ export const FareCityPage: React.FC<FareCityPageProps> = ({
   }
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col gap-1.5 overflow-hidden">
-      <div className="border-b-2 border-stone-900 pb-0.5 pr-16 shrink-0">
-        <h3 className="text-[14px] font-extrabold text-stone-950 tracking-tight leading-tight truncate">
+    <div className="flex-1 min-h-0 flex flex-col gap-1.5 overflow-y-auto pr-0.5">
+      <div className="border-b-2 border-stone-900 pb-0.5 pr-12 shrink-0">
+        <h3 className="text-[13.5px] font-extrabold text-stone-950 tracking-tight leading-tight truncate">
           {modelId === 'london'
             ? 'London Prices & Passes'
             : modelId === 'zurich'
@@ -939,6 +1151,7 @@ export const FareCityPage: React.FC<FareCityPageProps> = ({
         </div>
         );
       })()}
+
     </div>
   );
 };

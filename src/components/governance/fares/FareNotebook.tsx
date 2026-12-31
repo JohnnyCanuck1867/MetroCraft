@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FareNotebookSnapshot, GameState, LondonRingPreview, ZurichZonePreview } from '../../../types/game';
+import { FareNotebookSnapshot, GameState, LondonRingPreview, RiderGroupId, ZurichZonePreview } from '../../../types/game';
 import {
   Batch1FareModelId,
   applyFareSnapshotToGameState,
+  buildCustomReceiptDeck,
   buildPendingFareChange,
   clampZurichZoneCount,
   cloneSnapshot,
@@ -12,30 +13,38 @@ import {
   getLondonZoneCenter,
   getModelLabel,
   getZurichCoreWardId,
+  hasAnyConcessionEnabled,
   isLuxNoticeLocked,
   isZurichCoFareLocked,
   normalizeLondonRadii,
   normalizeZurichAssignments,
   normalizeZurichPremiumZones,
   projectFareImpact,
+  resolveConcessionSettings,
   resolveModelPricing,
   snapshotFromGameState,
   summarizeDraftChanges,
+  validateCustomFareScheme,
 } from '../../../engine/fareModels';
 import { FareGeneralPage } from './FareGeneralPage';
 import { FareCityPage, renderRectangularStampImprint } from './FareCityPage';
+import { FareCustomPage } from './FareCustomPage';
+import { FareCustomBooklet } from './FareCustomBooklet';
+import { FareClippedReceiptPage } from './FareIdealClipReceipts';
+import { FareHistoryCheckoutCard } from './FareHistoryCheckoutCard';
 import { BluePenSvg } from './FareToolArt';
 import { FarePageFooter, PendingPreviewContext } from './FareInkFields';
 import { FaresPolicyPatch } from '../FaresTab';
-import { Receipt } from 'lucide-react';
 import {
-  BOOK_PAGES,
+  CustomPageSection,
   DragToolState,
-  MAX_BOOK_PAGE,
   NOTEBOOK_TABS,
   NotebookTabId,
   activateCityModelOnDraft,
+  buildBookPages,
+  getBookPageForCustomSection,
   getBookPageForTab,
+  getCustomWorksheetSections,
   getTabOrderIndex,
   revertFareSnapshotField,
 } from './fareNotebookHelpers';
@@ -89,10 +98,6 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const [bookPage, setBookPage] = useState(1);
 
-  const currentSlot = BOOK_PAGES[Math.max(0, Math.min(MAX_BOOK_PAGE - 1, bookPage - 1))];
-  const activeTab = currentSlot.tab;
-  const activeSubPage = currentSlot.subPage;
-
   const [editMode, setEditMode] = useState(false);
   const [orig, setOrig] = useState<FareNotebookSnapshot>(() => snapshotFromGameState(gameState));
   const [draft, setDraft] = useState<FareNotebookSnapshot>(() => snapshotFromGameState(gameState));
@@ -102,8 +107,33 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
   const [stampedMark, setStampedMark] = useState<{ day: number; label: string; effectiveDay: number } | null>(null);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [showPendingPreview, setShowPendingPreview] = useState(false);
+  const [customPrepared, setCustomPrepared] = useState(false);
+  const [customBookletOpen, setCustomBookletOpen] = useState(false);
+  const [bookletInitialSection, setBookletInitialSection] = useState<CustomPageSection | undefined>(undefined);
+
+  const pending = gameState.pendingFareChange;
+  const pendingPreviewActive = !editMode && showPendingPreview && Boolean(pending);
+  const displayDraft = pendingPreviewActive && pending ? pending.patch : draft;
+  const customWorksheetSections = useMemo(
+    () => getCustomWorksheetSections(displayDraft),
+    [displayDraft]
+  );
+  const bookPages = useMemo(
+    () => buildBookPages(displayDraft, orig.activeFareModel),
+    [displayDraft, orig.activeFareModel]
+  );
+  const maxBookPage = bookPages.length;
+  const safeBookPage = Math.max(1, Math.min(maxBookPage, bookPage));
+  const currentSlot = bookPages[safeBookPage - 1];
+  const activeTab = currentSlot.tab;
+  const activeSubPage = currentSlot.subPage;
+
+  useEffect(() => {
+    if (bookPage > maxBookPage) setBookPage(maxBookPage);
+  }, [bookPage, maxBookPage]);
   const [showReceipt, setShowReceipt] = useState(false);
   const [receiptTripIdx, setReceiptTripIdx] = useState(0);
+  const [receiptRiderGroup, setReceiptRiderGroup] = useState<RiderGroupId>('adult');
   const [receiptSerial, setReceiptSerial] = useState(() => generateReceiptSerial());
   const [penJiggle, setPenJiggle] = useState<{ level: 0 | 1 | 2 | 3; nonce: number }>({
     level: 0,
@@ -128,6 +158,8 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
     gameState.transferPolicy,
     gameState.transferWindowMinutes,
     gameState.maxFreeTransfers,
+    gameState.transferCountExpiryMode,
+    gameState.transferCountExpiryHours,
     gameState.regionalCoFare,
     gameState.dayPassEnabled,
     gameState.annualPassEnabled,
@@ -147,6 +179,7 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
     gameState.paymentMethods?.smartcard,
     gameState.paymentMethods?.tapCard,
     gameState.smartcardName,
+    gameState.concessionSettings,
   ]);
 
   const summary = useMemo(() => summarizeDraftChanges(orig, draft), [orig, draft]);
@@ -211,7 +244,7 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
   const handleTogglePen = () => {
     if (!isOpen) {
       setIsOpen(true);
-      setBookPage(getBookPageForTab('general', 1));
+      setBookPage(getBookPageForTab('general', 1, bookPages));
     }
     if (!editMode) {
       const fresh = snapshotFromGameState(gameState);
@@ -244,6 +277,9 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
     setEditMode(false);
     setStampArmed(false);
     setShowCancelConfirm(false);
+    setCustomPrepared(false);
+    setCustomBookletOpen(false);
+    setBookletInitialSection(undefined);
     onToast?.('Fare draft erased — pen returned to coil.');
   };
 
@@ -264,8 +300,22 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
         ? countUnassignedZurichWards(rawAssign, gameState.neighbourhoods || [])
         : 0;
       if (unassigned > 0) {
-        onToast?.('Assign remaining neighbourhoods (or tap Done) on Page 17 before stamping.');
-        setBookPage(getBookPageForTab('zurich', 2));
+        onToast?.('Assign remaining neighbourhoods (or tap Done) before stamping.');
+        setBookPage(getBookPageForTab('zurich', 2, buildBookPages(clampedDraft)));
+        setStampArmed(false);
+        return;
+      }
+    }
+    if (clampedDraft.activeFareModel === 'custom') {
+      const { blockers } = validateCustomFareScheme(clampedDraft, gameState);
+      if (blockers.length > 0) {
+        onToast?.(blockers[0].message);
+        if (customBookletOpen) {
+          setBookletInitialSection('receipts');
+        } else {
+          const nextPages = buildBookPages(clampedDraft, orig.activeFareModel);
+          setBookPage(getBookPageForCustomSection('receipts', nextPages));
+        }
         setStampArmed(false);
         return;
       }
@@ -331,6 +381,9 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
     setEditMode(false);
     setStampArmed(false);
     setShowCancelConfirm(false);
+    setCustomPrepared(false);
+    setCustomBookletOpen(false);
+    setBookletInitialSection(undefined);
   };
 
   const handleActivateCityModel = (id: Batch1FareModelId) => {
@@ -428,24 +481,28 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
     });
   };
 
-  const pending = gameState.pendingFareChange;
-  const activeModelDisplay = getModelLabel(orig.activeFareModel);
+  const activeModelDisplay =
+    orig.activeFareModel === 'custom'
+      ? (orig.fareModelPricing.custom?.customConfig?.name || 'Custom').toUpperCase()
+      : getModelLabel(orig.activeFareModel);
   const hasProjLive = hasUnsaved || Boolean(pending);
   const projRev = hasUnsaved ? projection.revDeltaPct : pending ? pending.projectedRevPct : 0;
   const projPax = hasUnsaved ? projection.paxDeltaPct : pending ? pending.projectedPaxPct : 0;
   const effPreview = computeEffectiveFareDay(gameState.day, draft.fareTransitionNotice);
 
   const openToTab = (tab: NotebookTabId, subPage = 1) => {
+    if (tab !== 'custom') setCustomBookletOpen(false);
     setIsOpen(true);
-    setBookPage(getBookPageForTab(tab, subPage));
+    setBookPage(getBookPageForTab(tab, subPage, bookPages));
   };
 
   const goToBookPage = (bp: number) => {
-    setBookPage(Math.max(1, Math.min(MAX_BOOK_PAGE, bp)));
+    setCustomBookletOpen(false);
+    setBookPage(Math.max(1, Math.min(maxBookPage, bp)));
   };
 
   // Dynamic open-book left page stack thickness: grows thicker deeper in the book (2px -> 14px)
-  const leftStackWidthPx = Math.round(2 + ((bookPage - 1) / Math.max(1, MAX_BOOK_PAGE - 1)) * 12);
+  const leftStackWidthPx = Math.round(2 + ((safeBookPage - 1) / Math.max(1, maxBookPage - 1)) * 12);
 
   // Fixed-size rectangular approval box matching the wooden stamp's stamping face
   // When a future plan is pending in view mode, acts as "Show changes as of [date]" / "Back to current fares" toggle
@@ -505,29 +562,79 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
     );
   };
 
-  const pendingPreviewActive = !editMode && showPendingPreview && Boolean(pending);
-  const displayDraft = pendingPreviewActive && pending ? pending.patch : draft;
+  const buildLondonPreview = () => {
+    const origLon = resolveModelPricing(orig, 'london');
+    const draftLon = resolveModelPricing(draft, 'london');
+    const zoneCount = draftLon.londonZoneCount ?? 4;
+    const center = getLondonZoneCenter(gameState);
+    onPreviewLondonMap?.({
+      centerX: center.x,
+      centerY: center.y,
+      zoneCount,
+      liveRadii: normalizeLondonRadii(origLon.londonZoneRadii, origLon.londonZoneCount ?? 4),
+      draftRadii: normalizeLondonRadii(draftLon.londonZoneRadii, zoneCount),
+    });
+  };
+
+  const buildZurichPreview = () => {
+    const origZh = resolveModelPricing(orig, 'zurich');
+    const draftZh = resolveModelPricing(draft, 'zurich');
+    const zoneCount = clampZurichZoneCount(draftZh.zurichZoneCount ?? 4);
+    const prem = normalizeZurichPremiumZones(
+      draftZh.zurichPremiumZones,
+      draftZh.zurichDoubleCore,
+      zoneCount
+    );
+    onPreviewZurichMap?.({
+      zoneCount,
+      coreWardId: draftZh.zurichCoreWardId || getZurichCoreWardId(gameState),
+      doubleCore: prem.length > 0,
+      premiumZones: prem,
+      liveAssignments: normalizeZurichAssignments(
+        origZh.zurichZoneAssignments,
+        gameState,
+        clampZurichZoneCount(origZh.zurichZoneCount ?? 4),
+        false
+      ),
+      draftAssignments: normalizeZurichAssignments(
+        draftZh.zurichZoneAssignments,
+        gameState,
+        zoneCount,
+        true
+      ),
+    });
+  };
 
   const renderPageContent = () => {
     if (activeTab === 'guide') return <FareQuickGuidePage subPage={activeSubPage} />;
 
     if (activeTab === 'history') {
       return (
-        <FareGeneralPage
-          page={3}
+        <FareHistoryCheckoutCard
+          agencyName={gameState.agencyName}
           currentDay={gameState.day}
-          orig={orig}
-          draft={displayDraft}
-          editMode={editMode}
-          flashKey={flashKey}
+          currentSnapshot={orig}
           pendingFareChange={gameState.pendingFareChange}
           fareChangeLog={gameState.fareChangeLog}
-          onUpdateDraft={(fn) => setDraft(fn)}
           onCancelPending={() => {
             gameState.pendingFareChange = null;
             setShowPendingPreview(false);
             onUpdatePolicies({});
             onToast?.('Scheduled fare change voided.');
+          }}
+          onLoadSnapshotIntoDraft={(snapshot, entry) => {
+            const fresh = snapshotFromGameState(gameState);
+            const cloned = cloneSnapshot(snapshot);
+            if (!editMode) setOrig(fresh);
+            setDraft(cloned);
+            setEditMode(true);
+            setShowPendingPreview(false);
+            setStampArmed(false);
+            setShowCancelConfirm(false);
+            const nextPages = buildBookPages(cloned);
+            setBookPage(getBookPageForTab(cloned.activeFareModel, 1, nextPages));
+            const label = entry.customName || getModelLabel(entry.modelId);
+            onToast?.(`Loaded "${label}" into draft — review & stamp to apply.`);
           }}
         />
       );
@@ -555,6 +662,91 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
       );
     }
 
+    if (activeTab === 'custom') {
+      return (
+        <FareCustomPage
+          gameState={gameState}
+          section={currentSlot.customSection || 'checklist'}
+          modelPrepared={customPrepared}
+          bookletSheetCount={customWorksheetSections.length}
+          onTogglePrepare={() => {
+            if (!customPrepared) {
+              setCustomPrepared(true);
+              setBookletInitialSection(customWorksheetSections[0] || 'receipts');
+              setCustomBookletOpen(true);
+              onToast?.('Staff prepped your stapled model booklet.');
+            } else {
+              setCustomPrepared(false);
+              setCustomBookletOpen(false);
+            }
+          }}
+          onOpenBooklet={() => {
+            setCustomPrepared(true);
+            setBookletInitialSection(customWorksheetSections[0] || 'receipts');
+            setCustomBookletOpen(true);
+          }}
+          orig={orig}
+          draft={displayDraft}
+          editMode={editMode}
+          flashKey={flashKey}
+          riderGroup={receiptRiderGroup}
+          onUpdateDraft={(fn) => setDraft(fn)}
+          onPullReceiptSlip={(idx) => openSampleReceipt(idx)}
+          onPreviewLondonMap={buildLondonPreview}
+          onPreviewZurichMap={buildZurichPreview}
+          showLondonRingOverlay={showLondonRingOverlay}
+          onToggleLondonRingOverlay={onToggleLondonRingOverlay}
+          showZurichZoneOverlay={showZurichZoneOverlay}
+          onToggleZurichZoneOverlay={onToggleZurichZoneOverlay}
+          onNotify={onToast}
+        />
+      );
+    }
+
+    // Dynamic Concessions + Ideal-clip receipt sheets for every paid city tab
+    const concOn = hasAnyConcessionEnabled(resolveConcessionSettings(displayDraft.concessionSettings));
+    const hasMap = activeTab === 'london' || activeTab === 'zurich';
+    const concSubPage = concOn ? (hasMap ? 4 : 3) : -1;
+    const citySlipSubPage = (hasMap ? 4 : 3) + (concOn ? 1 : 0);
+
+    if (activeTab !== 'luxembourg' && activeSubPage === concSubPage) {
+      return (
+        <FareCityPage
+          gameState={gameState}
+          modelId={activeTab}
+          page={activeSubPage}
+          concessionsOnly
+          orig={orig}
+          draft={displayDraft}
+          editMode={editMode}
+          flashKey={flashKey}
+          onActivateModel={handleActivateCityModel}
+          onUpdateDraft={(fn) => setDraft(fn)}
+          onNotify={onToast}
+        />
+      );
+    }
+
+    if (activeTab !== 'luxembourg' && activeSubPage === citySlipSubPage) {
+      const isActiveOrDraft =
+        editMode || orig.activeFareModel === activeTab || displayDraft.activeFareModel === activeTab;
+      const slips = isActiveOrDraft
+        ? [0, 1, 2].map((i) => {
+            const s = computeSampleReceipt(displayDraft, gameState, i, activeTab, receiptRiderGroup);
+            return { ...s, tabLabel: s.tabLabel || s.tripLabels[i] || `Trip ${i + 1}` };
+          })
+        : [];
+      return (
+        <FareClippedReceiptPage
+          title={`${getModelLabel(activeTab)} · Sample Receipts`}
+          isActiveOrDraft={isActiveOrDraft}
+          slips={slips}
+          editMode={editMode}
+          onPullSlip={(idx) => openSampleReceipt(idx)}
+        />
+      );
+    }
+
     return (
       <FareCityPage
         gameState={gameState}
@@ -566,47 +758,8 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
         flashKey={flashKey}
         onActivateModel={handleActivateCityModel}
         onUpdateDraft={(fn) => setDraft(fn)}
-        onPreviewLondonMap={() => {
-          const origLon = resolveModelPricing(orig, 'london');
-          const draftLon = resolveModelPricing(draft, 'london');
-          const zoneCount = draftLon.londonZoneCount ?? 4;
-          const center = getLondonZoneCenter(gameState);
-          onPreviewLondonMap?.({
-            centerX: center.x,
-            centerY: center.y,
-            zoneCount,
-            liveRadii: normalizeLondonRadii(origLon.londonZoneRadii, origLon.londonZoneCount ?? 4),
-            draftRadii: normalizeLondonRadii(draftLon.londonZoneRadii, zoneCount),
-          });
-        }}
-        onPreviewZurichMap={() => {
-          const origZh = resolveModelPricing(orig, 'zurich');
-          const draftZh = resolveModelPricing(draft, 'zurich');
-          const zoneCount = clampZurichZoneCount(draftZh.zurichZoneCount ?? 4);
-          const prem = normalizeZurichPremiumZones(
-            draftZh.zurichPremiumZones,
-            draftZh.zurichDoubleCore,
-            zoneCount
-          );
-          onPreviewZurichMap?.({
-            zoneCount,
-            coreWardId: draftZh.zurichCoreWardId || getZurichCoreWardId(gameState),
-            doubleCore: prem.length > 0,
-            premiumZones: prem,
-            liveAssignments: normalizeZurichAssignments(
-              origZh.zurichZoneAssignments,
-              gameState,
-              clampZurichZoneCount(origZh.zurichZoneCount ?? 4),
-              false
-            ),
-            draftAssignments: normalizeZurichAssignments(
-              draftZh.zurichZoneAssignments,
-              gameState,
-              zoneCount,
-              true
-            ),
-          });
-        }}
+        onPreviewLondonMap={buildLondonPreview}
+        onPreviewZurichMap={buildZurichPreview}
         showLondonRingOverlay={showLondonRingOverlay}
         onToggleLondonRingOverlay={onToggleLondonRingOverlay}
         showZurichZoneOverlay={showZurichZoneOverlay}
@@ -743,20 +896,8 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
               {/* Faint -20deg agency transit roundel watermark printed onto the paper stock */}
               <FarePageWatermark agencyName={gameState.agencyName} />
 
-              {/* Clean top-right actions (Sample Receipt in edit mode + Close Book) */}
+              {/* Clean top-right Close action */}
               <div className="absolute top-2 right-2.5 z-10 flex items-center gap-1.5">
-                {editMode && (
-                  <button
-                    type="button"
-                    data-allow-view-click="true"
-                    onClick={() => openSampleReceipt(receiptTripIdx)}
-                    className="inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded-[2px] border border-stone-700/80 bg-[#fffdf7] hover:bg-white text-[8px] font-extrabold uppercase tracking-wide text-stone-900 shadow-sm cursor-pointer whitespace-nowrap"
-                    title="Preview a torn thermal sample receipt for these draft fares"
-                  >
-                    <Receipt className="w-2.5 h-2.5 text-[#1d4ed8]" />
-                    <span>Receipt</span>
-                  </button>
-                )}
                 <button
                   type="button"
                   data-allow-view-click="true"
@@ -765,12 +906,13 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
                     else {
                       setEditMode(false);
                       setShowReceipt(false);
+                      setCustomBookletOpen(false);
                       setIsOpen(false);
                     }
                   }}
                   className="text-[8.5px] font-mono-num uppercase tracking-wider text-stone-500 hover:text-stone-900 underline whitespace-nowrap cursor-pointer"
                 >
-                  Close Book
+                  Close
                 </button>
               </div>
 
@@ -786,7 +928,8 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
                 {activeSubPage === 1 &&
                   activeTab !== 'guide' &&
                   activeTab !== 'general' &&
-                  activeTab !== 'history' && (
+                  activeTab !== 'history' &&
+                  activeTab !== 'custom' && (
                     <div className="text-[9px] font-semibold text-stone-600 text-right leading-none pt-1 pb-0.5 shrink-0">
                       {activeTab === 'luxembourg'
                         ? 'Continue to view subsidies'
@@ -798,11 +941,11 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
 
                 {/* Continuous Page XX footer with Cont. / Next – Section labels */}
                 <FarePageFooter
-                  bookPage={bookPage}
-                  maxPage={MAX_BOOK_PAGE}
+                  bookPage={safeBookPage}
+                  maxPage={maxBookPage}
                   nextLabel={currentSlot.nextLabel}
-                  onPrev={() => goToBookPage(bookPage - 1)}
-                  onNext={() => goToBookPage(bookPage + 1)}
+                  onPrev={() => goToBookPage(safeBookPage - 1)}
+                  onNext={() => goToBookPage(safeBookPage + 1)}
                 />
               </div>
 
@@ -845,7 +988,7 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
                   return <div key={tab.id} className="flex-1" aria-hidden="true" />;
                 }
                 const isActive = tab.id === activeTab;
-                const tabDirty = summary.tabDirty[tab.id as 'general' | Batch1FareModelId];
+                const tabDirty = summary.tabDirty[tab.id as 'general' | Batch1FareModelId | 'custom'];
                 return (
                   <button
                     key={tab.id}
@@ -858,10 +1001,11 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
                     }`}
                     style={{
                       background: tab.tint,
+                      color: tab.textColor || '#1c1917',
                       writingMode: 'vertical-rl',
                     }}
                   >
-                    <span className="text-[8.5px] font-extrabold tracking-tight text-stone-900 leading-none py-0.5">
+                    <span className="text-[8.5px] font-extrabold tracking-tight leading-none py-0.5">
                       {tab.label}
                     </span>
                     {tabDirty && (
@@ -874,6 +1018,34 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
                 );
               })}
             </div>
+
+            {/* Separate corner-stapled Custom mini-booklet overlaying ONLY the open notebook body */}
+            {customBookletOpen && (
+              <FareCustomBooklet
+                gameState={gameState}
+                sections={[...customWorksheetSections, 'receipts']}
+                initialSection={bookletInitialSection}
+                orig={orig}
+                draft={displayDraft}
+                editMode={editMode}
+                flashKey={flashKey}
+                riderGroup={receiptRiderGroup}
+                onUpdateDraft={(fn) => setDraft(fn)}
+                onPullReceiptSlip={(idx) => openSampleReceipt(idx)}
+                onPreviewLondonMap={buildLondonPreview}
+                onPreviewZurichMap={buildZurichPreview}
+                showLondonRingOverlay={showLondonRingOverlay}
+                onToggleLondonRingOverlay={onToggleLondonRingOverlay}
+                showZurichZoneOverlay={showZurichZoneOverlay}
+                onToggleZurichZoneOverlay={onToggleZurichZoneOverlay}
+                onNotify={onToast}
+                renderStampTarget={renderStampTarget}
+                onClose={() => {
+                  setCustomBookletOpen(false);
+                  setBookletInitialSection(undefined);
+                }}
+              />
+            )}
           </div>
         </div>
       )}
@@ -881,17 +1053,26 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
       {/* Torn Thermal Sample Receipt Popup */}
       {showReceipt && (
         <FareSampleReceiptOverlay
-          data={computeSampleReceipt(
-            draft,
-            gameState,
-            receiptTripIdx,
-            activeTab !== 'guide' && activeTab !== 'general' && activeTab !== 'history'
-              ? activeTab
-              : undefined
-          )}
+          data={
+            activeTab === 'custom'
+              ? (() => {
+                  const deck = buildCustomReceiptDeck(displayDraft, gameState, receiptRiderGroup);
+                  return deck[Math.max(0, Math.min(deck.length - 1, receiptTripIdx))] || deck[0];
+                })()
+              : computeSampleReceipt(
+                  displayDraft,
+                  gameState,
+                  receiptTripIdx,
+                  activeTab !== 'guide' && activeTab !== 'general' && activeTab !== 'history'
+                    ? activeTab
+                    : undefined,
+                  receiptRiderGroup
+                )
+          }
           agencyName={gameState.agencyName}
           serial={receiptSerial}
           onSelectTrip={(idx) => openSampleReceipt(idx)}
+          onSelectRiderGroup={(g) => setReceiptRiderGroup(g)}
           onClose={() => setShowReceipt(false)}
         />
       )}

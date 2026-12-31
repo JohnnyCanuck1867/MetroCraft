@@ -2,6 +2,9 @@ import {
   GRID_H,
   GRID_W,
   GameState,
+  RouteServiceType,
+  TileCoord,
+  TransitMode,
   isSurfaceRoadTier,
 } from '../../types/game';
 import { idxOf, inBounds } from '../cityGenerator';
@@ -412,3 +415,183 @@ export function resolveStreetTierFacilityName(
 
   return resolveNeighbourhoodFallback(gameState, tx, ty, suffix, takenKeys);
 }
+
+const MAJOR_LANDMARK_POI_TYPES = new Set([
+  'airport',
+  'university',
+  'port',
+  'hospital',
+  'zoo',
+  'arena',
+  'amusement_park',
+  'union',
+]);
+
+function applyRouteServiceSuffix(baseName: string, serviceType?: RouteServiceType): string {
+  const clean = baseName.trim();
+  if (!clean) return 'Crosstown';
+  if (serviceType === 'Express') return `${clean} EXPRESS`;
+  if (serviceType === 'Night') return `${clean} Overnight`;
+  return clean;
+}
+
+/**
+ * Generates a realistic default route name from the corridor path:
+ * - Surface routes (bus/streetcar/on-road LRT): longest-stretch road (>=45% of on-road tiles,
+ *   road suffix stripped, directional suffix preserved); otherwise dominant neighbourhood.
+ * - Subways / off-road rail: highest-tier city street followed within a 10-tile radius
+ *   (or a directly served major landmark like Airport/University), falling back to neighbourhood.
+ * - Service suffixes (`EXPRESS` / `Overnight`) remain appended.
+ */
+export function suggestRouteName(
+  gameState: GameState,
+  path: TileCoord[],
+  mode: TransitMode,
+  serviceType?: RouteServiceType
+): string {
+  if (!path || path.length === 0) {
+    return applyRouteServiceSuffix(mode === 'subway' ? 'Metro Line' : 'Crosstown', serviceType);
+  }
+
+  const roadCounts = new Map<string, { display: string; count: number }>();
+  const wardCounts = new Map<string, { display: string; count: number }>();
+  let onRoadTiles = 0;
+
+  for (let i = 0; i < path.length; i++) {
+    const pt = path[i];
+    if (!inBounds(pt.x, pt.y)) continue;
+    const ti = idxOf(pt.x, pt.y);
+
+    // Neighbourhood tally
+    const wIdx = gameState.neighbourhoodArr?.[ti];
+    if (wIdx !== undefined && wIdx >= 0) {
+      const wardName = gameState.neighbourhoods?.[wIdx]?.name?.trim();
+      if (wardName) {
+        const key = normalizeNameKey(wardName);
+        const prev = wardCounts.get(key);
+        if (prev) prev.count++;
+        else wardCounts.set(key, { display: wardName, count: 1 });
+      }
+    }
+
+    // Surface road tally along actual travel axis
+    const rawTier = gameState.roadTierArr[ti] ?? 0;
+    const grade = gameState.roadGradeArr?.[ti] ?? 0;
+    if (rawTier === 0 || rawTier === 6) continue;
+    if (rawTier === 5 && grade !== 1 && grade !== 2) continue;
+    if (rawTier !== 5 && !isSurfaceRoadTier(rawTier)) continue;
+
+    onRoadTiles++;
+    const prevPt = i > 0 ? path[i - 1] : pt;
+    const nextPt = i < path.length - 1 ? path[i + 1] : pt;
+    const dx = Math.abs(nextPt.x - prevPt.x);
+    const dy = Math.abs(nextPt.y - prevPt.y);
+
+    let axis = gameState.roadAxisArr?.[ti] || '';
+    if (rawTier === 5) axis = grade === 1 ? 'H' : 'V';
+    else if (dx > dy) axis = 'H';
+    else if (dy > dx) axis = 'V';
+
+    const rawStreet =
+      axis === 'V'
+        ? gameState.vStreetNames?.[pt.x]
+        : axis === 'H'
+        ? gameState.hStreetNames?.[pt.y]
+        : gameState.hStreetNames?.[pt.y] || gameState.vStreetNames?.[pt.x];
+
+    if (!rawStreet) continue;
+    const cleanStreet = stripRoadSuffixForStation(rawStreet);
+    if (!cleanStreet) continue;
+    const key = normalizeNameKey(cleanStreet);
+    const prev = roadCounts.get(key);
+    if (prev) prev.count++;
+    else roadCounts.set(key, { display: cleanStreet, count: 1 });
+  }
+
+  let topRoad: { display: string; count: number } | null = null;
+  for (const entry of roadCounts.values()) {
+    if (!topRoad || entry.count > topRoad.count) topRoad = entry;
+  }
+  let topWard: { display: string; count: number } | null = null;
+  for (const entry of wardCounts.values()) {
+    if (!topWard || entry.count > topWard.count) topWard = entry;
+  }
+
+  const isOffRoadRail = mode === 'subway' || (mode !== 'bus' && onRoadTiles < path.length * 0.35);
+
+  if (isOffRoadRail) {
+    // 1) Score highest-tier city streets within a 10-tile radius along sampled corridor points
+    const streetCorridorScores = new Map<
+      string,
+      { display: string; hits: number; maxPriority: number }
+    >();
+    const sampleStep = Math.max(1, Math.floor(path.length / 22));
+    for (let i = 0; i < path.length; i += sampleStep) {
+      const pt = path[i];
+      if (!inBounds(pt.x, pt.y)) continue;
+      const nearby = getRankedNearbySurfaceStreets(gameState, pt.x, pt.y, 10);
+      const seenAtSample = new Set<string>();
+      for (const s of nearby.slice(0, 6)) {
+        const clean = stripRoadSuffixForStation(s.streetName);
+        if (!clean) continue;
+        const key = normalizeNameKey(clean);
+        if (seenAtSample.has(key)) continue;
+        seenAtSample.add(key);
+        const prev = streetCorridorScores.get(key);
+        if (prev) {
+          prev.hits++;
+          if (s.priority > prev.maxPriority) prev.maxPriority = s.priority;
+        } else {
+          streetCorridorScores.set(key, {
+            display: clean,
+            hits: 1,
+            maxPriority: s.priority,
+          });
+        }
+      }
+    }
+
+    let bestRailStreet: { display: string; score: number } | null = null;
+    for (const entry of streetCorridorScores.values()) {
+      // Strongly weight higher-tier city streets followed along the line
+      const score = entry.hits * (1 + entry.maxPriority * 0.55);
+      if (!bestRailStreet || score > bestRailStreet.score) {
+        bestRailStreet = { display: entry.display, score };
+      }
+    }
+
+    // 2) Check major landmarks directly served by the line (Airport, University, Port, etc.)
+    let bestLandmark: { name: string; weight: number } | null = null;
+    for (const poi of gameState.pois || []) {
+      const isMajor =
+        MAJOR_LANDMARK_POI_TYPES.has((poi.type || '').toLowerCase()) || (poi.weight || 0) >= 2.6;
+      if (!isMajor || !poi.name?.trim()) continue;
+      const served = path.some(
+        (pt) => Math.abs(pt.x - poi.x) + Math.abs(pt.y - poi.y) <= 4
+      );
+      if (!served) continue;
+      const w = poi.weight || 2.0;
+      if (!bestLandmark || w > bestLandmark.weight) {
+        bestLandmark = { name: poi.name.trim(), weight: w };
+      }
+    }
+
+    // Pick major landmark when served and clearly signature, else highest-tier followed street
+    const railBase =
+      bestLandmark && bestLandmark.weight >= 2.6 && (!bestRailStreet || bestRailStreet.score < 32)
+        ? bestLandmark.name
+        : bestRailStreet?.display || bestLandmark?.name || topWard?.display || topRoad?.display || 'Metro Line';
+
+    return applyRouteServiceSuffix(railBase, serviceType);
+  }
+
+  // Surface route: >= 45% of on-road tiles on one street -> street name (suffix stripped, direction kept)
+  if (topRoad && onRoadTiles > 0 && topRoad.count / onRoadTiles >= 0.45) {
+    return applyRouteServiceSuffix(topRoad.display, serviceType);
+  }
+
+  // Otherwise winding across streets -> neighbourhood with the bulk of the route
+  const surfaceBase = topWard?.display || topRoad?.display || 'Crosstown';
+  return applyRouteServiceSuffix(surfaceBase, serviceType);
+}
+

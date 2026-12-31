@@ -28,6 +28,24 @@ function formatNum(v: number, decimals: number): string {
 }
 
 /**
+ * Deterministic ~20% extra handwritten unevenness seeded by fieldKey so edited
+ * figures look scribbled by hand without wobbling while typing.
+ */
+function handJitterStyle(key: string): React.CSSProperties {
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = ((h << 5) - h + key.charCodeAt(i)) | 0;
+  const abs = Math.abs(h);
+  const deg = (((abs % 11) - 5) * 0.48).toFixed(2); // -2.4deg .. +2.4deg
+  const dy = (((abs % 5) - 2) * 0.55).toFixed(2); // -1.1px .. +1.1px
+  const skew = (((abs % 7) - 3) * 0.85).toFixed(2); // -2.5deg .. +2.5deg
+  return {
+    display: 'inline-block',
+    transform: `rotate(${deg}deg) translateY(${dy}px) skewX(${skew}deg)`,
+    letterSpacing: '0.015em',
+  };
+}
+
+/**
  * Printed black-and-white numeric field supporting the full ink lifecycle:
  * - View Mode: crisp typed black ink
  * - Edit Mode (untouched): faded red typed text sitting snugly on the blank line
@@ -110,7 +128,8 @@ export const FarePaperNumberField: React.FC<FarePaperNumberFieldProps> = ({
       <div className={`relative shrink-0 flex flex-col items-end justify-end ${(editMode || previewGreen) && isDirty ? 'pt-2.5' : 'pt-0.5'}`}>
         {(editMode || previewGreen) && isDirty && (
           <span
-            className={`absolute top-0 right-0 text-[9px] font-mono-num line-through leading-none pointer-events-none select-none whitespace-nowrap ${
+            style={editMode ? { transform: `rotate(${(((fieldKey.length % 5) - 2) * 1.1).toFixed(1)}deg)` } : undefined}
+            className={`absolute top-0 right-0 text-[9px] font-mono-num line-through decoration-[1.5px] leading-none pointer-events-none select-none whitespace-nowrap ${
               editMode ? 'text-[#b91c1c]/80' : 'text-stone-500/80'
             }`}
           >
@@ -161,7 +180,10 @@ export const FarePaperNumberField: React.FC<FarePaperNumberFieldProps> = ({
               placeholder={formatNum(originalValue, decimals)}
               step={step}
               size={widthChars}
-              style={{ width: `${Math.max(2.6, widthChars * 0.62)}em` }}
+              style={{
+                width: `${Math.max(2.6, widthChars * 0.62)}em`,
+                ...(isDirty || focused ? handJitterStyle(fieldKey) : undefined),
+              }}
               aria-label={label}
               onFocus={() => {
                 setFocused(true);
@@ -190,7 +212,7 @@ export const FarePaperNumberField: React.FC<FarePaperNumberFieldProps> = ({
                   (e.target as HTMLInputElement).blur();
                 }
               }}
-              className="bg-transparent text-right focus:outline-none select-text font-handwriting text-[15.5px] leading-[1.05] text-[#1d4ed8] font-bold placeholder:font-mono-num placeholder:text-[11.5px] placeholder:font-bold placeholder:text-[#b91c1c]/40"
+              className="bg-transparent text-right focus:outline-none select-text font-handwriting text-[16px] leading-[1.05] text-[#1d4ed8] font-bold placeholder:font-mono-num placeholder:text-[11.5px] placeholder:font-bold placeholder:text-[#b91c1c]/40"
             />
             {suffix && (
               <span

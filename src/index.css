@@ -163,6 +163,11 @@
     font-family: 'Patrick Hand', 'Segoe Print', 'Bradley Hand', cursive;
     font-variant-numeric: tabular-nums;
   }
+
+  .font-typewriter {
+    font-family: 'Courier Prime', 'Courier New', Courier, ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 /* Custom thin dark scrollbar for drawers and modals */
@@ -180,4 +185,38 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(148, 163, 184, 0.75);
 }
+
+/* Super-quick corner-staple pivot flip for Custom mini-booklet */
+@keyframes booklet-pivot-next {
+  0% {
+    opacity: 0.45;
+    transform: rotate(-11deg) translate(-4px, -2px);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(0deg) translate(0, 0);
+  }
+}
+
+@keyframes booklet-pivot-prev {
+  0% {
+    opacity: 0.45;
+    transform: rotate(8deg) translate(3px, 2px);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(0deg) translate(0, 0);
+  }
+}
+
+.animate-booklet-next {
+  transform-origin: 12px 10px;
+  animation: booklet-pivot-next 160ms ease-out;
+}
+
+.animate-booklet-prev {
+  transform-origin: 12px 10px;
+  animation: booklet-pivot-prev 160ms ease-out;
+}
+
 

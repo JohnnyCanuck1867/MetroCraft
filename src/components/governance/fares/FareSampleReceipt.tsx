@@ -1,11 +1,16 @@
 import React from 'react';
-import { FareNotebookSnapshot, GameState } from '../../../types/game';
+import { FareNotebookSnapshot, GameState, RiderGroupId } from '../../../types/game';
 import {
   Batch1FareModelId,
   clampZurichZoneCount,
+  computeRiderGroupFare,
   formatGameDateShort,
+  getEnabledRiderGroups,
   getModelLabel,
+  getRiderGroupLabel,
   normalizeZurichPremiumZones,
+  resolveConcessionRates,
+  resolveConcessionSettings,
   resolveModelPricing,
 } from '../../../engine/fareModels';
 import { X } from 'lucide-react';
@@ -18,14 +23,18 @@ export interface ReceiptLineItem {
 
 export interface SampleReceiptData {
   tripId: number;
-  tripLabels: [string, string, string];
+  tripLabels: string[];
   tripTitle: string;
   routeSummary: string;
   sampleTime: string;
   modelLabel: string;
+  riderGroup?: RiderGroupId;
+  riderLabel?: string;
+  availableRiderGroups?: RiderGroupId[];
   lines: ReceiptLineItem[];
   total: number;
   footerNote: string;
+  tabLabel?: string;
 }
 
 /** Fixed 8-digit zero-padded serial number for thermal transit tickets. */
@@ -40,7 +49,8 @@ export function computeSampleReceipt(
   draft: FareNotebookSnapshot,
   gameState: Pick<GameState, 'day' | 'agencyName'>,
   tripIndex: number,
-  modelOverride?: Batch1FareModelId
+  modelOverride?: Batch1FareModelId,
+  riderGroup: RiderGroupId = 'adult'
 ): SampleReceiptData {
   const idx = ((tripIndex % 3) + 3) % 3;
   const model: Batch1FareModelId =
@@ -48,6 +58,10 @@ export function computeSampleReceipt(
   const mp = resolveModelPricing(draft, model);
   const modelLabel = getModelLabel(model);
   const cardName = (draft.smartcardName || 'Smartcard').trim() || 'Smartcard';
+  const concSettings = resolveConcessionSettings(draft.concessionSettings);
+  const concRates = resolveConcessionRates(mp, model);
+  const availableRiderGroups = model === 'luxembourg' ? (['adult'] as RiderGroupId[]) : getEnabledRiderGroups(concSettings);
+  const safeRiderGroup: RiderGroupId = availableRiderGroups.includes(riderGroup) ? riderGroup : 'adult';
 
   const lines: ReceiptLineItem[] = [];
   let tripLabels: [string, string, string] = ['Local', 'Transfer', 'Regional'];
@@ -104,6 +118,15 @@ export function computeSampleReceipt(
         lines.push({
           label: `Transfer (${draft.transferWindowMinutes} min window)`,
           sublabel: draft.maxFreeTransfers === 0 ? 'Included' : `Up to ${draft.maxFreeTransfers} free`,
+          amount: 0,
+        });
+      } else if ((draft.maxFreeTransfers ?? 0) > 0) {
+        const expMode = draft.transferCountExpiryMode ?? 'hours';
+        const expHrs = draft.transferCountExpiryHours ?? 3;
+        const expNote = expMode === 'never' ? 'No time limit' : `Valid up to ${expHrs}h`;
+        lines.push({
+          label: `Transfer (1 of ${draft.maxFreeTransfers} free)`,
+          sublabel: expNote,
           amount: 0,
         });
       } else {
@@ -294,7 +317,20 @@ export function computeSampleReceipt(
     }
   }
 
-  const total = Math.max(0, lines.reduce((sum, l) => sum + l.amount, 0));
+  let total = Math.max(0, lines.reduce((sum, l) => sum + l.amount, 0));
+  const riderMeta = getRiderGroupLabel(safeRiderGroup, concRates);
+  if (safeRiderGroup !== 'adult' && total > 0) {
+    const concResult = computeRiderGroupFare(total, safeRiderGroup, concSettings, concRates);
+    if (concResult.isDiscounted) {
+      const diff = concResult.fare - total;
+      lines.push({
+        label: `${riderMeta.full} Reduced Fare`,
+        sublabel: concResult.note,
+        amount: diff,
+      });
+      total = Math.max(0, concResult.fare);
+    }
+  }
 
   let footerNote = `Accepted: ${
     [
@@ -322,9 +358,13 @@ export function computeSampleReceipt(
     routeSummary,
     sampleTime: `${formatGameDateShort(gameState.day)} · ${sampleTimeOnly}`,
     modelLabel,
+    riderGroup: safeRiderGroup,
+    riderLabel: riderMeta.full,
+    availableRiderGroups,
     lines,
     total,
     footerNote,
+    tabLabel: tripLabels[idx],
   };
 }
 
@@ -436,6 +476,7 @@ interface FareSampleReceiptProps {
   agencyName: string;
   serial: string;
   onSelectTrip: (tripIdx: number) => void;
+  onSelectRiderGroup?: (group: RiderGroupId) => void;
   onClose: () => void;
 }
 
@@ -444,6 +485,7 @@ export const FareSampleReceiptOverlay: React.FC<FareSampleReceiptProps> = ({
   agencyName,
   serial,
   onSelectTrip,
+  onSelectRiderGroup,
   onClose,
 }) => (
   <div
@@ -488,6 +530,11 @@ export const FareSampleReceiptOverlay: React.FC<FareSampleReceiptProps> = ({
             <div className="text-[8.5px] font-bold tracking-[0.16em] text-stone-700 mt-0.5">
               SERIAL #{serial}
             </div>
+            {data.riderLabel && data.riderGroup && data.riderGroup !== 'adult' && (
+              <div className="inline-block mt-1 px-1.5 py-[1px] border border-stone-800 text-[7.5px] font-extrabold uppercase tracking-[0.1em] text-stone-900">
+                Rider: {data.riderLabel}
+              </div>
+            )}
           </div>
 
           {/* Trip Header */}
@@ -536,26 +583,55 @@ export const FareSampleReceiptOverlay: React.FC<FareSampleReceiptProps> = ({
             {data.footerNote}
           </div>
 
+          {/* Optional Rider Age/Student concession filter */}
+          {data.availableRiderGroups && data.availableRiderGroups.length > 1 && onSelectRiderGroup && (
+            <div className="flex flex-wrap justify-center gap-1 mt-2 pt-1.5 border-t border-dashed border-stone-400/70">
+              {data.availableRiderGroups.map((g) => {
+                const active = (data.riderGroup || 'adult') === g;
+                return (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => onSelectRiderGroup(g)}
+                    className={`px-1.5 py-[2px] rounded-[2px] border text-[7px] font-extrabold uppercase tracking-wide whitespace-nowrap cursor-pointer transition-colors ${
+                      active
+                        ? 'border-stone-900 bg-stone-900 text-[#faf8f2]'
+                        : 'border-stone-400 bg-white/75 text-stone-700 hover:bg-white'
+                    }`}
+                  >
+                    {getRiderGroupLabel(g).short}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {/* Tap-to-cycle sample trips tailored to the viewed fare model */}
-          <div className="grid grid-cols-3 gap-1 mt-2.5 pt-2 border-t border-dashed border-stone-400/80">
-            {data.tripLabels.map((lbl, i) => {
-              const active = data.tripId === i;
-              return (
-                <button
-                  key={`${lbl}-${i}`}
-                  type="button"
-                  onClick={() => onSelectTrip(i)}
-                  className={`py-1 rounded-[2px] border text-[7.5px] font-extrabold uppercase tracking-wide whitespace-nowrap cursor-pointer transition-colors ${
-                    active
-                      ? 'border-stone-900 bg-stone-900 text-[#faf8f2]'
-                      : 'border-stone-400 bg-white/70 text-stone-700 hover:bg-white'
-                  }`}
-                >
-                  {lbl}
-                </button>
-              );
-            })}
-          </div>
+          {data.tripLabels.length > 1 && (
+            <div
+              className={`grid gap-1 mt-2 pt-2 border-t border-dashed border-stone-400/80 ${
+                data.tripLabels.length >= 4 ? 'grid-cols-4' : 'grid-cols-3'
+              }`}
+            >
+              {data.tripLabels.map((lbl, i) => {
+                const active = data.tripId === i;
+                return (
+                  <button
+                    key={`${lbl}-${i}`}
+                    type="button"
+                    onClick={() => onSelectTrip(i)}
+                    className={`py-1 px-0.5 rounded-[2px] border text-[7px] font-extrabold uppercase tracking-wide truncate cursor-pointer transition-colors ${
+                      active
+                        ? 'border-stone-900 bg-stone-900 text-[#faf8f2]'
+                        : 'border-stone-400 bg-white/70 text-stone-700 hover:bg-white'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
       <TornEdgeSvg flip fill="#ebe7dc" />

@@ -29,8 +29,15 @@ import { DepotOverlayData } from './components/DepotOverlay';
 import { LoopOrIslandOverlayData } from './components/InlineFacilityRename';
 import { StationOverlayData, TrackTechOverlayData } from './components/TerminalOverlays';
 import { GovernanceTab } from './components/GovernanceModal';
+import { RouteSuggestionsModal } from './components/RouteSuggestionsModal';
 import { AppMapOverlays, applyToggleStopTerminus } from './components/AppMapOverlays';
 import { AppLaunchTunnel, AppModals } from './components/AppModals';
+import {
+  ProtoRouteBatch,
+  ProtoRouteSuggestion,
+  generateProtoRouteBatch,
+  replaceCoveredProtoRoutes,
+} from './engine/routeRecommender';
 import { useAppSimulationLoop } from './hooks/useAppSimulationLoop';
 import { useCanvasInteraction } from './hooks/useCanvasInteraction';
 import { useFacilityAndProjectHandlers } from './hooks/useFacilityAndProjectHandlers';
@@ -95,6 +102,14 @@ export default function App() {
   const [loopOrIslandPopover, setLoopOrIslandPopover] = useState<LoopOrIslandOverlayData | null>(
     null
   );
+  const [showRouteIdeasModal, setShowRouteIdeasModal] = useState<boolean>(false);
+  const [protoRouteBatch, setProtoRouteBatch] = useState<ProtoRouteBatch | null>(null);
+  const [selectedProtoRouteId, setSelectedProtoRouteId] = useState<string | null>(null);
+  const [pinnedProtoRouteId, setPinnedProtoRouteId] = useState<string | null>(null);
+  const [protoReplacedNotice, setProtoReplacedNotice] = useState<string | null>(null);
+  const protoSeedRef = useRef<number>(101);
+  const protoSettingsKeyRef = useRef<string>('');
+  const protoCamAnimRef = useRef<number | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [topHeaderBottom, setTopHeaderBottom] = useState<number>(76);
   const [isMobileTyping, setIsMobileTyping] = useState<boolean>(false);
@@ -246,6 +261,12 @@ export default function App() {
       setTrackPopover(null);
       setFocusedDivisionId(null);
       setActiveDraftPhaseIdx(0);
+      setShowRouteIdeasModal(false);
+      setProtoRouteBatch(null);
+      setSelectedProtoRouteId(null);
+      setPinnedProtoRouteId(null);
+      setProtoReplacedNotice(null);
+      protoSettingsKeyRef.current = '';
       camRef.current = {
         x: Math.floor(GRID_W * 0.48) * TILE_SIZE,
         y: Math.floor(GRID_H * 0.62) * TILE_SIZE,
@@ -294,6 +315,159 @@ export default function App() {
     [initCitySession, setTutorialSession]
   );
 
+  const animateCameraToSuggestion = useCallback(
+    (s: ProtoRouteSuggestion) => {
+      if (!s.path.length) return;
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const p of s.path) {
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+      }
+      const targetX = ((minX + maxX) / 2 + 0.5) * TILE_SIZE;
+      const targetY = ((minY + maxY) / 2 + 0.5) * TILE_SIZE;
+      const spanWorldX = Math.max(12, maxX - minX + 12) * TILE_SIZE;
+      const spanWorldY = Math.max(10, maxY - minY + 12) * TILE_SIZE;
+      const vw = Math.max(320, window.innerWidth);
+      const vh = Math.max(320, window.innerHeight);
+      const targetZoom = Math.max(
+        0.32,
+        Math.min(1.25, Math.min((vw * 0.62) / spanWorldX, (vh * 0.62) / spanWorldY))
+      );
+
+      if (protoCamAnimRef.current) cancelAnimationFrame(protoCamAnimRef.current);
+      const startX = camRef.current.x;
+      const startY = camRef.current.y;
+      const startZ = camRef.current.zoom;
+      const t0 = performance.now();
+      const durMs = 340;
+      const tick = (now: number) => {
+        const u = Math.min(1, (now - t0) / durMs);
+        const ease = 1 - Math.pow(1 - u, 3);
+        camRef.current.x = startX + (targetX - startX) * ease;
+        camRef.current.y = startY + (targetY - startY) * ease;
+        camRef.current.zoom = startZ + (targetZoom - startZ) * ease;
+        if (u < 1) protoCamAnimRef.current = requestAnimationFrame(tick);
+        else protoCamAnimRef.current = null;
+      };
+      protoCamAnimRef.current = requestAnimationFrame(tick);
+    },
+    [camRef]
+  );
+
+  const advisorSettingsKey = gameState
+    ? JSON.stringify(gameState.settings?.routeAdvisorSettings || {})
+    : '';
+
+  const buildProtoBatch = useCallback(
+    (forceNewSeed: boolean) => {
+      const st = gameStateRef.current;
+      if (!st) return null;
+      if (forceNewSeed) {
+        protoSeedRef.current += 97 + Math.floor(Math.random() * 53);
+      } else if (protoSeedRef.current === 101) {
+        protoSeedRef.current = (st.seed || 1000) + 17 + (st.day || 1) * 7;
+      }
+      const next = generateProtoRouteBatch(st, protoSeedRef.current);
+      protoSettingsKeyRef.current = JSON.stringify(st.settings?.routeAdvisorSettings || {});
+      setProtoRouteBatch(next);
+      setProtoReplacedNotice(null);
+      setSelectedProtoRouteId((prev) =>
+        next.suggestions.some((s) => s.id === prev) ? prev : next.suggestions[0]?.id ?? null
+      );
+      if (pinnedProtoRouteId && !next.suggestions.some((s) => s.id === pinnedProtoRouteId)) {
+        setPinnedProtoRouteId(null);
+      }
+      return next;
+    },
+    [pinnedProtoRouteId]
+  );
+
+  const handleToggleRouteIdeas = useCallback(() => {
+    if (showRouteIdeasModal) {
+      setShowRouteIdeasModal(false);
+      return;
+    }
+    const needsGen = !protoRouteBatch || protoSettingsKeyRef.current !== advisorSettingsKey;
+    const activeBatch = needsGen ? buildProtoBatch(false) : protoRouteBatch;
+    const pick =
+      activeBatch?.suggestions.find((s) => s.id === selectedProtoRouteId) ||
+      activeBatch?.suggestions[0];
+    if (pick) {
+      setSelectedProtoRouteId(pick.id);
+      animateCameraToSuggestion(pick);
+    }
+    setShowRouteIdeasModal(true);
+  }, [
+    advisorSettingsKey,
+    animateCameraToSuggestion,
+    buildProtoBatch,
+    protoRouteBatch,
+    selectedProtoRouteId,
+    showRouteIdeasModal,
+  ]);
+
+  const handleRefreshRouteIdeas = useCallback(() => {
+    const next = buildProtoBatch(true);
+    if (next?.suggestions[0]) {
+      setSelectedProtoRouteId(next.suggestions[0].id);
+      animateCameraToSuggestion(next.suggestions[0]);
+    }
+  }, [animateCameraToSuggestion, buildProtoBatch]);
+
+  // Regenerate cached proto routes when advisor settings change while modal is open
+  useEffect(() => {
+    if (!showRouteIdeasModal || !gameState) return;
+    if (protoSettingsKeyRef.current && protoSettingsKeyRef.current !== advisorSettingsKey) {
+      buildProtoBatch(false);
+    }
+  }, [advisorSettingsKey, buildProtoBatch, gameState, showRouteIdeasModal]);
+
+  // Auto-remove & replace cached proto routes once player builds >= 60% of their corridor
+  const routeCoverageSig = gameState
+    ? gameState.routes
+        .filter((r) => !r.isBlueprint)
+        .map((r) => `${r.id}:${r.mode}:${r.path.length}`)
+        .join('|')
+    : '';
+  useEffect(() => {
+    if (!gameState || !protoRouteBatch || !protoRouteBatch.suggestions.length) return;
+    const { nextBatch, replacedIds } = replaceCoveredProtoRoutes(gameState, protoRouteBatch);
+    if (replacedIds.length === 0) return;
+    setProtoRouteBatch(nextBatch);
+    if (pinnedProtoRouteId && replacedIds.includes(pinnedProtoRouteId)) {
+      setPinnedProtoRouteId(null);
+    }
+    if (selectedProtoRouteId && replacedIds.includes(selectedProtoRouteId)) {
+      setSelectedProtoRouteId(nextBatch.suggestions[0]?.id ?? null);
+    }
+    const msg =
+      replacedIds.length === 1
+        ? 'Built — replaced with a new suggestion.'
+        : `${replacedIds.length} ideas built — replaced with new suggestions.`;
+    setProtoReplacedNotice(msg);
+    showToast(msg);
+  }, [gameState, pinnedProtoRouteId, protoRouteBatch, routeCoverageSig, selectedProtoRouteId, showToast]);
+
+  const activeProtoRoutePreview: ProtoRouteSuggestion | null = (() => {
+    if (!protoRouteBatch) return null;
+    if (showRouteIdeasModal) {
+      return (
+        protoRouteBatch.suggestions.find((s) => s.id === selectedProtoRouteId) ||
+        protoRouteBatch.suggestions[0] ||
+        null
+      );
+    }
+    if (pinnedProtoRouteId) {
+      return protoRouteBatch.suggestions.find((s) => s.id === pinnedProtoRouteId) || null;
+    }
+    return null;
+  })();
+
   useAppSimulationLoop({
     gameState,
     gameStateRef,
@@ -316,6 +490,8 @@ export default function App() {
     zurichZonePreview,
     showLondonRingOverlay,
     showZurichZoneOverlay,
+    protoRoutePreview: activeProtoRoutePreview,
+    protoRoutePinned: Boolean(!showRouteIdeasModal && pinnedProtoRouteId),
     blockingModalOpen,
     setShowRedevelopmentModal,
     syncHud,
@@ -809,8 +985,68 @@ export default function App() {
                 });
                 syncHud();
               }}
+              showRouteIdeas={showRouteIdeasModal}
+              hasPinnedRouteIdea={Boolean(pinnedProtoRouteId)}
+              onToggleRouteIdeas={handleToggleRouteIdeas}
             />
           </div>
+
+          {/* On-demand Advisory Route Suggestions Modal */}
+          {showRouteIdeasModal && protoRouteBatch && (
+            <RouteSuggestionsModal
+              gameState={gameState}
+              batch={protoRouteBatch}
+              selectedId={selectedProtoRouteId}
+              pinnedId={pinnedProtoRouteId}
+              replacedNotice={protoReplacedNotice}
+              topOffsetPx={topHeaderBottom + 6}
+              onSelectSuggestion={(s) => {
+                setSelectedProtoRouteId(s.id);
+                animateCameraToSuggestion(s);
+              }}
+              onTogglePin={(id) =>
+                setPinnedProtoRouteId((prev) => {
+                  const next = prev === id ? null : id;
+                  showToast(next ? 'Pinned route idea on map.' : 'Unpinned route idea.');
+                  return next;
+                })
+              }
+              onRefresh={handleRefreshRouteIdeas}
+              onClose={() => setShowRouteIdeasModal(false)}
+            />
+          )}
+
+          {/* Compact chip when a route idea stays pinned after closing modal */}
+          {!showRouteIdeasModal && pinnedProtoRouteId && activeProtoRoutePreview && (
+            <div
+              style={{ top: `${Math.max(100, topHeaderBottom + 52)}px` }}
+              className="fixed right-2 sm:right-4 z-25 flex items-center gap-1.5 rounded-lg bg-slate-950/90 border border-slate-600/80 px-2.5 py-1 text-[10.5px] text-slate-100 shadow-lg pointer-events-auto"
+            >
+              <span
+                className="w-2.5 h-2.5 rounded-full shrink-0"
+                style={{ backgroundColor: activeProtoRoutePreview.color }}
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedProtoRouteId(activeProtoRoutePreview.id);
+                  setShowRouteIdeasModal(true);
+                  animateCameraToSuggestion(activeProtoRoutePreview);
+                }}
+                className="font-semibold hover:text-sky-300 cursor-pointer truncate max-w-[160px]"
+              >
+                Pinned: {activeProtoRoutePreview.title}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPinnedProtoRouteId(null)}
+                aria-label="Dismiss pinned route idea"
+                className="ml-0.5 text-slate-400 hover:text-white cursor-pointer font-bold px-1"
+              >
+                ×
+              </button>
+            </div>
+          )}
 
           {/* Bottom Navigation Bar (hidden while placing/editing tools are active or mobile keyboard is open) */}
           {!activeTool && !isMobileTyping && (

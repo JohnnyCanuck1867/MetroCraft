@@ -135,6 +135,38 @@ export function mergeAgencySettings(raw?: Partial<AgencySettings>): AgencySettin
           ? raw.scheduleDayColors.sunday
           : DEFAULT_SCHEDULE_DAY_COLORS.sunday,
     },
+    routeAdvisorSettings: (() => {
+      const ra = raw?.routeAdvisorSettings;
+      const proposalCount = Math.max(
+        3,
+        Math.min(6, Math.round(Number(ra?.proposalCount) || 4))
+      );
+      const modePreference =
+        ra?.modePreference === 'bus' ||
+        ra?.modePreference === 'streetcar' ||
+        ra?.modePreference === 'lrt' ||
+        ra?.modePreference === 'subway'
+          ? ra.modePreference
+          : 'auto';
+      const maxLengthUnit = ra?.maxLengthUnit === 'km' ? 'km' : 'min';
+      const defaultLen = maxLengthUnit === 'km' ? 8 : 75;
+      const rawLen = Number(ra?.maxLengthValue);
+      const maxLengthValue =
+        maxLengthUnit === 'km'
+          ? Math.max(2, Math.min(22, Number.isFinite(rawLen) ? rawLen : defaultLen))
+          : Math.max(20, Math.min(180, Number.isFinite(rawLen) ? Math.round(rawLen) : defaultLen));
+      const layoutStyle =
+        ra?.layoutStyle === 'neighbourhood' || ra?.layoutStyle === 'grid'
+          ? ra.layoutStyle
+          : 'either';
+      return {
+        proposalCount,
+        modePreference,
+        maxLengthUnit,
+        maxLengthValue,
+        layoutStyle,
+      };
+    })(),
   };
 }
 

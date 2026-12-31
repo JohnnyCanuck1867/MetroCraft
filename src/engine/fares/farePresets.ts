@@ -48,7 +48,7 @@ export const FARE_MODEL_PRESETS: Record<Batch1FareModelId, FareModelPreset> = {
     tabLabel: 'Toronto',
     shortName: 'TORONTO',
     title: 'Toronto – Flat Fares',
-    subtitle: 'Single flat tariff across every mode with timed transfer window',
+    subtitle: 'Single flat fare across every mode with timed transfer window',
     tabTint: '#dbeafe',
     summary:
       'One fare lets riders travel anywhere on the network within the allotted time. Easy to understand for locals and visitors, though short trips get less value than longer commutes.',

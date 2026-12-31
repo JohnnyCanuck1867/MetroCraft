@@ -29,6 +29,7 @@ import {
   recomputeAccessibilityAndDemand,
 } from '../engine/simulation';
 import { createDefaultRouteSchedule, ensureRouteSchedule } from '../engine/schedule';
+import { suggestRouteName } from '../engine/naming/facilityNaming';
 import {
   getBestVehicleSpecForDepot,
   useRouteFleetActions,
@@ -196,13 +197,7 @@ export function useRouteBuilder({
           serviceType === 'Express'
             ? st.expressMaxStopSpacingM ?? 1600
             : st.maxStopSpacingM ?? 765;
-        const baseName = `${st.hStreetNames[startPt.y] || 'Local'} - ${st.vStreetNames[endPt.x] || 'Crosstown'}`;
-        const routeName =
-          serviceType === 'Express'
-            ? `${baseName} EXPRESS`
-            : serviceType === 'Night'
-            ? `${baseName} Overnight`
-            : baseName;
+        const routeName = suggestRouteName(st, finalPath, tool.mode, serviceType);
 
         const stops = shouldAutoGenStops
           ? buildRouteStopsList(st, finalPath, [], tool.mode, minM, maxM)
@@ -287,7 +282,7 @@ export function useRouteBuilder({
           num: trunk.num,
           branchLetter: letter,
           parentId: trunk.id,
-          name: `${trunk.name} (${st.hStreetNames[endPt.y] || letter})`,
+          name: trunk.name,
           mode: trunk.mode,
           serviceType: trunk.serviceType,
           color: trunk.color,

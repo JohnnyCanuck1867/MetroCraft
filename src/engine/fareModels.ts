@@ -34,10 +34,25 @@ import {
   normalizeZurichAssignments,
   normalizeZurichPremiumZones,
 } from './fares/zurichZones';
+import {
+  areConcessionRatesEqual,
+  areConcessionSettingsEqual,
+  computeConcessionSimFactors,
+  resolveConcessionRates,
+  resolveConcessionSettings,
+} from './fares/concessions';
+import {
+  areCustomConfigsEqual,
+  collapseUnusedZoneCache,
+  computeCustomFareMetrics,
+  resolveCustomFareConfig,
+} from './fares/customFare';
 
 export * from './fares/farePresets';
 export * from './fares/fareHelpers';
 export * from './fares/zurichZones';
+export * from './fares/concessions';
+export * from './fares/customFare';
 
 export function resolveModelPricing(
   snap: Pick<
@@ -143,7 +158,8 @@ export function snapshotFromGameState(gs: GameState): FareNotebookSnapshot {
     gs.activeFareModel === 'dc' ||
     gs.activeFareModel === 'luxembourg' ||
     gs.activeFareModel === 'london' ||
-    gs.activeFareModel === 'zurich'
+    gs.activeFareModel === 'zurich' ||
+    gs.activeFareModel === 'custom'
       ? gs.activeFareModel
       : 'toronto';
   const passPolicy: PassPolicy = gs.passPolicy || 'both';
@@ -191,6 +207,11 @@ export function snapshotFromGameState(gs: GameState): FareNotebookSnapshot {
         ),
       };
     })(),
+    custom: {
+      ...FARE_MODEL_PRESETS.toronto.defaultPricing,
+      ...(gs.fareModelPricing?.custom || {}),
+      customConfig: resolveCustomFareConfig(gs.fareModelPricing?.custom),
+    },
   };
   // Keep active model's live pricing aligned with top-level GameState fields
   pricing[activeFareModel] =
@@ -223,6 +244,8 @@ export function snapshotFromGameState(gs: GameState): FareNotebookSnapshot {
       Math.min(TRANSFER_WINDOW_MAX_MINUTES, Math.round(gs.transferWindowMinutes ?? 120))
     ),
     maxFreeTransfers: Math.max(0, Math.min(5, Math.round(gs.maxFreeTransfers ?? 0))),
+    transferCountExpiryMode: gs.transferCountExpiryMode === 'never' ? 'never' : 'hours',
+    transferCountExpiryHours: Math.max(0.5, Math.min(24, Number((gs.transferCountExpiryHours ?? 3).toFixed(1)))),
     regionalCoFare: isZurichCoFareLocked(activeFareModel) ? true : gs.regionalCoFare ?? true,
     paymentMethods,
     smartcardName: (gs.smartcardName || '').trim().slice(0, 18) || 'Smartcard',
@@ -240,6 +263,7 @@ export function snapshotFromGameState(gs: GameState): FareNotebookSnapshot {
     tier2SpendThreshold: gs.tier2SpendThreshold ?? 150,
     tier2DiscountPct: gs.tier2DiscountPct ?? 50,
     fareTransitionNotice: gs.fareTransitionNotice ?? DEFAULT_TRANSITION_NOTICE,
+    concessionSettings: resolveConcessionSettings(gs.concessionSettings),
     fareModelPricing: pricing,
   };
 }
@@ -264,16 +288,66 @@ export function cloneSnapshot(s: FareNotebookSnapshot): FareNotebookSnapshot {
             : undefined,
         }
       : undefined;
+  const cloneModel = (mp?: Partial<FareModelPricing>) =>
+    mp
+      ? {
+          ...mp,
+          concessions: mp.concessions ? { ...mp.concessions } : undefined,
+        }
+      : undefined;
   return {
     ...s,
     paymentMethods: { ...s.paymentMethods },
+    concessionSettings: s.concessionSettings ? { ...s.concessionSettings } : undefined,
     fareModelPricing: {
-      toronto: s.fareModelPricing.toronto ? { ...s.fareModelPricing.toronto } : undefined,
-      sydney: s.fareModelPricing.sydney ? { ...s.fareModelPricing.sydney } : undefined,
-      dc: s.fareModelPricing.dc ? { ...s.fareModelPricing.dc } : undefined,
-      luxembourg: s.fareModelPricing.luxembourg ? { ...s.fareModelPricing.luxembourg } : undefined,
-      london: cloneLondon(s.fareModelPricing.london),
-      zurich: cloneZurich(s.fareModelPricing.zurich),
+      toronto: cloneModel(s.fareModelPricing.toronto),
+      sydney: cloneModel(s.fareModelPricing.sydney),
+      dc: cloneModel(s.fareModelPricing.dc),
+      luxembourg: cloneModel(s.fareModelPricing.luxembourg),
+      london: cloneLondon(s.fareModelPricing.london)
+        ? {
+            ...cloneLondon(s.fareModelPricing.london),
+            concessions: s.fareModelPricing.london?.concessions
+              ? { ...s.fareModelPricing.london.concessions }
+              : undefined,
+          }
+        : undefined,
+      zurich: cloneZurich(s.fareModelPricing.zurich)
+        ? {
+            ...cloneZurich(s.fareModelPricing.zurich),
+            concessions: s.fareModelPricing.zurich?.concessions
+              ? { ...s.fareModelPricing.zurich.concessions }
+              : undefined,
+          }
+        : undefined,
+      custom: s.fareModelPricing.custom
+        ? {
+            ...s.fareModelPricing.custom,
+            concessions: s.fareModelPricing.custom.concessions
+              ? { ...s.fareModelPricing.custom.concessions }
+              : undefined,
+            customConfig: s.fareModelPricing.custom.customConfig
+              ? {
+                  ...s.fareModelPricing.custom.customConfig,
+                  zoneAppliesToModes: {
+                    ...s.fareModelPricing.custom.customConfig.zoneAppliesToModes,
+                  },
+                  ringRadiiCache: s.fareModelPricing.custom.customConfig.ringRadiiCache
+                    ? [...s.fareModelPricing.custom.customConfig.ringRadiiCache]
+                    : undefined,
+                  ringPremiumZonesCache: s.fareModelPricing.custom.customConfig.ringPremiumZonesCache
+                    ? [...s.fareModelPricing.custom.customConfig.ringPremiumZonesCache]
+                    : undefined,
+                  gridAssignmentsCache: s.fareModelPricing.custom.customConfig.gridAssignmentsCache
+                    ? { ...s.fareModelPricing.custom.customConfig.gridAssignmentsCache }
+                    : undefined,
+                  gridPremiumZonesCache: s.fareModelPricing.custom.customConfig.gridPremiumZonesCache
+                    ? [...s.fareModelPricing.custom.customConfig.gridPremiumZonesCache]
+                    : undefined,
+                }
+              : undefined,
+          }
+        : undefined,
     },
   };
 }
@@ -340,6 +414,8 @@ export function computeEffectiveFareMetrics(
     | 'transferPolicy'
     | 'transferWindowMinutes'
     | 'maxFreeTransfers'
+    | 'transferCountExpiryMode'
+    | 'transferCountExpiryHours'
     | 'regionalCoFare'
     | 'paymentMethods'
     | 'passPolicy'
@@ -357,6 +433,7 @@ export function computeEffectiveFareMetrics(
     | 'annualPassEnabled'
     | 'dayPassPrice'
     | 'fareModelPricing'
+    | 'concessionSettings'
   >,
   opts?: {
     isSandbox?: boolean;
@@ -440,8 +517,16 @@ export function computeEffectiveFareMetrics(
     transferRidershipMult = Math.max(0.96, Math.min(1.04, 1 + winDelta * 0.025));
   } else {
     const maxFree = Math.max(0, Math.min(5, Math.round(src.maxFreeTransfers ?? 0)));
-    transferDiscount = maxFree === 0 ? 1.0 : Math.max(0.75, 1.0 - maxFree * 0.052);
-    transferRidershipMult = 1 + maxFree * 0.012;
+    const expiryMode = src.transferCountExpiryMode ?? 'hours';
+    const expiryHours = Math.max(0.5, Math.min(24, src.transferCountExpiryHours ?? 3));
+    const expiryLeak =
+      maxFree === 0
+        ? 0
+        : expiryMode === 'never'
+        ? 0.032
+        : Math.max(0, (expiryHours - 3) * 0.0025);
+    transferDiscount = maxFree === 0 ? 1.0 : Math.max(0.72, 1.0 - maxFree * 0.052 - expiryLeak);
+    transferRidershipMult = 1 + maxFree * 0.012 + (expiryMode === 'never' && maxFree > 0 ? 0.01 : 0);
   }
 
   const regionalBonus = isZurichCoFareLocked(model) || src.regionalCoFare ? 1.012 : 1.0;
@@ -547,7 +632,20 @@ export function computeEffectiveFareMetrics(
       modelFare = fullFare;
       modelRidershipMult = 1.01 - Math.max(0, stats.avgExtraZones * extraFee - 1.15) * 0.034;
     }
+  } else if (model === 'custom') {
+    const cm = computeCustomFareMetrics(src, {
+      routeMode: opts?.routeMode,
+      zurichContext: opts?.zurichContext,
+    });
+    modelFare = cm.avgFare;
+    modelRidershipMult = cm.ridershipMult;
   }
+
+  const concFactors = computeConcessionSimFactors(
+    modelFare,
+    src.concessionSettings,
+    resolveConcessionRates(src.fareModelPricing?.[model], model)
+  );
 
   const ridershipMult =
     paymentRidershipMult *
@@ -556,10 +654,16 @@ export function computeEffectiveFareMetrics(
     transferRidershipMult *
     regionalBonus *
     priceElasticityMult *
-    modelRidershipMult;
+    modelRidershipMult *
+    concFactors.ridershipMult;
 
   const fareboxPerRide =
-    modelFare * transferDiscount * cardFeeDrag * capYieldMult * passYieldMult;
+    modelFare *
+    concFactors.avgFareMult *
+    transferDiscount *
+    cardFeeDrag *
+    capYieldMult *
+    passYieldMult;
   const passPerRide = avgPassPerRide * cardFeeDrag;
   const effectiveFarePerRide = fareboxPerRide + passPerRide;
 
@@ -612,11 +716,20 @@ export function applyFareSnapshotToGameState(
   meta: { label: string; revDeltaPct: number; paxDeltaPct: number; rushed?: boolean; applyRepPenalty?: boolean }
 ): void {
   const synced = syncComparableFaresOnSave(snap);
+  // On final Stamp, collapse Schrödinger's map: discard unselected zone cache permanently
+  if (synced.fareModelPricing.custom?.customConfig) {
+    synced.fareModelPricing.custom = {
+      ...synced.fareModelPricing.custom,
+      customConfig: collapseUnusedZoneCache(synced.fareModelPricing.custom.customConfig),
+    };
+  }
   gameState.activeFareModel = synced.activeFareModel;
   gameState.baseFare = synced.baseFare;
   gameState.transferPolicy = synced.transferPolicy;
   gameState.transferWindowMinutes = synced.transferWindowMinutes ?? 120;
   gameState.maxFreeTransfers = synced.maxFreeTransfers ?? 0;
+  gameState.transferCountExpiryMode = synced.transferCountExpiryMode ?? 'hours';
+  gameState.transferCountExpiryHours = Math.max(0.5, Math.min(24, Number((synced.transferCountExpiryHours ?? 3).toFixed(1))));
   gameState.regionalCoFare = isZurichCoFareLocked(synced.activeFareModel)
     ? true
     : synced.regionalCoFare;
@@ -636,6 +749,7 @@ export function applyFareSnapshotToGameState(
   gameState.tier2SpendThreshold = synced.tier2SpendThreshold ?? 150;
   gameState.tier2DiscountPct = synced.tier2DiscountPct ?? 50;
   gameState.fareTransitionNotice = synced.fareTransitionNotice;
+  gameState.concessionSettings = resolveConcessionSettings(synced.concessionSettings);
   gameState.fareModelPricing = synced.fareModelPricing;
   gameState.pendingFareChange = null;
 
@@ -646,13 +760,20 @@ export function applyFareSnapshotToGameState(
     }
   }
 
+  const customName =
+    synced.activeFareModel === 'custom'
+      ? (synced.fareModelPricing.custom?.customConfig?.name || '').trim() || undefined
+      : undefined;
+
   const entry: FareChangeLogEntry = {
     day: Math.max(1, Math.floor(gameState.day)),
-    label: meta.label,
+    label: customName ? customName : meta.label,
     modelId: synced.activeFareModel,
+    customName,
     revDeltaPct: meta.revDeltaPct,
     paxDeltaPct: meta.paxDeltaPct,
     rushed: meta.rushed,
+    snapshot: cloneSnapshot(synced),
   };
   gameState.fareChangeLog = [...(gameState.fareChangeLog || []), entry].slice(-30);
 }
@@ -660,16 +781,17 @@ export function applyFareSnapshotToGameState(
 export function summarizeDraftChanges(
   orig: FareNotebookSnapshot,
   draft: FareNotebookSnapshot
-): { changedKeys: string[]; tabDirty: Record<'general' | Batch1FareModelId, boolean>; label: string } {
+): { changedKeys: string[]; tabDirty: Record<'general' | Batch1FareModelId | 'custom', boolean>; label: string } {
   const keys: string[] = [];
   const general = new Set<string>();
-  const cityDirty: Record<Batch1FareModelId, boolean> = {
+  const cityDirty: Record<Batch1FareModelId | 'custom', boolean> = {
     toronto: false,
     sydney: false,
     dc: false,
     luxembourg: false,
     london: false,
     zurich: false,
+    custom: false,
   };
 
   if (orig.paymentMethods.cash !== draft.paymentMethods.cash) {
@@ -704,6 +826,14 @@ export function summarizeDraftChanges(
     keys.push('max_free_transfers');
     general.add('max_free_transfers');
   }
+  if ((orig.transferCountExpiryMode ?? 'hours') !== (draft.transferCountExpiryMode ?? 'hours')) {
+    keys.push('transfer_count_expiry');
+    general.add('transfer_count_expiry');
+  }
+  if (Math.abs((orig.transferCountExpiryHours ?? 3) - (draft.transferCountExpiryHours ?? 3)) > 0.04) {
+    keys.push('transfer_count_expiry');
+    general.add('transfer_count_expiry');
+  }
   if (orig.dayPassEnabled !== draft.dayPassEnabled) {
     keys.push('pass_day');
     general.add('pass_day');
@@ -724,22 +854,27 @@ export function summarizeDraftChanges(
     keys.push('notice_period');
     general.add('notice_period');
   }
+  if (!areConcessionSettingsEqual(orig.concessionSettings, draft.concessionSettings)) {
+    keys.push('concession_settings');
+    general.add('concession_settings');
+  }
 
   const activeId = (
     draft.activeFareModel === 'sydney' ||
     draft.activeFareModel === 'dc' ||
     draft.activeFareModel === 'luxembourg' ||
     draft.activeFareModel === 'london' ||
-    draft.activeFareModel === 'zurich'
+    draft.activeFareModel === 'zurich' ||
+    draft.activeFareModel === 'custom'
       ? draft.activeFareModel
       : 'toronto'
-  ) as Batch1FareModelId;
+  ) as Batch1FareModelId | 'custom';
   if (orig.activeFareModel !== draft.activeFareModel) {
     keys.push(`model_${activeId}`);
     cityDirty[activeId] = true;
   }
 
-  if (activeId !== 'luxembourg') {
+  if (activeId !== 'luxembourg' && activeId !== 'custom') {
     const pricePairs: [string, number, number][] = [
       [`${activeId}_base`, orig.baseFare, draft.baseFare],
       [`${activeId}_day`, orig.dayPassPrice, draft.dayPassPrice],
@@ -841,8 +976,50 @@ export function summarizeDraftChanges(
     cityDirty.zurich = true;
   }
 
+  for (const cid of BATCH1_CITY_IDS) {
+    if (cid === 'luxembourg') continue;
+    if (!areConcessionRatesEqual(orig.fareModelPricing[cid]?.concessions, draft.fareModelPricing[cid]?.concessions, cid)) {
+      keys.push(`${cid}_concessions`);
+      cityDirty[cid] = true;
+    }
+  }
+
+  const ocmp = orig.fareModelPricing.custom;
+  const dcmp = draft.fareModelPricing.custom;
+  if (!areCustomConfigsEqual(ocmp?.customConfig, dcmp?.customConfig)) {
+    keys.push('custom_config');
+    cityDirty.custom = true;
+  }
+  if (!areConcessionRatesEqual(ocmp?.concessions, dcmp?.concessions, 'custom')) {
+    keys.push('custom_concessions');
+    cityDirty.custom = true;
+  }
+  for (const k of [
+    'baseFare',
+    'dayPassPrice',
+    'weeklyPassPrice',
+    'monthlyPassPrice',
+    'annualPassPrice',
+    'fareCapValue',
+    'busMultiplier',
+    'streetcarMultiplier',
+    'lrtMultiplier',
+    'subwayMultiplier',
+    'perTileRate',
+    'peakSurchargePct',
+    'offPeakDiscountPct',
+  ] as const) {
+    if (Math.abs((ocmp?.[k] ?? 0) - (dcmp?.[k] ?? 0)) > 0.001) {
+      keys.push(`custom_${k}`);
+      cityDirty.custom = true;
+    }
+  }
+
+  const customLabel = (dcmp?.customConfig?.name || '').trim();
   const label =
-    orig.activeFareModel !== draft.activeFareModel
+    draft.activeFareModel === 'custom' && customLabel
+      ? customLabel
+      : orig.activeFareModel !== draft.activeFareModel
       ? `Switch to ${getModelLabel(draft.activeFareModel)}`
       : `${getModelLabel(draft.activeFareModel)} (${keys.length} edit${keys.length === 1 ? '' : 's'})`;
 
@@ -856,6 +1033,7 @@ export function summarizeDraftChanges(
       luxembourg: cityDirty.luxembourg,
       london: cityDirty.london,
       zurich: cityDirty.zurich,
+      custom: cityDirty.custom,
     },
     label,
   };

@@ -38,6 +38,9 @@ interface UtilityDrawerProps {
   onToggleShowAllStops: () => void;
   showStreetLabels: boolean;
   onToggleStreetLabels: () => void;
+  showRouteIdeas?: boolean;
+  hasPinnedRouteIdea?: boolean;
+  onToggleRouteIdeas?: () => void;
   inline?: boolean;
   collapsed?: boolean;
   onCollapsedChange?: (next: boolean) => void;
@@ -381,6 +384,9 @@ export const UtilityDrawer: React.FC<UtilityDrawerProps> = ({
   onToggleShowAllStops,
   showStreetLabels,
   onToggleStreetLabels,
+  showRouteIdeas = false,
+  hasPinnedRouteIdea = false,
+  onToggleRouteIdeas,
   inline = false,
   collapsed: controlledCollapsed,
   onCollapsedChange,
@@ -472,6 +478,8 @@ export const UtilityDrawer: React.FC<UtilityDrawerProps> = ({
     openSection === 'analytics' ||
     overlayMode !== 'none' ||
     showNeighbourhoods ||
+    showRouteIdeas ||
+    hasPinnedRouteIdea ||
     (hasFareZonesModel && showFareZones);
 
   return (
@@ -860,6 +868,37 @@ export const UtilityDrawer: React.FC<UtilityDrawerProps> = ({
               )}
             </div>
           </div>
+
+          {onToggleRouteIdeas && (
+            <div className="pt-2 border-t border-zinc-950/75">
+              <div
+                className="text-[10px] font-bold uppercase tracking-wider mb-1"
+                style={ENGRAVED_ON_GUNMETAL_STYLE}
+              >
+                Staff Planning
+              </div>
+              <HardSwitchKey
+                compact
+                active={showRouteIdeas || hasPinnedRouteIdea}
+                tone={showRouteIdeas ? 'amber' : 'frost'}
+                onClick={() => {
+                  if (!showRouteIdeas) setOpenSection(null);
+                  onToggleRouteIdeas();
+                }}
+                className="w-full justify-between px-2.5 py-1.5 text-left"
+              >
+                <div>
+                  <div className="text-[11px] font-bold leading-tight">Route Ideas</div>
+                  <div className="text-[9px] opacity-80 leading-tight font-normal">
+                    On-demand staff proposals
+                  </div>
+                </div>
+                <span className="text-[9.5px] font-lcd font-bold uppercase tracking-wider">
+                  {showRouteIdeas ? 'OPEN' : hasPinnedRouteIdea ? 'PIN' : 'VIEW'}
+                </span>
+              </HardSwitchKey>
+            </div>
+          )}
         </ConsolePlate>
       )}
 

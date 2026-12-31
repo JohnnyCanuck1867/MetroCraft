@@ -132,3 +132,115 @@ From: AISTUDIO_MOBILE
 
 ### Immediate Next Step
 - Visual check in FareCraft preview by pulling a couple of sample receipts to verify crinkle/sheen subtlety, roll-curl seam blending, and close button alignment near the serrated top edge.
+
+---
+
+## Current Session — Batch 7: FareCraft Batches A, B & C (`Beta 1.13.8`, `AISTUDIO_MOBILE`)
+
+### Added / Modified Files & Line Counts
+- **Batch A — Concessions:**
+  - `src/types/game.ts`: Added concession, custom fare config, and history snapshot types (`RiderGroupId`, `ConcessionUniversalSettings`, `ConcessionModelRates`, `CustomFareConfig`, `FareChangeLogEntry.customName` / `.snapshot`).
+  - `src/engine/fares/concessions.ts` *(NEW, `253` lines)*: Defaults, resolvers, age validation, fare calculation, simulation mix factors, and summary formatter.
+  - `src/components/governance/fares/FareGeneralPage.tsx`: Added universal **Age & Student Fares** block on Page 2.
+  - `src/components/governance/fares/FareCityPage.tsx`: Added compact **Concession Rates** strip on paid city pricing pages (Post-Sec shows `ID`).
+  - `src/components/governance/fares/FareSampleReceipt.tsx` (`631` lines): Added rider-group filter chips, concession line item/badge, and widened `tripLabels: string[]` (`grid-cols-4` for Custom's 8-slip deck).
+- **Batch B — `Custom` Builder, `Ideal`-Clip Receipts, Handwriting Chaos & ROYGBIV Tabs:**
+  - `src/engine/fares/customFare.ts` *(NEW, `601` lines)*: `Custom` defaults, 26-letter alliterative name generator (`rollSassySchemeName`), `collapseUnusedZoneCache` (clears discarded Rings/Grid cache on final Stamp), `customHasOverflowPage`, `validateCustomFareScheme`, `computeCustomFareMetrics`, and `buildCustomReceiptDeck`.
+  - `src/components/governance/fares/FareIdealClipReceipts.tsx` *(NEW, `365` lines)*: 1902 `Ideal` bowtie chrome wire clip with contact shadow/pinch dimple, stepped thermal slips labelled in charcoal Sharpie (`#23201e`), empty-clip state, ruled `TARIFF NAME` field in blue ink + `Roll` button, and inline conflict/warning fix actions.
+  - `src/components/governance/fares/FareCustomPage.tsx` *(NEW, `1,027` lines — **> 1,000 watch**)*: Collapsible greyed-out `PrintedClause` worksheet, dynamic 4/5-page layout, Schrödinger's Map (`Rings | Neighbourhoods`), and dual-clip `Sample Slips & Sign-Off` page.
+  - `src/components/governance/fares/FareInkFields.tsx` (`686` lines): Added deterministic `handJitterStyle` (+20% tilt/bounce/skew) and angled thicker red strike-through on edit-mode floats.
+  - `src/components/governance/fares/fareNotebookHelpers.ts` (`332` lines): Added dynamic `buildBookPages(draft)`, `'custom'` tab, dedicated `Slips` page on every paid city tab, eraser revert keys, and pastel ROYGBIV palette (`#EAC4C9` for Toronto; cream/manila for Help/General/History).
+  - `src/components/governance/fares/FareNotebookChrome.tsx` (`600` lines): Extended `tabDirty` for `'custom'`, updated Help (`#f4f0e6`) and History (`#e8dcc0`) tabs, exported `splitAgencyRoundelLines`.
+  - `src/engine/fareModels.ts` (`1,038` lines — **> 1,000 watch**): Re-exported `concessions`/`customFare`; wired snapshots, metrics, `collapseUnusedZoneCache` on stamp, `fareChangeLog` snapshot storage, and `summarizeDraftChanges`.
+- **Batch C — `History` Library Checkout Card Pocket:**
+  - `src/index.css` (`188` lines): Added `.font-typewriter` utility class.
+  - `src/components/governance/fares/FareHistoryCheckoutCard.tsx` *(NEW, `486` lines)*: Manila pocket sleeve (`~80%` page) with indigo-navy `#1e3a5f` agency roundel rubber stamp, faint grey roundel watermark on card stock, `MetroCraft / [Agency Name] / Fare Models` header, `Scheme | Date Applied (YY MM DD)` watermarked columns, typewriter entries starting from `01 | 01 | 01` (`Toronto — Flat`), `-2°` handheld pull-out skew, carbon-copy detail slip with `Load into Draft` (graceful message for pre-patch logs without `.snapshot`), and `PendingFareChange` `Void` strip.
+  - `src/components/governance/fares/FareNotebook.tsx` (`999` lines — **near 1,000 watch**): Wired dynamic `buildBookPages`, `FareCustomPage`, single-clip city `Slips` pages, Custom 8-slip deck in `FareSampleReceiptOverlay`, Custom stamp blockers, custom LCD title, and `FareHistoryCheckoutCard` (`Load into Draft`).
+
+### Verification Notes
+- `npm run build` (`compile_applet`): **PASS**
+- `tsc --noEmit` (`lint_applet`): **PASS** (0 errors)
+- Fixed 3 TS narrowing/type issues in `FareHistoryCheckoutCard.tsx` (`entry.modelId === 'custom'` inline narrowing, `per_board` transfer label, `summarizeCustomRecipeLine(snap)`).
+
+### Immediate Next Step
+- Visual check in FareCraft preview: test Concessions (`General` → city tabs → receipt rider chips), pastel ROYGBIV tabs (`#EAC4C9` Toronto + cream/manila anchors), `Custom` builder (dual `Ideal` clips, `Roll` tariff name, Schrödinger's map, dynamic 4↔5 pages, +20% handwriting jitter), and the `History` library checkout card (pull skew, roundel rubber stamp, tap row → `Load into Draft`).
+
+
+
+---
+
+## Batch 8 — History Checkout Card, Fixed Top Tabs & Notebook Declutter (`AISTUDIO_MOBILE`)
+
+### Disposition & Modified Files
+- **`FareHistoryCheckoutCard.tsx`** (`486` lines): Renamed `Fare Models` → `Fare History` and `Scheme` → centred `Model`; split right header lengthwise (`Date Applied` merged top row over crisp `YY | MM | DD` lower thirds); moved close `×` button to absolute top-right so long agency names fit; switched to a single sticky-header scroll container (`grid-cols-[minmax(0,1fr)_70px]`, hidden scrollbar) so header and full-length blank filler rows (`minLines = 12`) stay pixel-aligned; raised tucked manila sleeve (`h-[73%]`) so only the top header block peeks above the thumb notch (`h-[34%]` when pulled).
+- **`fareNotebookHelpers.ts`** (`348` lines): Split `General` into 3 calm pages; added dynamic `Conc.` sub-page before `Slips` on all 5 paid city tabs whenever any concession group is enabled; set `General` tab to charcoal grey (`#3f3f46`) with cream text (`#faf6ed`); added eraser revert for `transfer_count_expiry`.
+- **`FareNotebookChrome.tsx`** (`600` lines): Rebuilt `FareTopTabs` on a fixed 10-track CSS grid (`auto` `Help` + 8 equal-width slots + `auto` `History`) so tabs never shrink, grow, or collide; matched `Help` and `History` cream bookends (`#ece4d2`); honoured `tab.textColor` on closed-cover tabs; added scroll safety and header clearance to `FareQuickGuidePage`.
+- **`FareGeneralPage.tsx`** (`650` lines): Rewritten into 3 calm scrollable pages (`1 = Payments & Passes`, `2 = Transfers & Concessions` incl. `Hours` default `3` decimal / `Same Day` / `Never` count-based expiry backstop, `3 = Caps & Notice Period`); removed dead legacy history view.
+- **`FareCityPage.tsx`** (`1,168` lines — **> 1,000 watch**): Added `concessionsOnly` mode for dedicated per-city `Conc.` page; removed clipped inline `Concession Rates` block from pricing pages; added `overflow-y-auto` safety and `editMode` header clearance (`pr-[106px]`).
+- **`FareCustomPage.tsx`** (`1,027` lines — **> 1,000 watch**) & **`FareIdealClipReceipts.tsx`** (`365` lines): Added `editMode ? 'pr-[106px]' : 'pr-12'` header clearance.
+- **`FareNotebook.tsx`** (`1,030` lines — **> 1,000 watch**): Added `transferCountExpiryMode`/`Hours` sync deps; routed dynamic `Conc.` and `Slips` sub-pages on paid cities; shortened `Close Book` → `Close` and hid `Receipt` on `guide`, `general`, and `history`; applied `tab.textColor` on vertical right-edge tabs.
+- **`src/types/game.ts`** (`1,180` lines — **> 1,000 watch**), **`src/engine/fareModels.ts`** (`1,065` lines — **> 1,000 watch**), **`FareSampleReceipt.tsx`** (`645` lines): Added `transferCountExpiryMode`/`transferCountExpiryHours` state, metrics (`expiryLeak` + `+0.01` ridership bump on `never`), diff/revert wiring, and Toronto transfer receipt backstop sublabel.
+
+### Verification Notes
+- `npm run build` (`compile_applet`): **PASS**
+- `tsc --noEmit` (`lint_applet`): **PASS** (0 errors)
+
+### Immediate Next Step
+- Visual check on mobile: verify the taller tucked `History` sleeve, `Date Applied` / `YY | MM | DD` header and aligned full-length rows, fixed non-resizing top tabs with matching cream `Help`/`History` bookends and charcoal `General` tab, the 3 calm `General` pages (including `Hours / Same Day / Never` transfer expiry), and the dynamic per-city `Conc.` pages.
+
+- **Follow-up (Transfer Expiry Cleanup — `AISTUDIO_MOBILE`):** Removed `'same_day'` option from count-based transfer expiry backstop (keeping `'hours'` default `3` up to `24.0`, and `'never'`) across `src/types/game.ts` (`1,180` lines), `src/engine/fareModels.ts` (`1,060` lines), `FareGeneralPage.tsx` (`644` lines), and `FareSampleReceipt.tsx` (`640` lines).
+- **Follow-up (Cardstock Clip Band & Receipts Cleanup — `AISTUDIO_MOBILE`):** Grounded `IdealPaperClipSvg` (cropped `viewBox="0 8 60 50"` so only the front half wraps over the top edge) onto a full-width `CardstockClipBand` in both active and unused/empty states (`FareIdealClipReceipts.tsx`, `387` lines); removed old top-right edit-mode `Receipt` button & unused `Receipt` import (`FareNotebook.tsx`, `1,014` lines); renamed headers to `Sample Receipts` / `Sample Receipts & Sign-Off` (`FareNotebook.tsx`, `FareCustomPage.tsx`, `1,027` lines), footer page-turners `Slips` → `Examples` (`fareNotebookHelpers.ts`, `348` lines), and updated Quick Guide copy (`FareNotebookChrome.tsx`, `601` lines).
+- **Follow-up (`Custom` Static Checklist & Conditional Pages — `AISTUDIO_MOBILE`):** Replaced all 7 collapsible `PrintedClause` accordions with a calm static Page 1 **Base Fare + Optional Clauses Checklist** plus dynamic conditional worksheet pages (`short_hop`, `concessions`, `passes`, `modifiers` showing only checked Distance/Mode/Peak blocks, `zones`, and `receipts`). Added `CustomPageSection` & `getBookPageForCustomSection` (`fareNotebookHelpers.ts`, `384` lines); rewrote `FareCustomPage.tsx` (`925` lines, down from `1,028`, removed `ChevronDown`/`ChevronRight`/`openClause`); updated `FareNotebook.tsx` (`1,012` lines) to route by `section` and jump to `receipts` on Custom stamp blocker. `compile_applet` + `lint_applet`: **PASS** (0 errors).
+
+---
+
+## Batch 9 — Stapled `Custom` Mini-Booklet, Post-Save Expansion & Wording Consistency (`AISTUDIO_MOBILE`)
+
+### Disposition & Modified/New Files
+- **`FareCustomBooklet.tsx`** *(NEW, `219` lines)*: Corner-stapled staff mini-booklet overlaying **only** the open notebook body (`z-40`) so `FareTopBezel` (**Eraser**, **LCD**, **Wood Stamp**) stays uncovered and draggable (`FareFloatingDragTool` is `z-[120]`). Features fanned bottom-right sheet edges, diagonal top-left wire staple, quick `160ms` staple-pivot flip (`animate-booklet-next` / `animate-booklet-prev`), `Prev / Sheet X / Y / Next`, **`Back to Book`** close without saving, and an in-booklet `renderStampTarget()`.
+- **`src/index.css`** (`222` lines): Added `booklet-pivot-next` / `booklet-pivot-prev` (`160ms`, `transform-origin: 12px 10px`).
+- **`fareNotebookHelpers.ts`** (`399` lines): Exported `getCustomWorksheetSections(draft)` (shared by mini-booklet and post-save coiled chapter); updated `buildBookPages(draft, approvedActiveModel)` so `Custom` stays **2 pages** pre-approval (`Checklist` → `Examples`) and formally binds its selected worksheet pages into the coiled notebook once `approvedActiveModel === 'custom'`.
+- **`FareCustomPage.tsx`** (`969` lines): Page 1 header reads **`[Saved Name] — Custom`** post-save (view mode) or **`Custom Model`** otherwise; added separate **`Prepare this model`** checkbox + **`Open Booklet`** button; added `inBooklet` header padding (`pr-1` in booklet, `pr-12` in coiled book).
+- **`FareNotebook.tsx`** (`1,084` lines — **> 1,000 watch**): Added `customPrepared`, `customBookletOpen`, `bookletInitialSection` (`CustomPageSection | undefined`); mounted `FareCustomBooklet` inside the open notebook body; routes blocker focus into booklet or notebook `receipts` sheet; clears booklet state on approve/discard/close/tab change.
+- **`FareIdealClipReceipts.tsx`** (`381` lines): Moved required **`Model Name:`** + **`Roll`** line to **directly above the Stamp Approval Box** (edit mode only) and dropped all `"tariff"` wording.
+- **Consistency & Wording Cleanup:** Dropped `"tariff"` across `FareHistoryCheckoutCard.tsx` (`486` lines, `'Custom Model'`) and `farePresets.ts` (`'Single flat fare...'`); removed leftover `pr-[106px]` edit-mode padding and changed `"stamp seal to enact"` → `"stamp box to apply"` in `FareCityPage.tsx` (`1,168` lines — **> 1,000 watch**); unified `General` headings to `13.5px` and spelled out `"Adds a Concessions page on each paid city"` in `FareGeneralPage.tsx` (`644` lines).
+- **Follow-up (`Reduced Fares` Copy Swap — `AISTUDIO_MOBILE`):** Replaced user-facing `Concessions` / `Concession` / `Conc.` copy with `Reduced Fares` / `Reduced Fare` / `Reduced` across `fareNotebookHelpers.ts`, `FareGeneralPage.tsx`, `FareCityPage.tsx`, `FareCustomPage.tsx`, `FareSampleReceipt.tsx`, and `FareHistoryCheckoutCard.tsx`. `compile_applet` + `lint_applet`: **PASS** (0 errors).
+- **Follow-up (`Custom` Page 1 Zero-Scroll Grid — `AISTUDIO_MOBILE`):** Refactored `FareCustomPage.tsx` Page 1 checklist into a compact 2-column grid (with full-width `City Zones` row), dropped `overflow-y-auto` (`overflow-hidden`), and boxed `Prepare this model` full-width at the bottom so everything fits above the Stamp Box with zero scrollbar (`975` lines). `compile_applet` + `lint_applet`: **PASS** (0 errors).
+
+## Batch 10 — Advisory Route Suggestions (`Route Ideas`) & 120% Crush Load (`AISTUDIO_MOBILE`)
+
+### Disposition & Modified/New Files
+- **Crush Load `115%` → `120%` (all 3 spots):**
+  - `src/engine/simulation.ts` (`905` lines): `veh.loadPct` cap updated `1.15` → `1.2`.
+  - `src/engine/sim/simEconomyAndReputation.ts` (`723` lines): `actualRiders` hourly crush cap updated `maxHourlyCap * 1.15` → `1.2`.
+  - `src/components/TerminalOverlays.tsx` (`969` lines): Terminal `'Over Capacity'` cutoff updated `r > 1.15` → `r > 1.2`.
+- **Route Suggestions Types & Settings:**
+  - `src/types/game.ts` (`1,193` lines — **> 1,000 watch**): Added `RouteAdvisorModePref`, `RouteAdvisorLengthUnit`, `RouteAdvisorLayoutStyle`, `RouteAdvisorSettings`, and `AgencySettings.routeAdvisorSettings`.
+  - `src/types/specs.ts` (`653` lines): Added `DEFAULT_ROUTE_ADVISOR_SETTINGS` (`4` ideas, `auto`, `min` round-trip `75`, `either`) inside `DEFAULT_AGENCY_SETTINGS`.
+  - `src/utils/format.ts` (`311` lines): Sanitized/clamped `routeAdvisorSettings` inside `mergeAgencySettings`.
+  - `src/components/governance/SettingsTab.tsx` (`810` lines): Added **Route Suggestions** console module (`3–6` proposals, `Nbhd`/`Grid`/`Either`, `Auto`/`Bus`/`SC`/`LRT`/`Sub`, max length with `One-way km`/`mi` vs `Round-trip min` toggle & slider).
+- **Advisory Engine & Live Map Overlay:**
+  - `src/engine/routeRecommender.ts` *(NEW, `1,320` lines — **> 1,250 split-watch**; pure-move candidate later, no auto-split inside feature batch)*: Exports `STAFF_ROSTER` (Dave, Aaron, Pierre, Ivan, James, Kevin, Crystal, Ava, Glenda, Eileen, Denise, Stephanie), `ProtoRouteSuggestion`, `ProtoRouteBatch`, `generateProtoRouteBatch`, `isProtoRouteCovered`, `replaceCoveredProtoRoutes`. Implements road-tier legality (`noArtic`/`noStreetcar`), combined track + fleet cost, headway/fleet ceiling at 120% crush load, ~15% growth cushion, station/terminal/loop endpoint snapping, extensions/branches/upgrades/new lines, `N/A` crowding cutoff (`< 0.80`), rounded `±` numeric rider/revenue estimates, 1-in-25 wild-card (`over_ambitious` up to +10% length cap or `falling_short`, max 1/batch, equal odds), exact preferred-mode fallback disclaimer, and 60% completed-route coverage auto-replacement.
+  - `src/engine/render/renderProtoRouteOverlay.ts` *(NEW, `83` lines)*: Cased dashed advisory line (including station/loop entries), terminal rings only (no stop dots), dimmed slightly when pinned.
+  - `src/engine/render/renderUtils.ts` (`470` lines), `src/engine/renderer.ts` (`67` lines), `src/hooks/useAppSimulationLoop.ts` (`215` lines): Plumbed `protoRoutePreview` and `protoRoutePinned` into `renderMapCanvas`.
+- **Modal, Analytics Toggle & App Wiring:**
+  - `src/components/RouteSuggestionsModal.tsx` *(NEW, `458` lines)*: Self-contained gunmetal modal under map controls with clickable mini-map `<canvas>` insets (grouped `Neighbourhood`/`Grid` on `Either`), `Dice5` Refresh, `Pin` / Keep on map, disclaimer & auto-replaced banners, tabular `±` stats, and 4-metric scorecard (`POIs`, `Underserved`, `Crowd Relief` w/ `N/A`, `Future Growth`).
+  - `src/components/UtilityDrawer.tsx` (`919` lines): Added on-demand **Route Ideas** button inside `Analytics`.
+  - `src/App.tsx` (`1,152` lines — **> 1,000 watch**): Added cached `protoRouteBatch`, smooth camera pan/zoom on inset click, `Pin` state + dismissible pinned chip, and `routeCoverageSig` effect triggering 60% auto-replacement (auto-unpinning replaced items).
+
+### Verification
+- `compile_applet` (`npm run build`): **PASS**.
+- `lint_applet` (`tsc --noEmit`): **PASS** (0 errors).
+- Immediate next step: User visual/gameplay check of **Route Ideas** in `Analytics`, **Route Suggestions** in `Settings`, and `120%` crush load. Optional future pure-move split of `src/engine/routeRecommender.ts` (`1,320` lines) into pathfinding/scoring helpers if approved.
+
+## Batch 11 — Corridor-Based Route Naming (`AISTUDIO_MOBILE`)
+
+### Disposition & Modified Files
+- `src/engine/naming/facilityNaming.ts` (`597` lines): Added exported `suggestRouteName(gameState, path, mode, serviceType)`. Surface routes use the longest-stretch actual road (`>= 45%` of on-road tiles, road suffix stripped, directional suffix preserved) or else the dominant neighbourhood; subways/off-road rail score the highest-tier city street within a 10-tile radius (or a directly served major landmark like Airport/University), falling back to dominant neighbourhood; preserves `EXPRESS` / `Overnight` suffixes.
+- `src/hooks/useRouteBuilder.ts` (`627` lines): Replaced `startPt.y - endPt.x` route naming with `suggestRouteName(st, finalPath, tool.mode, serviceType)` and updated branches to retain `trunk.name` verbatim (no parenthetical street suffix).
+- Note: Original **Batch 1** (street uniqueness, station naming, expandable phases, cutaway polish) was already completed earlier in this streak.
+
+### Verification
+- `compile_applet` (`npm run build`): **PASS**.
+- `lint_applet` (`tsc --noEmit`): **PASS** (0 errors).
+- Immediate next step: User visual/gameplay check of new default route names; confirm whether to inspect and plan the queued **loop track deletion + missing half-tile straight exit stub out of station** item next.

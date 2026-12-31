@@ -11,6 +11,7 @@ import {
 } from './render/renderUtils';
 import { renderLondonRingPreview } from './render/renderLondonRingPreview';
 import { renderZurichZonePreview } from './render/renderZurichZonePreview';
+import { renderProtoRouteOverlay } from './render/renderProtoRouteOverlay';
 import { renderNeighbourhoods } from './render/renderNeighbourhoods';
 import { renderWorldBase } from './render/renderWorldBase';
 
@@ -60,6 +61,7 @@ export function renderMapCanvas(
   renderRoutesAndFleet(ctx, gameState, cam, opts, bounds);
   renderLondonRingPreview(ctx, opts.londonRingPreview, cam.zoom);
   renderZurichZonePreview(ctx, gameState, opts.zurichZonePreview, cam.zoom);
+  renderProtoRouteOverlay(ctx, opts.protoRoutePreview, cam.zoom, Boolean(opts.protoRoutePinned));
 
   ctx.restore();
 }
