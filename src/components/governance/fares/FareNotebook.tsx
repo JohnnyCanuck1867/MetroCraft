@@ -13,49 +13,46 @@ import {
   getLondonZoneCenter,
   getModelLabel,
   getZurichCoreWardId,
-  hasAnyConcessionEnabled,
   isLuxNoticeLocked,
   isZurichCoFareLocked,
   normalizeLondonRadii,
   normalizeZurichAssignments,
   normalizeZurichPremiumZones,
   projectFareImpact,
-  resolveConcessionSettings,
   resolveModelPricing,
   snapshotFromGameState,
   summarizeDraftChanges,
   validateCustomFareScheme,
 } from '../../../engine/fareModels';
-import { FareGeneralPage } from './FareGeneralPage';
-import { FareCityPage, renderRectangularStampImprint } from './FareCityPage';
-import { FareCustomPage } from './FareCustomPage';
 import { FareCustomBooklet } from './FareCustomBooklet';
-import { FareClippedReceiptPage } from './FareIdealClipReceipts';
-import { FareHistoryCheckoutCard } from './FareHistoryCheckoutCard';
-import { BluePenSvg } from './FareToolArt';
 import { FarePageFooter, PendingPreviewContext } from './FareInkFields';
 import { FaresPolicyPatch } from '../FaresTab';
 import {
   CustomPageSection,
   DragToolState,
-  NOTEBOOK_TABS,
   NotebookTabId,
   activateCityModelOnDraft,
   buildBookPages,
   getBookPageForCustomSection,
   getBookPageForTab,
   getCustomWorksheetSections,
-  getTabOrderIndex,
   revertFareSnapshotField,
 } from './fareNotebookHelpers';
 import {
   FareClosedCover,
   FareFloatingDragTool,
   FarePageWatermark,
-  FareQuickGuidePage,
   FareTopBezel,
   FareTopTabs,
 } from './FareNotebookChrome';
+import {
+  FareCancelDropStrip,
+  FareNotebookCoilSpine,
+  FareNotebookPageContent,
+  FareRightEdgeTabs,
+  FareStampApprovalBox,
+  FareUnsavedDraftModal,
+} from './FareNotebookPages';
 import {
   FareSampleReceiptOverlay,
   computeSampleReceipt,
@@ -455,14 +452,50 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && editMode) {
-        if (hasUnsaved) setShowCancelConfirm(true);
-        else setEditMode(false);
+      const target = e.target as HTMLElement | null;
+      const isTyping = Boolean(
+        target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
+      );
+
+      if (e.key === 'Escape') {
+        if (showReceipt) {
+          e.preventDefault();
+          e.stopPropagation();
+          setShowReceipt(false);
+          return;
+        }
+        if (customBookletOpen) return;
+        if (showCancelConfirm) {
+          e.preventDefault();
+          e.stopPropagation();
+          setShowCancelConfirm(false);
+          return;
+        }
+        if (editMode) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (hasUnsaved) setShowCancelConfirm(true);
+          else setEditMode(false);
+        }
+        return;
+      }
+
+      if (!isOpen || isTyping || customBookletOpen || showReceipt || showCancelConfirm) return;
+      if (e.key === 'ArrowLeft') {
+        if (safeBookPage > 1) {
+          e.preventDefault();
+          setBookPage((p) => Math.max(1, p - 1));
+        }
+      } else if (e.key === 'ArrowRight') {
+        if (safeBookPage < maxBookPage) {
+          e.preventDefault();
+          setBookPage((p) => Math.min(maxBookPage, p + 1));
+        }
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [editMode, hasUnsaved]);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [customBookletOpen, editMode, hasUnsaved, isOpen, maxBookPage, safeBookPage, showCancelConfirm, showReceipt]);
 
   const startToolDrag = (tool: 'eraser' | 'stamp', e: React.PointerEvent) => {
     if (tool === 'stamp' && !hasUnsaved) return;
@@ -504,63 +537,19 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
   // Dynamic open-book left page stack thickness: grows thicker deeper in the book (2px -> 14px)
   const leftStackWidthPx = Math.round(2 + ((safeBookPage - 1) / Math.max(1, maxBookPage - 1)) * 12);
 
-  // Fixed-size rectangular approval box matching the wooden stamp's stamping face
-  // When a future plan is pending in view mode, acts as "Show changes as of [date]" / "Back to current fares" toggle
-  const renderStampTarget = () => {
-    const canTogglePending = !editMode && Boolean(pending);
-    return (
-      <div className="pt-1 pb-1 flex justify-center shrink-0">
-        <button
-          type="button"
-          data-stamp-target="true"
-          disabled={!hasUnsaved && !canTogglePending}
-          onClick={() => {
-            if (editMode && hasUnsaved) {
-              approveWithStamp();
-            } else if (canTogglePending) {
-              setShowPendingPreview((v) => !v);
-            }
-          }}
-          className={`relative w-[206px] h-[34px] px-2 border-2 rounded-[2px] flex flex-col items-center justify-center leading-none transition-all ${
-            canTogglePending && showPendingPreview
-              ? 'border-[#15803d] bg-[#15803d] text-[#f0fdf4] cursor-pointer hover:bg-[#166534]'
-              : canTogglePending
-              ? 'border-[#15803d] border-dashed bg-[#f0fdf4]/75 hover:bg-[#dcfce7]/85 text-[#166534] cursor-pointer'
-              : stampArmed && hasUnsaved
-              ? 'border-[#15803d] border-dashed bg-[#dcfce7]/85 ring-2 ring-[#15803d]/40 cursor-pointer'
-              : hasUnsaved
-              ? 'border-[#15803d]/85 border-dashed bg-[#f0fdf4]/65 hover:bg-[#dcfce7]/70 cursor-pointer'
-              : 'border-stone-400/65 border-dashed bg-transparent cursor-default'
-          }`}
-        >
-          {canTogglePending && showPendingPreview ? (
-            <span className="text-[8.5px] font-extrabold uppercase tracking-[0.09em] whitespace-nowrap">
-              Back to current fares
-            </span>
-          ) : canTogglePending && pending ? (
-            <>
-              <span className="text-[8.5px] font-extrabold uppercase tracking-[0.08em] whitespace-nowrap">
-                Show changes as of {formatGameDateShort(pending.effectiveDay)}
-              </span>
-              <span className="text-[6.8px] font-bold opacity-80 mt-[2px] whitespace-nowrap">
-                Green ink preview · tap pen to amend
-              </span>
-            </>
-          ) : stampedMark && !hasUnsaved ? (
-            renderRectangularStampImprint(stampedMark.effectiveDay)
-          ) : hasUnsaved ? (
-            <span className="text-[8.5px] font-extrabold uppercase tracking-[0.11em] text-[#166534] whitespace-nowrap">
-              Stamp Here · Eff. {formatGameDateShort(effPreview.effectiveDay)}
-            </span>
-          ) : (
-            <span className="text-[8px] font-extrabold uppercase tracking-[0.14em] text-stone-400 whitespace-nowrap">
-              Stamp Approval Box
-            </span>
-          )}
-        </button>
-      </div>
-    );
-  };
+  const renderStampTarget = () => (
+    <FareStampApprovalBox
+      editMode={editMode}
+      hasUnsaved={hasUnsaved}
+      stampArmed={stampArmed}
+      pending={pending}
+      showPendingPreview={showPendingPreview}
+      stampedMark={stampedMark}
+      effectiveDayPreview={effPreview.effectiveDay}
+      onApproveWithStamp={approveWithStamp}
+      onTogglePendingPreview={() => setShowPendingPreview((v) => !v)}
+    />
+  );
 
   const buildLondonPreview = () => {
     const origLon = resolveModelPricing(orig, 'london');
@@ -605,174 +594,46 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
     });
   };
 
-  const renderPageContent = () => {
-    if (activeTab === 'guide') return <FareQuickGuidePage subPage={activeSubPage} />;
-
-    if (activeTab === 'history') {
-      return (
-        <FareHistoryCheckoutCard
-          agencyName={gameState.agencyName}
-          currentDay={gameState.day}
-          currentSnapshot={orig}
-          pendingFareChange={gameState.pendingFareChange}
-          fareChangeLog={gameState.fareChangeLog}
-          onCancelPending={() => {
-            gameState.pendingFareChange = null;
-            setShowPendingPreview(false);
-            onUpdatePolicies({});
-            onToast?.('Scheduled fare change voided.');
-          }}
-          onLoadSnapshotIntoDraft={(snapshot, entry) => {
-            const fresh = snapshotFromGameState(gameState);
-            const cloned = cloneSnapshot(snapshot);
-            if (!editMode) setOrig(fresh);
-            setDraft(cloned);
-            setEditMode(true);
-            setShowPendingPreview(false);
-            setStampArmed(false);
-            setShowCancelConfirm(false);
-            const nextPages = buildBookPages(cloned);
-            setBookPage(getBookPageForTab(cloned.activeFareModel, 1, nextPages));
-            const label = entry.customName || getModelLabel(entry.modelId);
-            onToast?.(`Loaded "${label}" into draft — review & stamp to apply.`);
-          }}
-        />
-      );
-    }
-
-    if (activeTab === 'general') {
-      return (
-        <FareGeneralPage
-          page={activeSubPage}
-          currentDay={gameState.day}
-          orig={orig}
-          draft={displayDraft}
-          editMode={editMode}
-          flashKey={flashKey}
-          pendingFareChange={gameState.pendingFareChange}
-          fareChangeLog={gameState.fareChangeLog}
-          onUpdateDraft={(fn) => setDraft(fn)}
-          onCancelPending={() => {
-            gameState.pendingFareChange = null;
-            setShowPendingPreview(false);
-            onUpdatePolicies({});
-            onToast?.('Scheduled fare change voided.');
-          }}
-        />
-      );
-    }
-
-    if (activeTab === 'custom') {
-      return (
-        <FareCustomPage
-          gameState={gameState}
-          section={currentSlot.customSection || 'checklist'}
-          modelPrepared={customPrepared}
-          bookletSheetCount={customWorksheetSections.length}
-          onTogglePrepare={() => {
-            if (!customPrepared) {
-              setCustomPrepared(true);
-              setBookletInitialSection(customWorksheetSections[0] || 'receipts');
-              setCustomBookletOpen(true);
-              onToast?.('Staff prepped your stapled model booklet.');
-            } else {
-              setCustomPrepared(false);
-              setCustomBookletOpen(false);
-            }
-          }}
-          onOpenBooklet={() => {
-            setCustomPrepared(true);
-            setBookletInitialSection(customWorksheetSections[0] || 'receipts');
-            setCustomBookletOpen(true);
-          }}
-          orig={orig}
-          draft={displayDraft}
-          editMode={editMode}
-          flashKey={flashKey}
-          riderGroup={receiptRiderGroup}
-          onUpdateDraft={(fn) => setDraft(fn)}
-          onPullReceiptSlip={(idx) => openSampleReceipt(idx)}
-          onPreviewLondonMap={buildLondonPreview}
-          onPreviewZurichMap={buildZurichPreview}
-          showLondonRingOverlay={showLondonRingOverlay}
-          onToggleLondonRingOverlay={onToggleLondonRingOverlay}
-          showZurichZoneOverlay={showZurichZoneOverlay}
-          onToggleZurichZoneOverlay={onToggleZurichZoneOverlay}
-          onNotify={onToast}
-        />
-      );
-    }
-
-    // Dynamic Concessions + Ideal-clip receipt sheets for every paid city tab
-    const concOn = hasAnyConcessionEnabled(resolveConcessionSettings(displayDraft.concessionSettings));
-    const hasMap = activeTab === 'london' || activeTab === 'zurich';
-    const concSubPage = concOn ? (hasMap ? 4 : 3) : -1;
-    const citySlipSubPage = (hasMap ? 4 : 3) + (concOn ? 1 : 0);
-
-    if (activeTab !== 'luxembourg' && activeSubPage === concSubPage) {
-      return (
-        <FareCityPage
-          gameState={gameState}
-          modelId={activeTab}
-          page={activeSubPage}
-          concessionsOnly
-          orig={orig}
-          draft={displayDraft}
-          editMode={editMode}
-          flashKey={flashKey}
-          onActivateModel={handleActivateCityModel}
-          onUpdateDraft={(fn) => setDraft(fn)}
-          onNotify={onToast}
-        />
-      );
-    }
-
-    if (activeTab !== 'luxembourg' && activeSubPage === citySlipSubPage) {
-      const isActiveOrDraft =
-        editMode || orig.activeFareModel === activeTab || displayDraft.activeFareModel === activeTab;
-      const slips = isActiveOrDraft
-        ? [0, 1, 2].map((i) => {
-            const s = computeSampleReceipt(displayDraft, gameState, i, activeTab, receiptRiderGroup);
-            return { ...s, tabLabel: s.tabLabel || s.tripLabels[i] || `Trip ${i + 1}` };
-          })
-        : [];
-      return (
-        <FareClippedReceiptPage
-          title={`${getModelLabel(activeTab)} · Sample Receipts`}
-          isActiveOrDraft={isActiveOrDraft}
-          slips={slips}
-          editMode={editMode}
-          onPullSlip={(idx) => openSampleReceipt(idx)}
-        />
-      );
-    }
-
-    return (
-      <FareCityPage
-        gameState={gameState}
-        modelId={activeTab}
-        page={activeSubPage}
-        orig={orig}
-        draft={displayDraft}
-        editMode={editMode}
-        flashKey={flashKey}
-        onActivateModel={handleActivateCityModel}
-        onUpdateDraft={(fn) => setDraft(fn)}
-        onPreviewLondonMap={buildLondonPreview}
-        onPreviewZurichMap={buildZurichPreview}
-        showLondonRingOverlay={showLondonRingOverlay}
-        onToggleLondonRingOverlay={onToggleLondonRingOverlay}
-        showZurichZoneOverlay={showZurichZoneOverlay}
-        onToggleZurichZoneOverlay={onToggleZurichZoneOverlay}
-        onNotify={onToast}
-      />
-    );
-  };
+  const renderPageContent = () => (
+    <FareNotebookPageContent
+      gameState={gameState}
+      activeTab={activeTab}
+      activeSubPage={activeSubPage}
+      currentSlot={currentSlot}
+      orig={orig}
+      displayDraft={displayDraft}
+      editMode={editMode}
+      flashKey={flashKey}
+      customPrepared={customPrepared}
+      customWorksheetSections={customWorksheetSections}
+      receiptRiderGroup={receiptRiderGroup}
+      showLondonRingOverlay={showLondonRingOverlay}
+      showZurichZoneOverlay={showZurichZoneOverlay}
+      onUpdatePolicies={onUpdatePolicies}
+      onToast={onToast}
+      onSetOrig={setOrig}
+      onSetDraft={setDraft}
+      onSetEditMode={setEditMode}
+      onSetShowPendingPreview={setShowPendingPreview}
+      onSetStampArmed={setStampArmed}
+      onSetShowCancelConfirm={setShowCancelConfirm}
+      onSetBookPage={setBookPage}
+      onSetCustomPrepared={setCustomPrepared}
+      onSetCustomBookletOpen={setCustomBookletOpen}
+      onSetBookletInitialSection={setBookletInitialSection}
+      onOpenSampleReceipt={openSampleReceipt}
+      onActivateCityModel={handleActivateCityModel}
+      onBuildLondonPreview={buildLondonPreview}
+      onBuildZurichPreview={buildZurichPreview}
+      onToggleLondonRingOverlay={onToggleLondonRingOverlay}
+      onToggleZurichZoneOverlay={onToggleZurichZoneOverlay}
+    />
+  );
 
   const coils = Array.from({ length: 12 }, (_, i) => i);
 
   return (
-    <div className="relative space-y-2 select-none">
+    <div className="relative w-full max-w-[440px] md:max-w-[468px] mx-auto space-y-2 select-none">
       <FareTopBezel
         editMode={editMode}
         hasUnsaved={hasUnsaved}
@@ -792,21 +653,12 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
 
       {/* Cancel-draft drop strip (visible while dragging eraser) */}
       {dragTool?.tool === 'eraser' && (
-        <div
-          data-cancel-drop="true"
-          className={`rounded-lg border-2 border-dashed py-1 text-center text-[10px] font-extrabold uppercase tracking-wider transition-colors ${
-            dragTool.overCancelZone
-              ? 'border-pink-400 bg-pink-500/30 text-pink-100'
-              : 'border-pink-300/60 bg-slate-900/80 text-pink-200'
-          }`}
-        >
-          Drop Eraser Here to Cancel Draft
-        </div>
+        <FareCancelDropStrip overCancelZone={dragTool.overCancelZone} />
       )}
 
       {/* NOTEBOOK BODY: Closed Cover OR Open Coiled Pages */}
       {!isOpen ? (
-        <div className="pt-1">
+        <div className="pt-2.5 mx-auto w-full max-w-[356px] md:max-w-[372px]">
           <FareTopTabs
             closed
             activeTab={activeTab}
@@ -820,69 +672,21 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
           />
         </div>
       ) : (
-        <div className="pt-1">
+        <div className="pt-2.5">
           <FareTopTabs
             activeTab={activeTab}
             tabDirty={summary.tabDirty}
             onOpenToTab={openToTab}
           />
           <div className="relative flex items-stretch pr-[27px] sm:pr-[31px]">
-            {/* LEFT OPEN-BOOK BACKSIDE PAGE STACK (grows progressively thicker deeper in book) */}
-            <div
-              className="shrink-0 rounded-l-[3px] border border-r-0 border-stone-700/90 shadow-[-3px_6px_12px_rgba(0,0,0,0.4)] transition-[width] duration-200"
-              style={{
-                width: `${leftStackWidthPx}px`,
-                background:
-                  'repeating-linear-gradient(90deg, #e7e1d3 0px, #e7e1d3 1px, #cdc5b4 2px), linear-gradient(90deg, #d8d1c2 0%, #f1ece0 100%)',
-              }}
-              aria-hidden="true"
+            <FareNotebookCoilSpine
+              coils={coils}
+              leftStackWidthPx={leftStackWidthPx}
+              editMode={editMode}
+              hasPending={Boolean(pending)}
+              penJiggle={penJiggle}
+              onTogglePen={handleTogglePen}
             />
-
-            {/* LEFT SPIRAL COIL + Blue BIC Pen slid BEHIND coils (disappears while editing!) */}
-            <div className="relative w-5 shrink-0 -mx-2 z-20 flex flex-col justify-evenly py-2.5">
-              {!editMode ? (
-                <button
-                  key={`pen-${penJiggle.nonce}`}
-                  type="button"
-                  onClick={handleTogglePen}
-                  aria-label="Pick up blue pen to edit fare book"
-                  title={
-                    pending
-                      ? 'Tap pen to amend the pending fare plan'
-                      : 'Tap pen to amend fares'
-                  }
-                  className={`absolute left-1/2 -translate-x-1/2 -top-[22px] bottom-3 w-[20px] z-10 flex items-stretch justify-center cursor-pointer drop-shadow-[0_3px_5px_rgba(0,0,0,0.58)] ${
-                    penJiggle.level > 0
-                      ? `animate-pen-jiggle-${penJiggle.level}`
-                      : 'transition-transform hover:-translate-y-1'
-                  }`}
-                >
-                  <BluePenSvg className="w-[18px] h-full" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleTogglePen}
-                  aria-label="Put blue pen back in coil"
-                  title="Tap here to return pen & exit edit mode"
-                  className="absolute left-1/2 -translate-x-1/2 top-1 w-4 h-7 z-30 rounded-sm border border-dashed border-[#60a5fa]/85 bg-[#1d4ed8]/25 cursor-pointer hover:bg-[#1d4ed8]/40"
-                />
-              )}
-
-              {/* Metal wire coil rings crossing IN FRONT of pen barrel (z-20) */}
-              <div className="relative z-20 flex-1 flex flex-col justify-evenly pointer-events-none">
-                {coils.map((c) => (
-                  <div
-                    key={c}
-                    className="h-[7px] rounded-full border border-zinc-950"
-                    style={{
-                      background: 'linear-gradient(180deg, #f1f5f9 0%, #64748b 48%, #1e293b 100%)',
-                      boxShadow: '0 2px 3px rgba(0,0,0,0.58)',
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
 
             {/* RIGHT OPEN PRINTED PAPER SHEET — strictly fixed height, zero resizing */}
             <div
@@ -910,9 +714,10 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
                       setIsOpen(false);
                     }
                   }}
-                  className="text-[8.5px] font-mono-num uppercase tracking-wider text-stone-500 hover:text-stone-900 underline whitespace-nowrap cursor-pointer"
+                  className="text-[8.5px] sm:text-[9px] font-mono-num uppercase tracking-wider text-stone-500 hover:text-stone-900 underline whitespace-nowrap cursor-pointer"
+                  title="Close to notebook cover"
                 >
-                  Close
+                  Cover
                 </button>
               </div>
 
@@ -951,73 +756,20 @@ export const FareNotebook: React.FC<FareNotebookProps> = ({
 
               {/* Unsaved draft confirmation slip */}
               {showCancelConfirm && (
-                <div className="absolute inset-0 bg-stone-950/45 flex items-center justify-center p-4 rounded-r-[4px] z-30">
-                  <div className="w-full max-w-[250px] bg-[#faf6ed] border-2 border-stone-900 shadow-[0_12px_28px_rgba(0,0,0,0.5)] p-3 space-y-2 text-stone-900">
-                    <div className="text-[10.5px] font-extrabold uppercase tracking-wider border-b border-stone-700 pb-1">
-                      Unsaved Blue-Ink Draft
-                    </div>
-                    <p className="text-[10.5px] leading-snug text-stone-700">
-                      You have <strong>{summary.changedKeys.length}</strong> unapproved edit
-                      {summary.changedKeys.length === 1 ? '' : 's'}. Keep editing or discard?
-                    </p>
-                    <div className="grid grid-cols-2 gap-2 pt-0.5">
-                      <button
-                        type="button"
-                        onClick={() => setShowCancelConfirm(false)}
-                        className="py-1 border border-stone-800 bg-white text-[10px] font-extrabold uppercase cursor-pointer hover:bg-stone-100"
-                      >
-                        Keep Editing
-                      </button>
-                      <button
-                        type="button"
-                        onClick={discardDraftAndExitEdit}
-                        className="py-1 border border-[#b91c1c] bg-[#b91c1c] text-white text-[10px] font-extrabold uppercase cursor-pointer hover:bg-[#991b1b]"
-                      >
-                        Discard
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                <FareUnsavedDraftModal
+                  changedCount={summary.changedKeys.length}
+                  onKeepEditing={() => setShowCancelConfirm(false)}
+                  onDiscard={discardDraftAndExitEdit}
+                />
               )}
             </div>
 
             {/* RIGHT-EDGE PROTRUDING VERTICAL TABS (7 fixed physical slots; flipped-past slots stay empty) */}
-            <div className="absolute right-0 top-2 bottom-2 w-[27px] sm:w-[31px] flex flex-col gap-1 z-20 pointer-events-none">
-              {NOTEBOOK_TABS.map((tab, i) => {
-                if (i < getTabOrderIndex(activeTab)) {
-                  return <div key={tab.id} className="flex-1" aria-hidden="true" />;
-                }
-                const isActive = tab.id === activeTab;
-                const tabDirty = summary.tabDirty[tab.id as 'general' | Batch1FareModelId | 'custom'];
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => openToTab(tab.id, 1)}
-                    className={`pointer-events-auto relative flex-1 rounded-r-md border border-l-0 flex items-center justify-center cursor-pointer transition-transform ${
-                      isActive
-                        ? 'border-stone-800 opacity-100 -ml-[1px] shadow-[3px_2px_6px_rgba(0,0,0,0.48)] z-10'
-                        : 'border-stone-700/80 opacity-90 hover:opacity-100 hover:translate-x-0.5 shadow-[2px_2px_5px_rgba(0,0,0,0.4)]'
-                    }`}
-                    style={{
-                      background: tab.tint,
-                      color: tab.textColor || '#1c1917',
-                      writingMode: 'vertical-rl',
-                    }}
-                  >
-                    <span className="text-[8.5px] font-extrabold tracking-tight leading-none py-0.5">
-                      {tab.label}
-                    </span>
-                    {tabDirty && (
-                      <span
-                        className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#1d4ed8] ring-1 ring-white"
-                        title="Unsaved changes on this tab"
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+            <FareRightEdgeTabs
+              activeTab={activeTab}
+              tabDirty={summary.tabDirty}
+              onOpenToTab={openToTab}
+            />
 
             {/* Separate corner-stapled Custom mini-booklet overlaying ONLY the open notebook body */}
             {customBookletOpen && (

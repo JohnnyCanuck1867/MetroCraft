@@ -3,7 +3,8 @@ import {
   TILE_SIZE,
   isConcessionRoadTier,
 } from '../../types/game';
-import { classifyRegionalCrossings, idxOf, inBounds, mulberry32 } from '../city/genHelpers';
+import { idxOf, inBounds, mulberry32 } from '../city/genHelpers';
+import { classifyRegionalCrossings } from '../city/roadAndCrossingHelpers';
 import {
   applyTimedReputationRoll,
   ensureRedevelopmentScheduled,

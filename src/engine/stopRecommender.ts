@@ -12,7 +12,7 @@ import { idxOf, inBounds } from './cityGenerator';
 import {
   isNearAtGradeRegionalCrossing,
   isOnRegionalRailCrossingTile,
-} from './city/genHelpers';
+} from './city/roadAndCrossingHelpers';
 import {
   getArterialTwinTile,
   getStreetIntersectionName,

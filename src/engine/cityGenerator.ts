@@ -26,13 +26,13 @@ import { finalizeSingleRunwayServiceFences } from './city/airportParkwayStubs';
 import { createCorridorManifest, realizeCorridorManifest } from './city/corridorManifest';
 import {
   CityGridBuffers,
-  classifyRegionalCrossings,
   computeCityPopulation,
   computeWaterFerryPath,
   idxOf,
   inBounds,
   mulberry32,
 } from './city/genHelpers';
+import { classifyRegionalCrossings } from './city/roadAndCrossingHelpers';
 import {
   placeBeachesMarinaAndIslandLife,
   placeLakeshoreMarina,

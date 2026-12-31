@@ -16,13 +16,13 @@ import type { CorridorManifest } from './corridorManifest';
 import {
   BFS_DIRS,
   CityGridBuffers,
-  cleanDividedArterialPairsAndTransitions,
   idxOf,
   inBounds,
   markAxis,
   pruneDeadEndStreets,
   recomputeSurfaceRoadAxes,
 } from './genHelpers';
+import { cleanDividedArterialPairsAndTransitions } from './roadAndCrossingHelpers';
 import {
   MASK_CLEARWAY,
   MASK_MACRO_HARD,

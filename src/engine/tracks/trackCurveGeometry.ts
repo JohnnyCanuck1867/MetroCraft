@@ -1,7 +1,5 @@
 import {
   DIRS_4,
-  GRID_H,
-  GRID_W,
   GameState,
   KM_PER_TILE,
   TrackSubLeg,
@@ -103,10 +101,6 @@ export function getAnchorConstraint(
   mode: TransitMode
 ): AnchorConstraint | null {
   // 1. Check 3x1 Station Platform ends & abutting short-edge tiles across ALL rail tiers (+1 to -3)
-  const hasCompatibleTrackAt = gameState.tracks.some(
-    (tr) => tr.x === tx && tr.y === ty && tr.tier === tier && isTrackCompatibleWithMode(tr, mode)
-  );
-
   for (const stn of gameState.stations) {
     for (const plat of stn.platforms || []) {
       if (plat.tier !== tier || plat.tiles.length < 2) continue;
@@ -150,32 +144,31 @@ export function getAnchorConstraint(
         };
       }
 
-      // Auto-affix when tapping the open tile immediately abutting a platform short side (never long sides)
-      if (!hasCompatibleTrackAt) {
-        for (const endIdx of [0, plat.tiles.length - 1]) {
-          const endTile = plat.tiles[endIdx];
-          const outDx = Math.sign(endTile.x - mid.x);
-          const outDy = Math.sign(endTile.y - mid.y);
-          if (tx === endTile.x + outDx && ty === endTile.y + outDy) {
-            return {
-              x: tx,
-              y: ty,
-              tangent: normalizeVec(outDx, outDy),
-              bidirectional: false,
-              isStationEnd: true,
-              isAbuttingStationShortEdge: true,
-              attachedPlatTile: { x: endTile.x, y: endTile.y },
-              affixEdgePt: {
-                x: endTile.x + 0.5 + outDx * 0.44,
-                y: endTile.y + 0.5 + outDy * 0.44,
-              },
-              throatPt: {
-                x: endTile.x + 0.5 + outDx * 0.95,
-                y: endTile.y + 0.5 + outDy * 0.95,
-              },
-              stationName: stn.name,
-            };
-          }
+      // Auto-affix when tapping the open tile immediately abutting a platform short side (never long sides),
+      // even if a compatible track stub already touches that tile.
+      for (const endIdx of [0, plat.tiles.length - 1]) {
+        const endTile = plat.tiles[endIdx];
+        const outDx = Math.sign(endTile.x - mid.x);
+        const outDy = Math.sign(endTile.y - mid.y);
+        if (tx === endTile.x + outDx && ty === endTile.y + outDy) {
+          return {
+            x: tx,
+            y: ty,
+            tangent: normalizeVec(outDx, outDy),
+            bidirectional: false,
+            isStationEnd: true,
+            isAbuttingStationShortEdge: true,
+            attachedPlatTile: { x: endTile.x, y: endTile.y },
+            affixEdgePt: {
+              x: endTile.x + 0.5 + outDx * 0.44,
+              y: endTile.y + 0.5 + outDy * 0.44,
+            },
+            throatPt: {
+              x: endTile.x + 0.5 + outDx * 0.95,
+              y: endTile.y + 0.5 + outDy * 0.95,
+            },
+            stationName: stn.name,
+          };
         }
       }
     }
@@ -305,109 +298,9 @@ export function getAnchorConstraint(
 }
 
 /**
- * Snap a curved-corridor tap/drag coordinate within 1 tile of compatible anchors:
- * station short ends/abutting tiles, portal endpoints, open stubs, or trunk branch tiles.
- */
-export function snapCurvedWaypointTile(
-  gameState: GameState,
-  rawX: number,
-  rawY: number,
-  tier: number,
-  mode: TransitMode
-): { x: number; y: number } {
-  const inGrid = (qx: number, qy: number) =>
-    qx >= 0 && qx < GRID_W && qy >= 0 && qy < GRID_H;
-
-  const trackKeys = new Set<string>();
-  const compatTracks: typeof gameState.tracks = [];
-  for (const tr of gameState.tracks) {
-    if (tr.tier === tier && isTrackCompatibleWithMode(tr, mode)) {
-      trackKeys.add(`${tr.x},${tr.y}`);
-      compatTracks.push(tr);
-    }
-  }
-
-  // 1. Exact hits on existing compatible tracks or portal endpoints return immediately
-  if (trackKeys.has(`${rawX},${rawY}`)) {
-    return { x: rawX, y: rawY };
-  }
-  for (const por of gameState.portals) {
-    if (
-      (por.fromTier === tier && por.x === rawX && por.y === rawY) ||
-      (por.toTier === tier && por.x2 === rawX && por.y2 === rawY)
-    ) {
-      return { x: rawX, y: rawY };
-    }
-  }
-  for (const stn of gameState.stations) {
-    for (const plat of stn.platforms || []) {
-      if (plat.tier !== tier || plat.tiles.length < 2) continue;
-      if (!isRailSystemCompatibleWithMode(plat.railSystem, mode, stn.mode, stn.isUnion)) continue;
-      const mid = plat.tiles[Math.floor(plat.tiles.length / 2)];
-      for (const endIdx of [0, plat.tiles.length - 1]) {
-        const endTile = plat.tiles[endIdx];
-        const abutX = endTile.x + Math.sign(endTile.x - mid.x);
-        const abutY = endTile.y + Math.sign(endTile.y - mid.y);
-        if ((rawX === endTile.x && rawY === endTile.y) || (rawX === abutX && rawY === abutY)) {
-          return { x: rawX, y: rawY };
-        }
-      }
-    }
-  }
-
-  // 2. Otherwise 1-tile snap prioritizing abutting station short edge -> station end -> portal -> stub -> trunk
-  type SnapCandidate = { x: number; y: number; score: number };
-  let best: SnapCandidate | null = null;
-  const consider = (qx: number, qy: number, penalty: number) => {
-    if (!inGrid(qx, qy)) return;
-    const d = Math.abs(rawX - qx) + Math.abs(rawY - qy);
-    if (d <= 1) {
-      const score = d + penalty;
-      if (!best || score < best.score) {
-        best = { x: qx, y: qy, score };
-      }
-    }
-  };
-
-  for (const stn of gameState.stations) {
-    for (const plat of stn.platforms || []) {
-      if (plat.tier !== tier || plat.tiles.length < 2) continue;
-      if (!isRailSystemCompatibleWithMode(plat.railSystem, mode, stn.mode, stn.isUnion)) continue;
-      const mid = plat.tiles[Math.floor(plat.tiles.length / 2)];
-      for (const endIdx of [0, plat.tiles.length - 1]) {
-        const endTile = plat.tiles[endIdx];
-        const abutX = endTile.x + Math.sign(endTile.x - mid.x);
-        const abutY = endTile.y + Math.sign(endTile.y - mid.y);
-        consider(abutX, abutY, 0);
-        consider(endTile.x, endTile.y, 0.2);
-      }
-    }
-  }
-
-  for (const por of gameState.portals) {
-    if (por.fromTier === tier) consider(por.x, por.y, 0.28);
-    if (por.toTier === tier) consider(por.x2, por.y2, 0.28);
-  }
-
-  for (const tr of compatTracks) {
-    const d = Math.abs(rawX - tr.x) + Math.abs(rawY - tr.y);
-    if (d > 1) continue;
-    let nbrs = 0;
-    if (trackKeys.has(`${tr.x - 1},${tr.y}`)) nbrs++;
-    if (trackKeys.has(`${tr.x + 1},${tr.y}`)) nbrs++;
-    if (trackKeys.has(`${tr.x},${tr.y - 1}`)) nbrs++;
-    if (trackKeys.has(`${tr.x},${tr.y + 1}`)) nbrs++;
-    consider(tr.x, tr.y, nbrs <= 1 || tr.isTailTrack ? 0.35 : 0.52);
-  }
-
-  const picked = best as SnapCandidate | null;
-  return picked ? { x: picked.x, y: picked.y } : { x: rawX, y: rawY };
-}
-
-/**
  * Resolve oriented heading (unit vector) at a constrained anchor toward a reference target.
  */
-function resolveHeadingToward(
+export function resolveHeadingToward(
   anchor: AnchorConstraint | null,
   fromPt: { x: number; y: number },
   targetPt: { x: number; y: number },
@@ -431,7 +324,7 @@ function resolveHeadingToward(
  * Analytical G1 Arc + Tangent solver from (P0, T0) to free endpoint P1,
  * maximizing curve radius R up to MAX_COMFORT_RADIUS_TILES.
  */
-function solveTangentStartToPoint(
+export function solveTangentStartToPoint(
   p0: { x: number; y: number },
   t0: TangentVec,
   p1: { x: number; y: number },
@@ -708,7 +601,7 @@ function buildDubinsWithRadius(
   return candidates[0];
 }
 
-function solveTangentPairSpan(
+export function solveTangentPairSpan(
   p0: { x: number; y: number },
   t0: TangentVec,
   p1: { x: number; y: number },
@@ -771,290 +664,6 @@ function solveTangentPairSpan(
 
   // Fallback: direct tangent if degenerate
   return solveTangentStartToPoint(p0, t0, p1, baseSpeed, legPrefix);
-}
-
-/**
- * Multi-waypoint solver generating G1 tangent + circular-arc sub-legs.
- * Respects start & end anchor tangents when present, enforces 0.25-tile straight station throats,
- * and fillets interior corners cleanly with maximum comfort radii.
- */
-export function buildSubLegsFromWaypoints(
-  waypoints: { x: number; y: number }[],
-  startAnchor: AnchorConstraint | null,
-  endAnchor: AnchorConstraint | null,
-  baseSpeed: number
-): TrackSubLeg[] {
-  if (waypoints.length < 2) return [];
-  const pts = waypoints.map((w) => ({ x: w.x + 0.5, y: w.y + 0.5 }));
-  const n = pts.length;
-
-  let prefixThroatLeg: TrackSubLeg | null = null;
-  let suffixThroatLeg: TrackSubLeg | null = null;
-
-  if (
-    startAnchor?.isStationEnd &&
-    startAnchor.affixEdgePt &&
-    startAnchor.throatPt &&
-    startAnchor.tangent
-  ) {
-    const fwd =
-      (pts[1].x - startAnchor.affixEdgePt.x) * startAnchor.tangent.dx +
-      (pts[1].y - startAnchor.affixEdgePt.y) * startAnchor.tangent.dy;
-    if (fwd > 0.05) {
-      const throatLen = Math.hypot(
-        startAnchor.throatPt.x - startAnchor.affixEdgePt.x,
-        startAnchor.throatPt.y - startAnchor.affixEdgePt.y
-      );
-      prefixThroatLeg = {
-        id: 'throat-start',
-        kind: 'tangent',
-        p0: startAnchor.affixEdgePt,
-        p1: startAnchor.throatPt,
-        lengthM: +(throatLen * TILE_METERS).toFixed(1),
-        civilMaxSpeed: baseSpeed,
-        tiles: [],
-      };
-      pts[0] = startAnchor.throatPt;
-    }
-  }
-
-  if (
-    endAnchor?.isStationEnd &&
-    endAnchor.affixEdgePt &&
-    endAnchor.throatPt &&
-    endAnchor.tangent
-  ) {
-    const prevRef = pts[n - 2];
-    const fwdEnd =
-      (prevRef.x - endAnchor.affixEdgePt.x) * endAnchor.tangent.dx +
-      (prevRef.y - endAnchor.affixEdgePt.y) * endAnchor.tangent.dy;
-    if (fwdEnd > 0.05) {
-      const throatLen = Math.hypot(
-        endAnchor.affixEdgePt.x - endAnchor.throatPt.x,
-        endAnchor.affixEdgePt.y - endAnchor.throatPt.y
-      );
-      suffixThroatLeg = {
-        id: 'throat-end',
-        kind: 'tangent',
-        p0: endAnchor.throatPt,
-        p1: endAnchor.affixEdgePt,
-        lengthM: +(throatLen * TILE_METERS).toFixed(1),
-        civilMaxSpeed: baseSpeed,
-        tiles: [],
-      };
-      pts[n - 1] = endAnchor.throatPt;
-    }
-  }
-
-  const wrapWithThroats = (innerLegs: TrackSubLeg[]): TrackSubLeg[] => {
-    const out: TrackSubLeg[] = [];
-    if (prefixThroatLeg) out.push(prefixThroatLeg);
-    out.push(...innerLegs);
-    if (suffixThroatLeg) out.push(suffixThroatLeg);
-    return out;
-  };
-
-  if (n === 2) {
-    const spanDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-    if (spanDist < 0.08 && (prefixThroatLeg || suffixThroatLeg)) {
-      const pStart = prefixThroatLeg ? prefixThroatLeg.p0 : pts[0];
-      const pEnd = suffixThroatLeg ? suffixThroatLeg.p1 : pts[1];
-      const dDirect = Math.hypot(pEnd.x - pStart.x, pEnd.y - pStart.y);
-      return dDirect > 0.05
-        ? [
-            {
-              id: 'leg0-0',
-              kind: 'tangent',
-              p0: pStart,
-              p1: pEnd,
-              lengthM: +(dDirect * TILE_METERS).toFixed(1),
-              civilMaxSpeed: baseSpeed,
-              tiles: [],
-            },
-          ]
-        : [];
-    }
-    const t0 = resolveHeadingToward(startAnchor, pts[0], pts[1], true);
-    const t1 = resolveHeadingToward(endAnchor, pts[1], pts[0], false);
-    if (t0 && t1) {
-      return wrapWithThroats(solveTangentPairSpan(pts[0], t0, pts[1], t1, baseSpeed, 'leg0'));
-    }
-    if (t0) {
-      return wrapWithThroats(solveTangentStartToPoint(pts[0], t0, pts[1], baseSpeed, 'leg0'));
-    }
-    if (t1) {
-      // Reverse solve end tangent -> start point, then reverse sub-legs
-      const rev = solveTangentStartToPoint(
-        pts[1],
-        { dx: -t1.dx, dy: -t1.dy },
-        pts[0],
-        baseSpeed,
-        'leg0'
-      );
-      return wrapWithThroats(
-        rev
-          .slice()
-          .reverse()
-          .map((sl, i) =>
-            sl.kind === 'arc'
-              ? {
-                  ...sl,
-                  id: `leg0-r${i}`,
-                  p0: sl.p1,
-                  p1: sl.p0,
-                  startAngle: sl.endAngle,
-                  endAngle: sl.startAngle,
-                  ccw: !sl.ccw,
-                }
-              : {
-                  ...sl,
-                  id: `leg0-r${i}`,
-                  p0: sl.p1,
-                  p1: sl.p0,
-                }
-          )
-      );
-    }
-    const len = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-    return wrapWithThroats([
-      {
-        id: 'leg0-0',
-        kind: 'tangent',
-        p0: pts[0],
-        p1: pts[1],
-        lengthM: +(len * TILE_METERS).toFixed(1),
-        civilMaxSpeed: baseSpeed,
-        tiles: [],
-      },
-    ]);
-  }
-
-  // >= 3 waypoints: first adjust interior corners by replacing corners with max circular fillets,
-  // while leaving any locked start/end tangent to bend smoothly toward first/last fillet anchor.
-  const cornerFillets: ({
-    entry: { x: number; y: number };
-    exit: { x: number; y: number };
-    cx: number;
-    cy: number;
-    R: number;
-    a0: number;
-    a1: number;
-    ccw: boolean;
-  } | null)[] = new Array(n).fill(null);
-
-  for (let i = 1; i < n - 1; i++) {
-    const a = pts[i - 1];
-    const b = pts[i];
-    const c = pts[i + 1];
-    const vIn = { x: b.x - a.x, y: b.y - a.y };
-    const vOut = { x: c.x - b.x, y: c.y - b.y };
-    const lIn = Math.hypot(vIn.x, vIn.y);
-    const lOut = Math.hypot(vOut.x, vOut.y);
-    if (lIn < 0.5 || lOut < 0.5) continue;
-
-    const uIn = { x: vIn.x / lIn, y: vIn.y / lIn };
-    const uOut = { x: vOut.x / lOut, y: vOut.y / lOut };
-    const dot = Math.max(-0.999, Math.min(0.999, uIn.x * uOut.x + uIn.y * uOut.y));
-    const turnAngle = Math.acos(dot); // 0 = straight, pi = 180 u-turn
-    if (turnAngle < 0.06 || turnAngle > Math.PI * 0.94) continue;
-
-    const maxSetback = Math.min(lIn * 0.44, lOut * 0.44);
-    const tanHalf = Math.tan(turnAngle / 2);
-    const idealR = maxSetback / Math.max(0.05, tanHalf);
-    const R = Math.min(9.0, idealR);
-    const setback = R * tanHalf;
-    if (setback < 0.15) continue;
-
-    const entry = { x: b.x - uIn.x * setback, y: b.y - uIn.y * setback };
-    const exit = { x: b.x + uOut.x * setback, y: b.y + uOut.y * setback };
-    const cross = uIn.x * uOut.y - uIn.y * uOut.x;
-    const ccw = cross > 0;
-    const nIn = ccw ? { x: -uIn.y, y: uIn.x } : { x: uIn.y, y: -uIn.x };
-    const cx = entry.x + nIn.x * R;
-    const cy = entry.y + nIn.y * R;
-    const a0 = Math.atan2(entry.y - cy, entry.x - cx);
-    const a1 = Math.atan2(exit.y - cy, exit.x - cx);
-    cornerFillets[i] = { entry, exit, cx, cy, R, a0, a1, ccw };
-  }
-
-  const allLegs: TrackSubLeg[] = [];
-  let cursor = pts[0];
-
-  for (let i = 1; i < n; i++) {
-    const targetPt = cornerFillets[i] ? cornerFillets[i]!.entry : pts[i];
-    if (i === 1 && startAnchor?.tangent) {
-      const t0 = resolveHeadingToward(startAnchor, cursor, targetPt, true);
-      if (t0) {
-        allLegs.push(...solveTangentStartToPoint(cursor, t0, targetPt, baseSpeed, `s${i}`));
-      }
-    } else if (i === n - 1 && endAnchor?.tangent) {
-      const t1 = resolveHeadingToward(endAnchor, targetPt, cursor, false);
-      if (t1) {
-        const rev = solveTangentStartToPoint(
-          targetPt,
-          { dx: -t1.dx, dy: -t1.dy },
-          cursor,
-          baseSpeed,
-          `e${i}`
-        );
-        for (const sl of rev.slice().reverse()) {
-          allLegs.push(
-            sl.kind === 'arc'
-              ? {
-                  ...sl,
-                  id: `e${i}-${allLegs.length}`,
-                  p0: sl.p1,
-                  p1: sl.p0,
-                  startAngle: sl.endAngle,
-                  endAngle: sl.startAngle,
-                  ccw: !sl.ccw,
-                }
-              : { ...sl, id: `e${i}-${allLegs.length}`, p0: sl.p1, p1: sl.p0 }
-          );
-        }
-      }
-    } else {
-      const len = Math.hypot(targetPt.x - cursor.x, targetPt.y - cursor.y);
-      if (len > 0.08) {
-        allLegs.push({
-          id: `t-${i}-${allLegs.length}`,
-          kind: 'tangent',
-          p0: cursor,
-          p1: targetPt,
-          lengthM: +(len * TILE_METERS).toFixed(1),
-          civilMaxSpeed: baseSpeed,
-          tiles: [],
-        });
-      }
-    }
-
-    const fillet = cornerFillets[i];
-    if (fillet) {
-      const sweep = Math.abs(normAngleDiff(fillet.a0, fillet.a1, fillet.ccw));
-      const rM = +(fillet.R * TILE_METERS).toFixed(1);
-      allLegs.push({
-        id: `f-${i}-${allLegs.length}`,
-        kind: 'arc',
-        p0: fillet.entry,
-        p1: fillet.exit,
-        cx: fillet.cx,
-        cy: fillet.cy,
-        radiusTiles: fillet.R,
-        radiusM: rM,
-        startAngle: fillet.a0,
-        endAngle: fillet.a1,
-        ccw: fillet.ccw,
-        lengthM: +(sweep * fillet.R * TILE_METERS).toFixed(1),
-        civilMaxSpeed: computeCivilCurveSpeed(rM, baseSpeed),
-        tiles: [],
-      });
-      cursor = fillet.exit;
-    } else {
-      cursor = pts[i];
-    }
-  }
-
-  return wrapWithThroats(allLegs);
 }
 
 /**

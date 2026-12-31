@@ -206,6 +206,7 @@ export default function App() {
   const {
     canvasRef,
     camRef,
+    canvasCursor,
     hoveredStopCluster,
     setHoveredStopCluster,
     hoveredStopClusterIdRef,
@@ -772,7 +773,8 @@ export default function App() {
             onWheel={handleWheelZoom}
             onDoubleClick={handleCanvasDoubleClick}
             onContextMenu={handleCanvasContextMenu}
-            className="block w-full h-full touch-none cursor-crosshair"
+            className="block w-full h-full touch-none"
+            style={{ cursor: canvasCursor }}
           />
 
           {/* Top Header with Agency, Treasury, 3-Icon Governance Pill & Byline */}

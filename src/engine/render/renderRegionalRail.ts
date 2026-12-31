@@ -1,6 +1,6 @@
 import { GRID_H, GRID_W, GameState, TILE_SIZE } from '../../types/game';
 import { idxOf } from '../cityGenerator';
-import { getRegionalCrossingTypeAt } from '../city/genHelpers';
+import { getRegionalCrossingTypeAt } from '../city/roadAndCrossingHelpers';
 import { getRegionalWorldCenterline, traceQuadraticSmoothPolyline } from '../regionalCurve';
 import { CameraState, RenderBounds, RenderOptions } from './renderUtils';
 

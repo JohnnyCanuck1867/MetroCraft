@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Star } from 'lucide-react';
 import {
   CustomFareConfig,
@@ -9,11 +9,12 @@ import {
 } from '../../../types/game';
 import {
   buildCustomReceiptDeck,
-  clampZurichShortHopMinutes,
   clampZurichZoneCount,
+  decimalHoursToShortHopMinutes,
   getDefaultLondonRadii,
   getZurichCoreWardId,
   hasAnyConcessionEnabled,
+  minutesToDecimalHours,
   normalizeLondonRadii,
   normalizeZurichAssignments,
   normalizeZurichPremiumZones,
@@ -80,7 +81,6 @@ export const FareCustomPage: React.FC<FareCustomPageProps> = ({
   onToggleZurichZoneOverlay,
   onNotify,
 }) => {
-  const [zoneMapModeOpen, setZoneMapModeOpen] = useState(false);
   const hdrPad = inBooklet ? 'pr-1' : 'pr-12';
 
   const origMp = orig.fareModelPricing.custom || {};
@@ -271,7 +271,7 @@ export const FareCustomPage: React.FC<FareCustomPageProps> = ({
                 sublabel={
                   editMode
                     ? bookletSheetCount > 0
-                      ? `Stapled packet (${bookletSheetCount} worksheet${bookletSheetCount === 1 ? '' : 's'})`
+                      ? `Stapled packet (${bookletSheetCount + 1} sheets incl. sign-off)`
                       : 'Opens the stapled sign-off packet'
                     : orig.activeFareModel === 'custom'
                     ? 'Bound into notebook below'
@@ -299,49 +299,220 @@ export const FareCustomPage: React.FC<FareCustomPageProps> = ({
     );
   }
 
-  // Conditional Page: Short-Hop Quick Ticket
-  if (section === 'short_hop') {
+  // Condensed Conditional Page: Short-Hop + Passes & Caps + Modifiers
+  if (section === 'pricing') {
+    const showShortHop = cfg.shortHopEnabled;
+    const showPasses = anyPassOrCap && cfg.passesEnabled;
+    const showModifiers = cfg.distanceEnabled || cfg.modeMultipliersEnabled || cfg.peakEnabled;
+    const busM = draftMp.busMultiplier ?? 1.0;
+    const scM = draftMp.streetcarMultiplier ?? 1.05;
+    const lrtM = draftMp.lrtMultiplier ?? 1.25;
+    const subM = draftMp.subwayMultiplier ?? 1.45;
+    const rate = draftMp.perTileRate ?? 0.08;
+    const peakPct = draftMp.peakSurchargePct ?? 20;
+    const offPct = draftMp.offPeakDiscountPct ?? 15;
+
+    const titleParts: string[] = [];
+    if (showShortHop) titleParts.push('Short-Hop');
+    if (showPasses) titleParts.push('Passes');
+    if (showModifiers) titleParts.push('Modifiers');
+    const heading =
+      titleParts.length === 1
+        ? titleParts[0] === 'Short-Hop'
+          ? 'Short-Hop Quick Ticket'
+          : titleParts[0] === 'Passes'
+          ? 'Passes & Fare Capping'
+          : 'Fare Modifiers'
+        : titleParts.length === 2
+        ? `${titleParts[0]} & ${titleParts[1]}`
+        : 'Pricing & Modifiers';
+
     return (
-      <div className="flex-1 min-h-0 flex flex-col gap-1.5 overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col gap-1 overflow-hidden">
         <div className={`border-b-2 border-stone-900 pb-0.5 ${hdrPad} shrink-0`}>
           <h3 className="text-[13.5px] font-extrabold text-stone-950 tracking-tight leading-tight truncate">
-            Short-Hop Quick Ticket
+            {heading}
           </h3>
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-2 pt-0.5">
-          <p className="text-[9.5px] text-stone-600 leading-snug">
-            Discounted single-trip ticket for quick local errands within a shorter time window.
-          </p>
+          {showShortHop && (
+            <div className="space-y-0.5">
+              {titleParts.length > 1 && <FarePaperSectionTitle>Short-Hop Quick Ticket</FarePaperSectionTitle>}
+              {titleParts.length === 1 && (
+                <p className="text-[9.5px] text-stone-600 leading-snug pb-0.5">
+                  Discounted single-trip ticket for quick local errands within a timed window.
+                </p>
+              )}
+              <div className="grid grid-cols-2 gap-x-2.5">
+                <FarePaperNumberField
+                  fieldKey="custom_shorthop_price"
+                  label="Price"
+                  sublabel="Below Base Fare"
+                  prefix="$"
+                  value={cfg.shortHopPrice}
+                  originalValue={origCfg.shortHopPrice}
+                  editMode={editMode}
+                  min={0.5}
+                  max={10}
+                  decimals={2}
+                  compact
+                  scrubFlash={flashKey === 'custom_shorthop_price'}
+                  onChange={(v) => patchCustom({ shortHopPrice: v })}
+                />
+                <FarePaperNumberField
+                  fieldKey="custom_shorthop_mins"
+                  label="Window"
+                  sublabel="0.25–1.50 hr"
+                  suffix=" hr"
+                  value={minutesToDecimalHours(cfg.shortHopMinutes)}
+                  originalValue={minutesToDecimalHours(origCfg.shortHopMinutes)}
+                  editMode={editMode}
+                  min={0.25}
+                  max={1.5}
+                  step={0.05}
+                  decimals={2}
+                  compact
+                  scrubFlash={flashKey === 'custom_shorthop_mins'}
+                  onChange={(v) =>
+                    patchCustom({ shortHopMinutes: decimalHoursToShortHopMinutes(v) })
+                  }
+                />
+              </div>
+            </div>
+          )}
 
-          <FarePaperNumberField
-            fieldKey="custom_shorthop_price"
-            label="Ticket Price"
-            sublabel="Must stay below Adult Base Fare"
-            prefix="$"
-            value={cfg.shortHopPrice}
-            originalValue={origCfg.shortHopPrice}
-            editMode={editMode}
-            min={0.5}
-            max={10}
-            decimals={2}
-            onChange={(v) => patchCustom({ shortHopPrice: v })}
-          />
+          {showPasses && (
+            <div className={`space-y-0.5 ${showShortHop ? 'border-t border-dashed border-stone-400/70 pt-1.5' : ''}`}>
+              {titleParts.length > 1 && <FarePaperSectionTitle>Passes &amp; Caps</FarePaperSectionTitle>}
+              <div className="grid grid-cols-2 gap-x-2.5 gap-y-0.5">
+                {draft.dayPassEnabled && (
+                  <FarePaperNumberField
+                    fieldKey="custom_day"
+                    label="Day Pass"
+                    prefix="$"
+                    value={draftMp.dayPassPrice ?? draft.dayPassPrice}
+                    originalValue={origMp.dayPassPrice ?? orig.dayPassPrice}
+                    editMode={editMode}
+                    min={2}
+                    max={40}
+                    decimals={2}
+                    compact
+                    onChange={(v) => patchCustom(undefined, { dayPassPrice: v })}
+                  />
+                )}
+                {hasWeekly && (
+                  <FarePaperNumberField
+                    fieldKey="custom_weekly"
+                    label="Weekly"
+                    prefix="$"
+                    value={draftMp.weeklyPassPrice ?? draft.weeklyPassPrice}
+                    originalValue={origMp.weeklyPassPrice ?? orig.weeklyPassPrice}
+                    editMode={editMode}
+                    min={8}
+                    max={150}
+                    decimals={2}
+                    compact
+                    onChange={(v) => patchCustom(undefined, { weeklyPassPrice: v })}
+                  />
+                )}
+                {hasMonthly && (
+                  <FarePaperNumberField
+                    fieldKey="custom_monthly"
+                    label="Monthly"
+                    prefix="$"
+                    value={draftMp.monthlyPassPrice ?? draft.monthlyPassPrice}
+                    originalValue={origMp.monthlyPassPrice ?? orig.monthlyPassPrice}
+                    editMode={editMode}
+                    min={30}
+                    max={400}
+                    decimals={2}
+                    compact
+                    onChange={(v) => patchCustom(undefined, { monthlyPassPrice: v })}
+                  />
+                )}
+                {Boolean(draft.annualPassEnabled) && (
+                  <FarePaperNumberField
+                    fieldKey="custom_annual"
+                    label="Annual"
+                    prefix="$"
+                    value={draftMp.annualPassPrice ?? draft.annualPassPrice ?? 1480}
+                    originalValue={origMp.annualPassPrice ?? orig.annualPassPrice ?? 1480}
+                    editMode={editMode}
+                    min={200}
+                    max={5000}
+                    decimals={0}
+                    compact
+                    onChange={(v) => patchCustom(undefined, { annualPassPrice: v })}
+                  />
+                )}
+              </div>
+              {draft.fareCapMode !== 'none' && draft.fareCapMode !== 'monthly_tiered' && (
+                <div className="pt-0.5">
+                  <FarePaperNumberField
+                    fieldKey="custom_cap"
+                    label={draft.fareCapMode.endsWith('_rides') ? 'Ride Cap Threshold' : 'Spend Cap Limit'}
+                    prefix={draft.fareCapMode.endsWith('_rides') ? '' : '$'}
+                    suffix={draft.fareCapMode.endsWith('_rides') ? ' rides' : ''}
+                    value={draftMp.fareCapValue ?? draft.fareCapValue}
+                    originalValue={origMp.fareCapValue ?? orig.fareCapValue}
+                    editMode={editMode}
+                    min={draft.fareCapMode.endsWith('_rides') ? 4 : 15}
+                    max={draft.fareCapMode.endsWith('_rides') ? 120 : 400}
+                    decimals={draft.fareCapMode.endsWith('_rides') ? 0 : 2}
+                    compact
+                    onChange={(v) => patchCustom(undefined, { fareCapValue: v })}
+                  />
+                </div>
+              )}
+            </div>
+          )}
 
-          <FarePaperNumberField
-            fieldKey="custom_shorthop_mins"
-            label="Time Window"
-            sublabel="Allowed trip duration (15–60 min)"
-            suffix=" min"
-            value={cfg.shortHopMinutes}
-            originalValue={origCfg.shortHopMinutes}
-            editMode={editMode}
-            min={15}
-            max={60}
-            step={5}
-            decimals={0}
-            onChange={(v) => patchCustom({ shortHopMinutes: clampZurichShortHopMinutes(v) })}
-          />
+          {showModifiers && (
+            <div className={`space-y-1.5 ${showShortHop || showPasses ? 'border-t border-dashed border-stone-400/70 pt-1.5' : ''}`}>
+              {cfg.distanceEnabled && (
+                <div className="space-y-0.5">
+                  <FarePaperSectionTitle>Distance Rate</FarePaperSectionTitle>
+                  <FarePaperNumberField
+                    fieldKey="custom_perTileRate"
+                    label="Per-Tile Rate"
+                    sublabel="Added at tap-off (~85 m/tile)"
+                    prefix="$"
+                    value={rate}
+                    originalValue={origMp.perTileRate ?? 0.08}
+                    editMode={editMode}
+                    min={0.01}
+                    max={0.5}
+                    decimals={2}
+                    compact
+                    onChange={(v) => patchCustom(undefined, { perTileRate: v })}
+                  />
+                </div>
+              )}
+
+              {cfg.modeMultipliersEnabled && (
+                <div className="space-y-0.5">
+                  <FarePaperSectionTitle>Mode Multipliers</FarePaperSectionTitle>
+                  <div className="grid grid-cols-2 gap-x-2.5 gap-y-0.5">
+                    <FarePaperNumberField fieldKey="custom_busM" label="Bus" suffix="×" value={busM} originalValue={origMp.busMultiplier ?? 1} editMode={editMode} min={0.5} max={2} decimals={2} compact onChange={(v) => patchCustom(undefined, { busMultiplier: v })} />
+                    <FarePaperNumberField fieldKey="custom_scM" label="Streetcar" suffix="×" value={scM} originalValue={origMp.streetcarMultiplier ?? 1.05} editMode={editMode} min={0.5} max={2} decimals={2} compact onChange={(v) => patchCustom(undefined, { streetcarMultiplier: v })} />
+                    <FarePaperNumberField fieldKey="custom_lrtM" label="Light Rail" suffix="×" value={lrtM} originalValue={origMp.lrtMultiplier ?? 1.25} editMode={editMode} min={0.7} max={2.5} decimals={2} compact onChange={(v) => patchCustom(undefined, { lrtMultiplier: v })} />
+                    <FarePaperNumberField fieldKey="custom_subM" label="Subway" suffix="×" value={subM} originalValue={origMp.subwayMultiplier ?? 1.45} editMode={editMode} min={0.8} max={3} decimals={2} compact onChange={(v) => patchCustom(undefined, { subwayMultiplier: v })} />
+                  </div>
+                </div>
+              )}
+
+              {cfg.peakEnabled && (
+                <div className="space-y-0.5">
+                  <FarePaperSectionTitle>Peak / Off-Peak</FarePaperSectionTitle>
+                  <div className="grid grid-cols-2 gap-x-2.5">
+                    <FarePaperNumberField fieldKey="custom_peakPct" label="Peak +" suffix="%" value={peakPct} originalValue={origMp.peakSurchargePct ?? 20} editMode={editMode} min={0} max={60} decimals={0} compact onChange={(v) => patchCustom(undefined, { peakSurchargePct: v })} />
+                    <FarePaperNumberField fieldKey="custom_offPct" label="Off-Peak −" suffix="%" value={offPct} originalValue={origMp.offPeakDiscountPct ?? 15} editMode={editMode} min={0} max={50} decimals={0} compact onChange={(v) => patchCustom(undefined, { offPeakDiscountPct: v })} />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -478,211 +649,44 @@ export const FareCustomPage: React.FC<FareCustomPageProps> = ({
     );
   }
 
-  // Conditional Page: Passes & Fare Capping
-  if (section === 'passes') {
-    return (
-      <div className="flex-1 min-h-0 flex flex-col gap-1.5 overflow-hidden">
-        <div className={`border-b-2 border-stone-900 pb-0.5 ${hdrPad} shrink-0`}>
-          <h3 className="text-[13.5px] font-extrabold text-stone-950 tracking-tight leading-tight truncate">
-            Passes &amp; Fare Capping
-          </h3>
-        </div>
-
-        <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-1.5 pt-0.5">
-          <p className="text-[9.5px] text-stone-600 leading-snug">
-            Prices for pass products and fare caps enabled on the General tab.
-          </p>
-
-          <div className="grid grid-cols-2 gap-x-2.5 gap-y-1">
-            {draft.dayPassEnabled && (
-              <FarePaperNumberField
-                fieldKey="custom_day"
-                label="Day Pass"
-                prefix="$"
-                value={draftMp.dayPassPrice ?? draft.dayPassPrice}
-                originalValue={origMp.dayPassPrice ?? orig.dayPassPrice}
-                editMode={editMode}
-                min={2}
-                max={40}
-                decimals={2}
-                compact
-                onChange={(v) => patchCustom(undefined, { dayPassPrice: v })}
-              />
-            )}
-            {hasWeekly && (
-              <FarePaperNumberField
-                fieldKey="custom_weekly"
-                label="Weekly Pass"
-                prefix="$"
-                value={draftMp.weeklyPassPrice ?? draft.weeklyPassPrice}
-                originalValue={origMp.weeklyPassPrice ?? orig.weeklyPassPrice}
-                editMode={editMode}
-                min={8}
-                max={150}
-                decimals={2}
-                compact
-                onChange={(v) => patchCustom(undefined, { weeklyPassPrice: v })}
-              />
-            )}
-            {hasMonthly && (
-              <FarePaperNumberField
-                fieldKey="custom_monthly"
-                label="Monthly Pass"
-                prefix="$"
-                value={draftMp.monthlyPassPrice ?? draft.monthlyPassPrice}
-                originalValue={origMp.monthlyPassPrice ?? orig.monthlyPassPrice}
-                editMode={editMode}
-                min={30}
-                max={400}
-                decimals={2}
-                compact
-                onChange={(v) => patchCustom(undefined, { monthlyPassPrice: v })}
-              />
-            )}
-            {Boolean(draft.annualPassEnabled) && (
-              <FarePaperNumberField
-                fieldKey="custom_annual"
-                label="Annual Pass"
-                prefix="$"
-                value={draftMp.annualPassPrice ?? draft.annualPassPrice ?? 1480}
-                originalValue={origMp.annualPassPrice ?? orig.annualPassPrice ?? 1480}
-                editMode={editMode}
-                min={200}
-                max={5000}
-                decimals={0}
-                compact
-                onChange={(v) => patchCustom(undefined, { annualPassPrice: v })}
-              />
-            )}
-          </div>
-
-          {draft.fareCapMode !== 'none' && draft.fareCapMode !== 'monthly_tiered' && (
-            <div className="pt-1 border-t border-dashed border-stone-400/70">
-              <FarePaperNumberField
-                fieldKey="custom_cap"
-                label={draft.fareCapMode.endsWith('_rides') ? 'Ride Cap Threshold' : 'Spend Cap Limit'}
-                prefix={draft.fareCapMode.endsWith('_rides') ? '' : '$'}
-                suffix={draft.fareCapMode.endsWith('_rides') ? ' rides' : ''}
-                value={draftMp.fareCapValue ?? draft.fareCapValue}
-                originalValue={origMp.fareCapValue ?? orig.fareCapValue}
-                editMode={editMode}
-                min={draft.fareCapMode.endsWith('_rides') ? 4 : 15}
-                max={draft.fareCapMode.endsWith('_rides') ? 120 : 400}
-                decimals={draft.fareCapMode.endsWith('_rides') ? 0 : 2}
-                compact
-                onChange={(v) => patchCustom(undefined, { fareCapValue: v })}
-              />
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  // Conditional Page: Static Modifiers (only checked Distance / Mode / Peak blocks shown)
-  if (section === 'modifiers') {
-    const busM = draftMp.busMultiplier ?? 1.0;
-    const scM = draftMp.streetcarMultiplier ?? 1.05;
-    const lrtM = draftMp.lrtMultiplier ?? 1.25;
-    const subM = draftMp.subwayMultiplier ?? 1.45;
-    const rate = draftMp.perTileRate ?? 0.08;
-    const peakPct = draftMp.peakSurchargePct ?? 20;
-    const offPct = draftMp.offPeakDiscountPct ?? 15;
-
-    return (
-      <div className="flex-1 min-h-0 flex flex-col gap-1.5 overflow-hidden">
-        <div className={`border-b-2 border-stone-900 pb-0.5 ${hdrPad} shrink-0`}>
-          <h3 className="text-[13.5px] font-extrabold text-stone-950 tracking-tight leading-tight truncate">
-            Fare Modifiers
-          </h3>
-        </div>
-
-        <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-2.5 pt-0.5">
-          {cfg.distanceEnabled && (
-            <div className="space-y-1">
-              <FarePaperSectionTitle>Distance-Based Rate</FarePaperSectionTitle>
-              <FarePaperNumberField
-                fieldKey="custom_perTileRate"
-                label="Per-Tile Rate"
-                sublabel="Added at tap-off (~85 m/tile)"
-                prefix="$"
-                value={rate}
-                originalValue={origMp.perTileRate ?? 0.08}
-                editMode={editMode}
-                min={0.01}
-                max={0.5}
-                decimals={2}
-                compact
-                onChange={(v) => patchCustom(undefined, { perTileRate: v })}
-              />
-            </div>
-          )}
-
-          {cfg.modeMultipliersEnabled && (
-            <div className="space-y-1">
-              <FarePaperSectionTitle>Mode Multipliers</FarePaperSectionTitle>
-              <div className="grid grid-cols-2 gap-x-2.5 gap-y-0.5">
-                <FarePaperNumberField fieldKey="custom_busM" label="Bus" suffix="×" value={busM} originalValue={origMp.busMultiplier ?? 1} editMode={editMode} min={0.5} max={2} decimals={2} compact onChange={(v) => patchCustom(undefined, { busMultiplier: v })} />
-                <FarePaperNumberField fieldKey="custom_scM" label="Streetcar" suffix="×" value={scM} originalValue={origMp.streetcarMultiplier ?? 1.05} editMode={editMode} min={0.5} max={2} decimals={2} compact onChange={(v) => patchCustom(undefined, { streetcarMultiplier: v })} />
-                <FarePaperNumberField fieldKey="custom_lrtM" label="Light Rail" suffix="×" value={lrtM} originalValue={origMp.lrtMultiplier ?? 1.25} editMode={editMode} min={0.7} max={2.5} decimals={2} compact onChange={(v) => patchCustom(undefined, { lrtMultiplier: v })} />
-                <FarePaperNumberField fieldKey="custom_subM" label="Subway" suffix="×" value={subM} originalValue={origMp.subwayMultiplier ?? 1.45} editMode={editMode} min={0.8} max={3} decimals={2} compact onChange={(v) => patchCustom(undefined, { subwayMultiplier: v })} />
-              </div>
-            </div>
-          )}
-
-          {cfg.peakEnabled && (
-            <div className="space-y-1">
-              <FarePaperSectionTitle>Peak / Off-Peak Pricing</FarePaperSectionTitle>
-              <div className="grid grid-cols-2 gap-x-2.5">
-                <FarePaperNumberField fieldKey="custom_peakPct" label="Peak +" suffix="%" value={peakPct} originalValue={origMp.peakSurchargePct ?? 20} editMode={editMode} min={0} max={60} decimals={0} compact onChange={(v) => patchCustom(undefined, { peakSurchargePct: v })} />
-                <FarePaperNumberField fieldKey="custom_offPct" label="Off-Peak −" suffix="%" value={offPct} originalValue={origMp.offPeakDiscountPct ?? 15} editMode={editMode} min={0} max={50} decimals={0} compact onChange={(v) => patchCustom(undefined, { offPeakDiscountPct: v })} />
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  // Conditional Page: Zones & Connections (always open & static)
-  if (section === 'zones') {
+  // Conditional Page: Always-visible City Zone Map + Premium Zones enable toggle
+  if (section === 'zones_map') {
     const ringCount = Math.max(3, Math.min(5, Math.round(cfg.ringCountCache ?? 4)));
     const ringRadii = normalizeLondonRadii(cfg.ringRadiiCache, ringCount);
     const gridCount = clampZurichZoneCount(cfg.gridCountCache ?? 4);
     const gridAssign = normalizeZurichAssignments(cfg.gridAssignmentsCache, gameState, gridCount, true);
     const gridPrem = normalizeZurichPremiumZones(cfg.gridPremiumZonesCache, undefined, gridCount);
 
-    if (zoneMapModeOpen) {
-      return (
-        <div className="flex-1 min-h-0 flex flex-col gap-1 overflow-hidden">
-          <div className="flex items-center justify-between gap-1 shrink-0 pr-12">
-            <div className="flex items-center gap-1 text-[8px] font-extrabold uppercase">
-              {(['rings', 'neighbourhoods'] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  disabled={!editMode}
-                  onClick={() => patchCustom({ activeZoneMode: m })}
-                  className={`px-1.5 py-[2px] rounded-[2px] border cursor-pointer ${
-                    cfg.activeZoneMode === m
-                      ? 'border-stone-900 bg-stone-900 text-[#faf6ed]'
-                      : 'border-stone-400 text-stone-600'
-                  }`}
-                >
-                  {m === 'rings' ? 'Rings' : 'Grid'}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => setZoneMapModeOpen(false)}
-              className="px-1.5 py-[2px] rounded-[2px] border border-stone-700 bg-white text-[8px] font-extrabold uppercase text-stone-900 cursor-pointer"
-            >
-              Zone Rules
-            </button>
+    return (
+      <div className="flex-1 min-h-0 flex flex-col gap-1 overflow-hidden">
+        <div className={`flex items-center justify-between gap-1 shrink-0 ${hdrPad}`}>
+          <div className="flex items-center gap-1 text-[8px] font-extrabold uppercase">
+            {(['rings', 'neighbourhoods'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                disabled={!editMode}
+                onClick={() => patchCustom({ activeZoneMode: m })}
+                className={`px-2 py-[2px] rounded-[2px] border cursor-pointer ${
+                  cfg.activeZoneMode === m
+                    ? editMode
+                      ? 'border-[#1d4ed8] bg-[#fef08a]/85 text-[#1d4ed8]'
+                      : 'border-stone-900 bg-stone-900 text-[#faf6ed]'
+                    : 'border-stone-400 text-stone-600'
+                }`}
+              >
+                {m === 'rings' ? 'Rings' : 'Neighbourhoods'}
+              </button>
+            ))}
           </div>
-          <div className="flex-1 min-h-0 overflow-hidden">
-            {cfg.activeZoneMode === 'rings' ? (
+          <span className="text-[7.5px] font-bold uppercase tracking-wider text-stone-500 whitespace-nowrap">
+            Zone Map
+          </span>
+        </div>
+
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+          {cfg.activeZoneMode === 'rings' ? (
+            <>
               <FareLondonMap
                 gameState={gameState}
                 zoneCount={ringCount}
@@ -690,6 +694,7 @@ export const FareCustomPage: React.FC<FareCustomPageProps> = ({
                 draftRadii={ringRadii}
                 editMode={editMode}
                 isDirty
+                hideHeader
                 onChangeZoneCount={(n) =>
                   patchCustom({ ringCountCache: n, ringRadiiCache: getDefaultLondonRadii(n) })
                 }
@@ -698,38 +703,65 @@ export const FareCustomPage: React.FC<FareCustomPageProps> = ({
                 showRingOverlay={showLondonRingOverlay}
                 onToggleRingOverlay={onToggleLondonRingOverlay}
               />
-            ) : (
-              <FareZurichMap
-                gameState={gameState}
-                zoneCount={gridCount}
-                liveAssignments={normalizeZurichAssignments(origCfg.gridAssignmentsCache, gameState, gridCount, false)}
-                draftAssignments={gridAssign}
-                premiumZones={gridPrem}
-                editMode={editMode}
-                isDirty
-                onChangeCustomZones={(n, assign, prem) => {
-                  const zc = clampZurichZoneCount(n);
-                  patchCustom({
-                    gridCountCache: zc,
-                    gridCoreWardIdCache: getZurichCoreWardId(gameState),
-                    gridAssignmentsCache: { ...assign },
-                    gridPremiumZonesCache: prem !== undefined ? normalizeZurichPremiumZones(prem, undefined, zc) : gridPrem,
-                  });
-                }}
-                onChangePremiumZones={(prem) =>
-                  patchCustom({ gridPremiumZonesCache: normalizeZurichPremiumZones(prem, undefined, gridCount) })
-                }
-                onPreviewOnMap={() => onPreviewZurichMap?.()}
-                showZoneOverlay={showZurichZoneOverlay}
-                onToggleZoneOverlay={onToggleZurichZoneOverlay}
-                onNotify={onNotify}
-              />
-            )}
-          </div>
+              <div className="pt-1 mt-auto border-t border-dashed border-stone-400/60 shrink-0">
+                <FareInkCheckbox
+                  fieldKey="custom_prem"
+                  label="Premium Zones ★"
+                  sublabel="Marks core ring (Z1) as a premium zone"
+                  inlineSublabel
+                  checked={cfg.premiumZonesEnabled}
+                  originalChecked={origCfg.premiumZonesEnabled}
+                  editMode={editMode}
+                  onToggle={() => patchCustom({ premiumZonesEnabled: !cfg.premiumZonesEnabled })}
+                />
+              </div>
+            </>
+          ) : (
+            <FareZurichMap
+              gameState={gameState}
+              zoneCount={gridCount}
+              liveAssignments={normalizeZurichAssignments(origCfg.gridAssignmentsCache, gameState, gridCount, false)}
+              draftAssignments={gridAssign}
+              premiumZones={gridPrem}
+              editMode={editMode}
+              isDirty
+              hideHeader
+              hideAutoSeeds
+              compact
+              title="Zone Map"
+              premiumToggle={{
+                checked: cfg.premiumZonesEnabled,
+                originalChecked: origCfg.premiumZonesEnabled,
+                onToggle: () => patchCustom({ premiumZonesEnabled: !cfg.premiumZonesEnabled }),
+              }}
+              onChangeCustomZones={(n, assign, prem) => {
+                const zc = clampZurichZoneCount(n);
+                patchCustom({
+                  gridCountCache: zc,
+                  gridCoreWardIdCache: getZurichCoreWardId(gameState),
+                  gridAssignmentsCache: { ...assign },
+                  gridPremiumZonesCache: prem !== undefined ? normalizeZurichPremiumZones(prem, undefined, zc) : gridPrem,
+                });
+              }}
+              onChangePremiumZones={(prem) =>
+                patchCustom({ gridPremiumZonesCache: normalizeZurichPremiumZones(prem, undefined, gridCount) })
+              }
+              onPreviewOnMap={() => onPreviewZurichMap?.()}
+              showZoneOverlay={showZurichZoneOverlay}
+              onToggleZoneOverlay={onToggleZurichZoneOverlay}
+              onNotify={onNotify}
+            />
+          )}
         </div>
-      );
-    }
+      </div>
+    );
+  }
 
+  // Conditional Page: Fresh sheet for Zone Connection Fees & Premium Surcharge Rules
+  if (section === 'zones_rules') {
+    const ringCount = Math.max(3, Math.min(5, Math.round(cfg.ringCountCache ?? 4)));
+    const gridCount = clampZurichZoneCount(cfg.gridCountCache ?? 4);
+    const gridPrem = normalizeZurichPremiumZones(cfg.gridPremiumZonesCache, undefined, gridCount);
     const modeChips: { k: CustomModeKey; label: string }[] = [
       { k: 'bus', label: 'Bus' },
       { k: 'streetcar', label: 'SC' },
@@ -741,45 +773,15 @@ export const FareCustomPage: React.FC<FareCustomPageProps> = ({
       <div className="flex-1 min-h-0 flex flex-col gap-1.5 overflow-hidden">
         <div className={`border-b-2 border-stone-900 pb-0.5 ${hdrPad} shrink-0`}>
           <h3 className="text-[13.5px] font-extrabold text-stone-950 tracking-tight leading-tight truncate">
-            Zones &amp; Connections
+            Zone Fees &amp; Surcharges
           </h3>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-1.5 pt-0.5">
-          <div className="flex items-center justify-between gap-1.5">
-            <div className="flex items-center gap-1">
-              {(['rings', 'neighbourhoods'] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  disabled={!editMode}
-                  onClick={() => patchCustom({ activeZoneMode: m })}
-                  className={`px-2 py-[3px] rounded-[2px] border text-[8.5px] font-extrabold uppercase cursor-pointer ${
-                    cfg.activeZoneMode === m
-                      ? editMode
-                        ? 'border-[#1d4ed8] bg-[#fef08a]/85 text-[#1d4ed8]'
-                        : 'border-stone-900 bg-stone-900 text-[#faf6ed]'
-                      : 'border-stone-400 text-stone-600'
-                  }`}
-                >
-                  {m === 'rings' ? 'Rings' : 'Neighbourhoods'}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              data-allow-view-click="true"
-              onClick={() => setZoneMapModeOpen(true)}
-              className="px-2 py-[3px] rounded-[2px] border border-stone-800 bg-white text-[8px] font-extrabold uppercase text-stone-950 cursor-pointer hover:bg-stone-100"
-            >
-              Open Map
-            </button>
-          </div>
-
-          <p className="text-[8.5px] italic text-stone-500 leading-tight">
+        <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-2 pt-0.5">
+          <p className="text-[8.5px] italic text-stone-600 leading-tight">
             {cfg.activeZoneMode === 'neighbourhoods'
-              ? `Grid (${gridCount} zones) · unused Rings cleared on Stamp`
-              : `Rings (${ringCount} zones) · unused Grid cleared on Stamp`}
+              ? `Neighbourhoods (${gridCount} zones) · unused Rings cleared on Stamp`
+              : `Rings (${ringCount} zones) · unused Neighbourhoods cleared on Stamp`}
           </p>
 
           <FarePaperNumberField
@@ -798,7 +800,7 @@ export const FareCustomPage: React.FC<FareCustomPageProps> = ({
           />
 
           {cfg.modeMultipliersEnabled ? (
-            <div className="space-y-[2px]">
+            <div className="space-y-0.5">
               <div className="text-[8.5px] font-bold text-stone-700">Zone fee applies to:</div>
               <div className="grid grid-cols-4 gap-1">
                 {modeChips.map((m) => {
@@ -840,23 +842,16 @@ export const FareCustomPage: React.FC<FareCustomPageProps> = ({
             />
           )}
 
-          <div className="border-t border-dashed border-stone-400/70 pt-1 space-y-1">
-            <FareInkCheckbox
-              fieldKey="custom_prem"
-              label="Premium Zones ★"
-              checked={cfg.premiumZonesEnabled}
-              originalChecked={origCfg.premiumZonesEnabled}
-              editMode={editMode}
-              onToggle={() => patchCustom({ premiumZonesEnabled: !cfg.premiumZonesEnabled })}
-            />
-            {cfg.premiumZonesEnabled && (
-              <div className="pl-4 space-y-1">
+          <div className="border-t border-dashed border-stone-400/70 pt-1.5 space-y-1">
+            <FarePaperSectionTitle>Premium Zone Surcharges</FarePaperSectionTitle>
+            {cfg.premiumZonesEnabled ? (
+              <div className="space-y-1.5">
                 <div className="flex items-center gap-1.5 text-[8px] font-bold">
                   <button
                     type="button"
                     disabled={!editMode}
                     onClick={() => patchCustom({ premiumZoneSurchargeMode: 'extra_zone' })}
-                    className={`px-1.5 py-[1px] rounded-[2px] border cursor-pointer ${
+                    className={`px-1.5 py-[2px] rounded-[2px] border cursor-pointer ${
                       cfg.premiumZoneSurchargeMode === 'extra_zone'
                         ? 'border-stone-900 bg-stone-900 text-[#faf6ed]'
                         : 'border-stone-400 text-stone-600'
@@ -868,7 +863,7 @@ export const FareCustomPage: React.FC<FareCustomPageProps> = ({
                     type="button"
                     disabled={!editMode}
                     onClick={() => patchCustom({ premiumZoneSurchargeMode: 'flat_fee' })}
-                    className={`px-1.5 py-[1px] rounded-[2px] border cursor-pointer ${
+                    className={`px-1.5 py-[2px] rounded-[2px] border cursor-pointer ${
                       cfg.premiumZoneSurchargeMode === 'flat_fee'
                         ? 'border-stone-900 bg-stone-900 text-[#faf6ed]'
                         : 'border-stone-400 text-stone-600'
@@ -876,7 +871,7 @@ export const FareCustomPage: React.FC<FareCustomPageProps> = ({
                   >
                     Flat $ Fee
                   </button>
-                  <span className="ml-auto inline-flex items-center gap-0.5 text-amber-700 text-[8px]">
+                  <span className="ml-auto inline-flex items-center gap-0.5 text-amber-700 text-[8.5px]">
                     <Star className="w-2.5 h-2.5 fill-amber-400" />
                     {cfg.activeZoneMode === 'neighbourhoods' ? `${gridPrem.length} ★` : 'Z1 ★'}
                   </span>
@@ -922,6 +917,10 @@ export const FareCustomPage: React.FC<FareCustomPageProps> = ({
                   </div>
                 )}
               </div>
+            ) : (
+              <p className="text-[9px] italic text-stone-600 leading-snug">
+                Enable <strong>Premium Zones ★</strong> on the Zone Map sheet to configure surcharges.
+              </p>
             )}
           </div>
         </div>

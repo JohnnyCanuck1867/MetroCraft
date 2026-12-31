@@ -6,7 +6,7 @@ export const ZURICH_AUTO_MAX_ZONES = 5;
 export const ZURICH_MIN_ZONES = 1;
 export const ZURICH_MAX_ZONES = 50;
 export const ZURICH_SHORT_HOP_MIN_MINUTES = 15;
-export const ZURICH_SHORT_HOP_MAX_MINUTES = 60;
+export const ZURICH_SHORT_HOP_MAX_MINUTES = 90;
 
 export interface ZurichZoneSwatch {
   fill: string;
@@ -174,6 +174,20 @@ export function clampZurichZoneCount(count?: number): number {
 export function clampZurichShortHopMinutes(mins?: number): number {
   const n = Math.round(Number.isFinite(mins) ? (mins as number) : 30);
   return Math.max(ZURICH_SHORT_HOP_MIN_MINUTES, Math.min(ZURICH_SHORT_HOP_MAX_MINUTES, n));
+}
+
+export function minutesToDecimalHours(mins?: number): number {
+  return Math.round((clampZurichShortHopMinutes(mins) / 60) * 100) / 100;
+}
+
+export function decimalHoursToShortHopMinutes(hours: number): number {
+  const safeH = Number.isFinite(hours) ? hours : 0.5;
+  return clampZurichShortHopMinutes(Math.round(safeH * 60));
+}
+
+export function formatShortHopHours(mins?: number): string {
+  const hrs = minutesToDecimalHours(mins);
+  return `${Number(hrs.toFixed(2))} hr`;
 }
 
 export function normalizeZurichPremiumZones(

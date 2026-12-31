@@ -6,7 +6,7 @@ import {
 } from '../../types/game';
 import { idxOf, inBounds } from '../../engine/cityGenerator';
 import { checkAirportClearway } from '../../engine/city/airportGen';
-import { isAtGradeRegionalCrossingTile } from '../../engine/city/genHelpers';
+import { isAtGradeRegionalCrossingTile } from '../../engine/city/roadAndCrossingHelpers';
 import {
   canPlaceMixedStreetcarAt,
   computeStreetcarStretchPath,

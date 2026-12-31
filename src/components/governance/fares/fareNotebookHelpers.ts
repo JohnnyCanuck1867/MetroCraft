@@ -29,11 +29,10 @@ export interface DragToolState {
 
 export type CustomPageSection =
   | 'checklist'
-  | 'short_hop'
+  | 'pricing'
   | 'concessions'
-  | 'passes'
-  | 'modifiers'
-  | 'zones'
+  | 'zones_map'
+  | 'zones_rules'
   | 'receipts';
 
 export interface BookPageSlot {
@@ -56,15 +55,20 @@ export function getCustomWorksheetSections(draft?: FareNotebookSnapshot): Custom
     hasMonthly ||
     Boolean(draft.annualPassEnabled) ||
     draft.fareCapMode !== 'none';
+  const hasPricing =
+    cfg.shortHopEnabled ||
+    (anyPassOrCap && cfg.passesEnabled) ||
+    cfg.distanceEnabled ||
+    cfg.modeMultipliersEnabled ||
+    cfg.peakEnabled;
 
   const sections: CustomPageSection[] = [];
-  if (cfg.shortHopEnabled) sections.push('short_hop');
+  if (hasPricing) sections.push('pricing');
   if (concOn && cfg.concessionsEnabled) sections.push('concessions');
-  if (anyPassOrCap && cfg.passesEnabled) sections.push('passes');
-  if (cfg.distanceEnabled || cfg.modeMultipliersEnabled || cfg.peakEnabled) {
-    sections.push('modifiers');
+  if (cfg.zonesEnabled) {
+    sections.push('zones_map');
+    sections.push('zones_rules');
   }
-  if (cfg.zonesEnabled) sections.push('zones');
   return sections;
 }
 

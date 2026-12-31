@@ -11,7 +11,7 @@ import {
   isSurfaceRoadTier,
 } from '../../types/game';
 import { idxOf, inBounds } from '../cityGenerator';
-import { isAtGradeRegionalCrossingTile } from '../city/genHelpers';
+import { isAtGradeRegionalCrossingTile } from '../city/roadAndCrossingHelpers';
 import { EDGE_DELTAS } from '../terminals';
 
 /**

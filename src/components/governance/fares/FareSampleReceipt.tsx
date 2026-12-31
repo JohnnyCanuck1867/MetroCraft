@@ -5,6 +5,7 @@ import {
   clampZurichZoneCount,
   computeRiderGroupFare,
   formatGameDateShort,
+  formatShortHopHours,
   getEnabledRiderGroups,
   getModelLabel,
   getRiderGroupLabel,
@@ -261,10 +262,10 @@ export function computeSampleReceipt(
 
     if (idx === 0 && shortHopOn) {
       tripTitle = 'Short-Hop · Local Stops';
-      routeSummary = `Within nearby stops (${shortHopMin} min validity)`;
+      routeSummary = `Within nearby stops (${formatShortHopHours(shortHopMin)} validity)`;
       sampleTimeOnly = '11:15 AM';
       lines.push({
-        label: `Short-Hop Ticket (${shortHopMin} min)`,
+        label: `Short-Hop Ticket (${formatShortHopHours(shortHopMin)})`,
         sublabel: 'Local stop hop',
         amount: shortHopPrice,
       });

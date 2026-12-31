@@ -49,14 +49,34 @@ export function useDraggableWindow(
   }, [resetKey, resetOffset]);
 
   useEffect(() => {
-    const onResize = () => resetOffset();
-    window.addEventListener('resize', onResize);
-    window.addEventListener('orientationchange', onResize);
-    return () => {
-      window.removeEventListener('resize', onResize);
-      window.removeEventListener('orientationchange', onResize);
+    const clampToViewport = () => {
+      const el = windowRef.current;
+      if (!el) return;
+      const cur = offsetRef.current;
+      if (cur.x === 0 && cur.y === 0) return;
+      const rect = el.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const pad = 8;
+      let dx = 0;
+      let dy = 0;
+      if (rect.left < pad) dx = pad - rect.left;
+      else if (rect.right > vw - pad) dx = vw - pad - rect.right;
+      if (rect.top < pad) dy = pad - rect.top;
+      else if (rect.top > vh - 56) dy = vh - 56 - rect.top;
+      if (dx !== 0 || dy !== 0) {
+        const next = { x: Math.round(cur.x + dx), y: Math.round(cur.y + dy) };
+        offsetRef.current = next;
+        setOffset(next);
+      }
     };
-  }, [resetOffset]);
+    window.addEventListener('resize', clampToViewport);
+    window.addEventListener('orientationchange', resetOffset);
+    return () => {
+      window.removeEventListener('resize', clampToViewport);
+      window.removeEventListener('orientationchange', resetOffset);
+    };
+  }, [resetOffset, windowRef]);
 
   useEffect(() => {
     const onPointerMove = (e: PointerEvent) => {

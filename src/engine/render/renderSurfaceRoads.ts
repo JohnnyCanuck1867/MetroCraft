@@ -9,7 +9,7 @@ import {
   isSurfaceRoadTier,
 } from '../../types/game';
 import { idxOf, inBounds } from '../cityGenerator';
-import { getRegionalCrossingTypeAt } from '../city/genHelpers';
+import { getRegionalCrossingTypeAt } from '../city/roadAndCrossingHelpers';
 import {
   getEffectiveSurfaceRoadTierAt,
   getOverpassCrossingRoadTier,

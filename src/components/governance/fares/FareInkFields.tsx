@@ -103,6 +103,7 @@ export const FarePaperNumberField: React.FC<FarePaperNumberFieldProps> = ({
 
   const displayStr = focused ? text : isDirty ? formatNum(value, decimals) : '';
   const widthChars = Math.max(4, Math.max(displayStr.length, formatNum(originalValue, decimals).length));
+  const suffixGap = /^[a-zA-Z]/.test(suffix.trim()) ? 'ml-1.5' : 'ml-[1px]';
 
   return (
     <div
@@ -212,17 +213,17 @@ export const FarePaperNumberField: React.FC<FarePaperNumberFieldProps> = ({
                   (e.target as HTMLInputElement).blur();
                 }
               }}
-              className="bg-transparent text-right focus:outline-none select-text font-handwriting text-[16px] leading-[1.05] text-[#1d4ed8] font-bold placeholder:font-mono-num placeholder:text-[11.5px] placeholder:font-bold placeholder:text-[#b91c1c]/40"
+              className="bg-transparent text-right pr-[2px] focus:outline-none select-text font-handwriting text-[16px] leading-[1.05] text-[#1d4ed8] font-bold placeholder:font-mono-num placeholder:text-[11.5px] placeholder:font-bold placeholder:text-[#b91c1c]/40"
             />
             {suffix && (
               <span
-                className={`text-[10px] leading-none ml-[1px] select-none whitespace-nowrap ${
+                className={`text-[10px] leading-none ${suffixGap} select-none whitespace-nowrap ${
                   isDirty || focused
                     ? 'font-handwriting text-[#1d4ed8] text-[13px]'
                     : 'font-mono-num text-[#b91c1c]/45 font-bold'
                 }`}
               >
-                {suffix}
+                {suffix.trim()}
               </span>
             )}
           </label>

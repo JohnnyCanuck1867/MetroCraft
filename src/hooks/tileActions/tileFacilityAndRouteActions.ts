@@ -14,7 +14,7 @@ import {
   resolveStreetTierFacilityName,
 } from '../../engine/pathfinding';
 import { checkAirportClearway } from '../../engine/city/airportGen';
-import { isNearAtGradeRegionalCrossing, isOnRegionalRailCrossingTile } from '../../engine/city/genHelpers';
+import { isNearAtGradeRegionalCrossing, isOnRegionalRailCrossingTile } from '../../engine/city/roadAndCrossingHelpers';
 import { recomputeAccessibilityAndDemand } from '../../engine/simulation';
 import {
   areTiles8Contiguous,

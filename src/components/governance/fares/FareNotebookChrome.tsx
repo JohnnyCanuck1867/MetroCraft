@@ -101,10 +101,10 @@ export const FareTopBezel: React.FC<FareTopBezelProps> = ({
                   type="button"
                   onClick={onCloseModal}
                   aria-label="Close"
-                  title="Close Fare Policy"
-                  className="inline-flex items-center justify-center w-[18px] h-[16px] rounded border border-zinc-950 bg-[#273142] hover:bg-[#334155] text-slate-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] cursor-pointer shrink-0"
+                  title="Close Fare Policy (Esc)"
+                  className="inline-flex items-center justify-center w-[18px] h-[16px] sm:w-[22px] sm:h-[20px] rounded border border-zinc-950 bg-[#273142] hover:bg-[#334155] text-slate-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] cursor-pointer shrink-0"
                 >
-                  <X className="w-2.5 h-2.5" />
+                  <X className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
                 </button>
               )}
             </div>
@@ -184,8 +184,8 @@ export const FareClosedCover: React.FC<FareClosedCoverProps> = ({
 }) => (
   <div className="relative flex items-stretch justify-center pr-[28px] sm:pr-[32px]">
     <div className="relative w-5 shrink-0 flex flex-col justify-evenly py-3 -mr-4 z-20 pointer-events-none">
-      {/* Protruding blue pen cap tip aligned with the thin top tabs while cover is closed */}
-      <div className="absolute left-[calc(50%+4px)] -translate-x-1/2 -top-[22px] h-[23px] w-[20px] overflow-hidden z-10 flex items-start justify-center drop-shadow-[0_2px_3px_rgba(0,0,0,0.52)]">
+      {/* Protruding blue pen cap tip aligned neatly below the bezel while cover is closed */}
+      <div className="absolute left-[calc(50%+4px)] -translate-x-1/2 -top-[14px] h-[16px] w-[20px] overflow-hidden z-10 flex items-start justify-center drop-shadow-[0_2px_3px_rgba(0,0,0,0.52)]">
         <BluePenSvg className="w-[18px] h-[430px] shrink-0" />
       </div>
       <div className="relative z-20 flex-1 flex flex-col justify-evenly">
@@ -207,9 +207,9 @@ export const FareClosedCover: React.FC<FareClosedCoverProps> = ({
       onClick={() => onOpenToTab('guide', 1)}
       aria-label="Open FareCraft — MetroCraft Official Fare Policy Manual"
       title="Tap cover or side tab to open"
-      className="group relative flex-1 h-[456px] overflow-hidden rounded-r-xl rounded-l-sm border-2 border-[#0b1220] bg-black pl-[18px] cursor-pointer transition-transform hover:scale-[1.005] active:scale-[0.995] shadow-[0_14px_28px_rgba(0,0,0,0.68)]"
+      className="group relative flex-1 min-w-0 aspect-[2/3] max-h-[456px] overflow-hidden rounded-r-xl rounded-l-sm border-2 border-[#0b1220] bg-[#090d16] pl-[10px] cursor-pointer transition-transform hover:scale-[1.005] active:scale-[0.995] shadow-[0_14px_28px_rgba(0,0,0,0.68)]"
     >
-      {/* Full cover artwork shifted slightly right of spiral coils */}
+      {/* Full 831×1248 cover artwork preserved at portrait ratio */}
       <img
         src="/assets/farecraft-cover.png"
         alt="FareCraft — MetroCraft Official Fare Policy Manual"

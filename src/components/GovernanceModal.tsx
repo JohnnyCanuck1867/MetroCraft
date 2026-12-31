@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AgencySettings,
   DefaultRouteColors,
@@ -117,6 +117,15 @@ export const GovernanceModal: React.FC<GovernanceModalProps> = ({
     setActiveTab(next);
   };
 
+  useEffect(() => {
+    const onGovEscape = (e: Event) => {
+      e.preventDefault();
+      requestClose();
+    };
+    window.addEventListener('mc:governance-escape', onGovEscape);
+    return () => window.removeEventListener('mc:governance-escape', onGovEscape);
+  });
+
   const units = gameState.settings?.units || 'metric';
   const clockFmt = gameState.settings?.clockFormat || '24h';
   const toggleHelp = (key: string) =>
@@ -156,7 +165,11 @@ export const GovernanceModal: React.FC<GovernanceModalProps> = ({
         ref={modalRef}
         style={dragStyle}
         className={`w-full ${
-          activeTab === 'schedule' ? 'max-w-5xl' : 'max-w-2xl'
+          activeTab === 'schedule'
+            ? 'max-w-5xl'
+            : isCompactSandboxFares && !showSandboxFareTabs
+            ? 'max-w-[496px]'
+            : 'max-w-2xl'
         } transition-[max-width] duration-150`}
       >
         <ConsolePlate

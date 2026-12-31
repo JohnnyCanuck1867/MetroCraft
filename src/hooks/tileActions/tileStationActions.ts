@@ -11,7 +11,7 @@ import { checkAirportClearway } from '../../engine/city/airportGen';
 import {
   isNearAtGradeRegionalCrossing,
   isOnRegionalRailCrossingTile,
-} from '../../engine/city/genHelpers';
+} from '../../engine/city/roadAndCrossingHelpers';
 import { resolveStreetTierFacilityName } from '../../engine/pathfinding';
 import { recomputeAccessibilityAndDemand } from '../../engine/simulation';
 import {

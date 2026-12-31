@@ -355,7 +355,7 @@ export const FareClippedReceiptPage: React.FC<FareClippedReceiptPageProps> = ({
               type="text"
               maxLength={28}
               value={schemeName ?? ''}
-              placeholder="Write or roll a name..."
+              placeholder="Write or tap Random..."
               aria-label="Custom model name"
               onChange={(e) => onChangeSchemeName?.(e.target.value.slice(0, 28))}
               className={`w-full bg-transparent border-b-[1.5px] px-1 pb-[1px] font-handwriting text-[15px] leading-none font-bold text-[#1d4ed8] focus:outline-none select-text placeholder:text-[#b91c1c]/45 placeholder:font-sans placeholder:text-[9.5px] placeholder:font-semibold ${
@@ -371,7 +371,7 @@ export const FareClippedReceiptPage: React.FC<FareClippedReceiptPageProps> = ({
               className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-[3px] rounded-[2px] border border-stone-700 bg-[#fffdf7] hover:bg-amber-50 text-[8px] font-extrabold uppercase tracking-wider text-stone-900 cursor-pointer"
             >
               <Dices className="w-3 h-3 text-[#1d4ed8]" />
-              <span>Roll</span>
+              <span>Random</span>
             </button>
           )}
         </div>

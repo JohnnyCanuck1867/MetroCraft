@@ -79,6 +79,8 @@ export function useCanvasInteraction({
 
   const [hoveredTerminal, setHoveredTerminal] = useState<TerminalOverlayData | null>(null);
   const [terminalPopover, setTerminalPopover] = useState<TerminalOverlayData | null>(null);
+  const [canvasCursor, setCanvasCursor] = useState<string>('default');
+  const canvasDprRef = useRef<number>(1);
 
   const activePointersRef = useRef<Map<number, { clientX: number; clientY: number }>>(new Map());
   const pinchStateRef = useRef<{ dist: number; midX: number; midY: number } | null>(null);
@@ -130,13 +132,16 @@ export function useCanvasInteraction({
       stopPopover?.cluster.id || hoveredStopCluster?.cluster.id || null;
   }, [hoveredStopCluster, stopPopover]);
 
-  // Mobile rotation + viewport resize handler preserving world center (cam.x, cam.y)
+  // Mobile rotation + viewport resize handler preserving world center (cam.x, cam.y) and crisp HiDPI scaling
   useEffect(() => {
     const syncCanvasSize = () => {
       const canvas = canvasRef.current;
       if (!canvas) return;
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
+      const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+      canvasDprRef.current = dpr;
+      canvas.dataset.dpr = String(dpr);
+      canvas.width = Math.round(window.innerWidth * dpr);
+      canvas.height = Math.round(window.innerHeight * dpr);
     };
 
     syncCanvasSize();
@@ -165,8 +170,8 @@ export function useCanvasInteraction({
       const sy = clientY - rect.top;
       const cam = camRef.current;
       return {
-        wx: (sx - canvas.width / 2) / cam.zoom + cam.x,
-        wy: (sy - canvas.height / 2) / cam.zoom + cam.y,
+        wx: (sx - rect.width / 2) / cam.zoom + cam.x,
+        wy: (sy - rect.height / 2) / cam.zoom + cam.y,
       };
     },
     []
@@ -190,8 +195,8 @@ export function useCanvasInteraction({
     const rect = canvas.getBoundingClientRect();
     const cam = camRef.current;
     return {
-      clientX: rect.left + canvas.width / 2 + (wx - cam.x) * cam.zoom,
-      clientY: rect.top + canvas.height / 2 + (wy - cam.y) * cam.zoom,
+      clientX: rect.left + rect.width / 2 + (wx - cam.x) * cam.zoom,
+      clientY: rect.top + rect.height / 2 + (wy - cam.y) * cam.zoom,
     };
   }, []);
 
@@ -473,8 +478,8 @@ export function useCanvasInteraction({
         const prev = pinchStateRef.current;
         if (canvas && prev) {
           const rect = canvas.getBoundingClientRect();
-          const halfW = canvas.width / 2;
-          const halfH = canvas.height / 2;
+          const halfW = rect.width / 2;
+          const halfH = rect.height / 2;
           const cam = camRef.current;
           const anchorWx = (prev.midX - rect.left - halfW) / cam.zoom + cam.x;
           const anchorWy = (prev.midY - rect.top - halfH) / cam.zoom + cam.y;
@@ -512,6 +517,7 @@ export function useCanvasInteraction({
               clientY: e.clientY,
             });
             setHoveredTerminal((prev) => (prev ? null : prev));
+            setCanvasCursor('pointer');
           } else {
             setHoveredStopCluster((prev) => (prev ? null : prev));
             const termHit = tile ? getBusTerminalAtTile(st, tile.x, tile.y) : null;
@@ -528,13 +534,18 @@ export function useCanvasInteraction({
                 clientX: e.clientX,
                 clientY: e.clientY,
               });
+              setCanvasCursor('pointer');
             } else {
               setHoveredTerminal((prev) => (prev ? null : prev));
+              setCanvasCursor('default');
             }
           }
         } else {
           setHoveredStopCluster((prev) => (prev ? null : prev));
           setHoveredTerminal((prev) => (prev ? null : prev));
+          if (e.pointerType !== 'touch') {
+            setCanvasCursor(activeToolRef.current ? 'crosshair' : 'default');
+          }
         }
         return;
       }
@@ -548,8 +559,10 @@ export function useCanvasInteraction({
 
       if (ps.mode === 'pan' || ps.mode === 'pinch') {
         camRef.current.hoverTile = null;
+        if (ps.moved) setCanvasCursor('grabbing');
       } else {
         camRef.current.hoverTile = tile;
+        setCanvasCursor('grabbing');
       }
 
       if (ps.mode === 'drag_waypoint' && tile && ps.moved) {
@@ -662,6 +675,8 @@ export function useCanvasInteraction({
       ps.waypointIdx = -1;
       if (e.pointerType === 'touch') {
         camRef.current.hoverTile = null;
+      } else {
+        setCanvasCursor(activeToolRef.current ? 'crosshair' : 'default');
       }
 
       if (e.type !== 'pointercancel' && !wasMoved && mode === 'pan') {
@@ -696,8 +711,22 @@ export function useCanvasInteraction({
   );
 
   const handleWheelZoom = useCallback((e: React.WheelEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    const cam = camRef.current;
     const factor = e.deltaY < 0 ? 1.12 : 0.89;
-    camRef.current.zoom = Math.max(0.1, Math.min(2.6, camRef.current.zoom * factor));
+    const nextZoom = Math.max(0.1, Math.min(2.6, cam.zoom * factor));
+    if (canvas && nextZoom !== cam.zoom) {
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left - rect.width / 2;
+      const sy = e.clientY - rect.top - rect.height / 2;
+      const wx = sx / cam.zoom + cam.x;
+      const wy = sy / cam.zoom + cam.y;
+      cam.zoom = nextZoom;
+      cam.x = Math.max(0, Math.min(GRID_W * TILE_SIZE, wx - sx / nextZoom));
+      cam.y = Math.max(0, Math.min(GRID_H * TILE_SIZE, wy - sy / nextZoom));
+    } else {
+      cam.zoom = nextZoom;
+    }
   }, []);
 
   const handleCanvasDoubleClick = useCallback(
@@ -747,6 +776,7 @@ export function useCanvasInteraction({
     const onKeyDown = (e: KeyboardEvent) => {
       markKeyboardDetected();
       if (document.body.dataset.rebindCapture === '1') return;
+      if (document.body.dataset.cutawayEditorOpen === '1') return;
       if (isTextEditingTarget(e.target)) return;
       shiftHeld = e.shiftKey;
 
@@ -802,7 +832,11 @@ export function useCanvasInteraction({
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
 
-      if (heldCodes.size > 0 && document.body.dataset.rebindCapture !== '1') {
+      if (
+        heldCodes.size > 0 &&
+        document.body.dataset.rebindCapture !== '1' &&
+        document.body.dataset.cutawayEditorOpen !== '1'
+      ) {
         const b = bindingsRef.current;
         const upCode = parseBinding(b.panUp).code;
         const downCode = parseBinding(b.panDown).code;
@@ -864,6 +898,7 @@ export function useCanvasInteraction({
   return {
     canvasRef,
     camRef,
+    canvasCursor,
     hoveredStopCluster,
     setHoveredStopCluster,
     hoveredStopClusterIdRef,

@@ -21,6 +21,7 @@ interface FareLondonMapProps {
   onPreviewOnMap: () => void;
   showRingOverlay?: boolean;
   onToggleRingOverlay?: () => void;
+  hideHeader?: boolean;
 }
 
 export const FareLondonMap: React.FC<FareLondonMapProps> = ({
@@ -35,6 +36,7 @@ export const FareLondonMap: React.FC<FareLondonMapProps> = ({
   onPreviewOnMap,
   showRingOverlay = false,
   onToggleRingOverlay,
+  hideHeader = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -381,17 +383,19 @@ export const FareLondonMap: React.FC<FareLondonMapProps> = ({
     ((r - LONDON_MIN_RING_RADIUS) / (LONDON_MAX_RING_RADIUS - LONDON_MIN_RING_RADIUS)) * 100;
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col gap-1.5 overflow-hidden">
-      <div className="border-b-2 border-stone-900 pb-0.5 pr-16 flex items-center justify-between gap-2 shrink-0">
-        <h3 className="text-[13.5px] font-extrabold text-stone-950 tracking-tight leading-tight truncate">
-          London Zone Map
-        </h3>
-      </div>
+    <div className="flex-1 min-h-0 flex flex-col gap-1 overflow-hidden">
+      {!hideHeader && (
+        <div className="border-b-2 border-stone-900 pb-0.5 pr-16 flex items-center justify-between gap-2 shrink-0">
+          <h3 className="text-[13.5px] font-extrabold text-stone-950 tracking-tight leading-tight truncate">
+            London Zone Map
+          </h3>
+        </div>
+      )}
 
       {/* Upright 4:3 Sketch Map matching 256×192 city grid — unobstructed */}
       <div
         className={`relative w-full aspect-[4/3] mx-auto shrink-0 rounded-[2px] overflow-hidden shadow-[inset_0_0_0_1px_rgba(41,37,36,0.35)] ${
-          editMode ? 'max-h-[174px]' : 'max-h-[214px]'
+          editMode ? (hideHeader ? 'max-h-[164px]' : 'max-h-[174px]') : hideHeader ? 'max-h-[198px]' : 'max-h-[214px]'
         }`}
       >
         <canvas ref={canvasRef} className="w-full h-full block" />

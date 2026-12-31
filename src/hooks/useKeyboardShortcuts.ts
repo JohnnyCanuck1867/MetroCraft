@@ -418,6 +418,7 @@ export function useKeyboardShortcuts(deps: UseKeyboardShortcutsDeps) {
     const onKeyDown = (e: KeyboardEvent) => {
       markKeyboardDetected();
       if (document.body.dataset.rebindCapture === '1') return;
+      if (document.body.dataset.cutawayEditorOpen === '1') return;
       if (isTextEditingTarget(e.target)) return;
 
       const b = bindingsRef.current;
@@ -425,7 +426,9 @@ export function useKeyboardShortcuts(deps: UseKeyboardShortcutsDeps) {
       // Cancel / Close modal priority
       if (eventMatchesBinding(e, b.cancelAction)) {
         if (governanceTab) {
-          setGovernanceTab(null);
+          const evt = new CustomEvent('mc:governance-escape', { cancelable: true });
+          const allowed = window.dispatchEvent(evt);
+          if (allowed) setGovernanceTab(null);
           e.preventDefault();
           return;
         }

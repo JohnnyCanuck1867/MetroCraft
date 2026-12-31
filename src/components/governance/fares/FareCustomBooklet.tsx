@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { FareNotebookSnapshot, GameState, RiderGroupId } from '../../../types/game';
 import { FareCustomPage } from './FareCustomPage';
@@ -74,6 +74,7 @@ export const FareCustomBooklet: React.FC<FareCustomBookletProps> = ({
 
   const currentSection = safeSections[Math.min(pageIdx, safeSections.length - 1)] || 'receipts';
   const fanLayers = Math.min(3, Math.max(0, safeSections.length - 1));
+  const backdropDownRef = useRef(false);
 
   const goTo = (nextIdx: number) => {
     const clamped = Math.max(0, Math.min(safeSections.length - 1, nextIdx));
@@ -85,16 +86,47 @@ export const FareCustomBooklet: React.FC<FareCustomBookletProps> = ({
     setPageIdx(clamped);
   };
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping = Boolean(
+        target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
+      );
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+        return;
+      }
+      if (isTyping) return;
+      if (e.key === 'ArrowLeft' && pageIdx > 0) {
+        e.preventDefault();
+        goTo(pageIdx - 1);
+      } else if (e.key === 'ArrowRight' && pageIdx < safeSections.length - 1) {
+        e.preventDefault();
+        goTo(pageIdx + 1);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  });
+
   return (
     <div
-      className="absolute inset-0 z-40 flex items-center justify-center p-2.5 sm:p-4 bg-stone-950/38 backdrop-blur-[1px] rounded-[4px]"
-      onClick={onClose}
+      className="absolute inset-0 z-40 flex items-center justify-center p-1.5 sm:p-2 bg-stone-950/38 backdrop-blur-[1px] rounded-[4px]"
+      onPointerDown={(e) => {
+        backdropDownRef.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (backdropDownRef.current && e.target === e.currentTarget) onClose();
+        backdropDownRef.current = false;
+      }}
       role="dialog"
       aria-label="Custom Model Staff Mini-Booklet"
     >
       {/* Fanned corner-stapled sheet stack */}
       <div
-        className="relative w-full max-w-[332px] h-[96%] max-h-[430px]"
+        className="relative w-full max-w-[356px] h-[98%] max-h-[446px]"
         onClick={(e) => e.stopPropagation()}
       >
         {fanLayers >= 3 && (
@@ -116,10 +148,10 @@ export const FareCustomBooklet: React.FC<FareCustomBookletProps> = ({
           />
         )}
 
-        {/* Active top stapled sheet with super-quick staple-pivot flip */}
+        {/* Active top stapled sheet with natural folded-back staple-corner pivot */}
         <div
           key={`${currentSection}-${flipAnim.nonce}`}
-          className={`relative w-full h-full rounded-[3px] border border-stone-700 px-3.5 pt-2.5 pb-2 flex flex-col shadow-[0_14px_28px_rgba(0,0,0,0.48)] overflow-hidden ${
+          className={`relative w-full h-full rounded-[3px] border border-stone-700 px-3 pt-2 pb-1.5 flex flex-col shadow-[0_14px_28px_rgba(0,0,0,0.48)] overflow-hidden ${
             flipAnim.nonce > 0
               ? flipAnim.dir === 'next'
                 ? 'animate-booklet-next'
@@ -131,10 +163,49 @@ export const FareCustomBooklet: React.FC<FareCustomBookletProps> = ({
               'repeating-linear-gradient(180deg, transparent 0px, transparent 21px, rgba(120,113,108,0.12) 22px), linear-gradient(180deg, #fcf9f2 0%, #f4eee1 100%)',
           }}
         >
-          {/* Metallic diagonal wire staple in top-left corner */}
+          {/* Subtle paper crease & folded-back corner triangle formed when turning sheets around the staple */}
+          <div
+            className={`absolute top-0 left-0 w-[46px] h-[46px] pointer-events-none z-20 ${
+              flipAnim.nonce > 0
+                ? flipAnim.dir === 'next'
+                  ? 'animate-booklet-fold-next'
+                  : 'animate-booklet-fold-prev'
+                : 'opacity-40'
+            }`}
+            aria-hidden="true"
+          >
+            {/* Soft cast crease shadow directly beneath the diagonal fold */}
+            <svg viewBox="0 0 46 46" className="w-full h-full">
+              <defs>
+                <linearGradient id="stapleFoldBackGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#efe8d6" />
+                  <stop offset="55%" stopColor="#e5dcc5" />
+                  <stop offset="100%" stopColor="#d4c9ad" />
+                </linearGradient>
+                <linearGradient id="stapleCreaseShadow" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="rgba(41,37,36,0.28)" />
+                  <stop offset="45%" stopColor="rgba(41,37,36,0.10)" />
+                  <stop offset="100%" stopColor="rgba(41,37,36,0)" />
+                </linearGradient>
+              </defs>
+              {/* Soft shadow fading southeast from diagonal staple crease */}
+              <polygon points="0,34 34,0 44,0 0,44" fill="url(#stapleCreaseShadow)" />
+              {/* Folded paper triangle pinned cleanly behind the staple */}
+              <polygon
+                points="0,0 32,0 0,32"
+                fill="url(#stapleFoldBackGrad)"
+                stroke="rgba(120,113,108,0.42)"
+                strokeWidth="0.8"
+              />
+              {/* Crisp subtle highlight along the paper bend crease */}
+              <line x1="1" y1="31" x2="31" y2="1" stroke="rgba(255,255,255,0.75)" strokeWidth="1" />
+            </svg>
+          </div>
+
+          {/* Metallic diagonal wire staple pinned cleanly inside the top-left corner */}
           <svg
             viewBox="0 0 28 12"
-            className="absolute top-[7px] left-[5px] w-7 h-3 -rotate-[32deg] pointer-events-none z-20 drop-shadow-[0_1px_1px_rgba(0,0,0,0.45)]"
+            className="absolute top-[10px] left-[7px] w-6 h-2.5 -rotate-[40deg] pointer-events-none z-30 drop-shadow-[0_1px_1.2px_rgba(0,0,0,0.48)]"
             aria-hidden="true"
           >
             <rect x="2" y="4" width="24" height="3.2" rx="1.6" fill="#475569" />
@@ -143,11 +214,8 @@ export const FareCustomBooklet: React.FC<FareCustomBookletProps> = ({
             <circle cx="24.8" cy="5.6" r="1.4" fill="#334155" />
           </svg>
 
-          {/* Subtle packet top strip + Back to Book button */}
-          <div className="flex items-center justify-between gap-2 pl-5 pb-1 mb-0.5 shrink-0 border-b border-dashed border-stone-400/70">
-            <span className="font-mono-num text-[7.5px] font-bold uppercase tracking-[0.14em] text-stone-600 truncate">
-              Staff Packet · Stapled Draft
-            </span>
+          {/* Minimal right-aligned Back to Book action (no unnecessary header banner) */}
+          <div className="flex items-center justify-end pl-9 pb-0.5 mb-0.5 shrink-0">
             <button
               type="button"
               data-allow-view-click="true"

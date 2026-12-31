@@ -8,7 +8,7 @@ import {
   VEHICLE_SPECS,
 } from '../types/game';
 import { computeCityPopulation, computeWaterFerryPath } from '../engine/cityGenerator';
-import { classifyRegionalCrossings } from '../engine/city/genHelpers';
+import { classifyRegionalCrossings } from '../engine/city/roadAndCrossingHelpers';
 import { generateCityNeighbourhoods } from '../engine/city/neighbourhoodGen';
 import { buildSyncedDepotsForSimTime, getRouteAllocations } from '../engine/fleetMix';
 import { recomputeAccessibilityAndDemand } from '../engine/simulation';

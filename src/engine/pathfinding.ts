@@ -19,8 +19,8 @@ export {
 export {
   autoCloseRouteLoop,
   isRouteClosedLoop,
-  mirrorReturnRouteLoop,
 } from './routing/loopClosure';
+export { mirrorReturnRouteLoop } from './routing/mirrorReturnLoop';
 export * from './stopPlacement';
 export * from './routeMetrics';
 export * from './railConnectivity';

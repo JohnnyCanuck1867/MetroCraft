@@ -27,9 +27,11 @@ export function renderMapCanvas(
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  const w = canvas.width;
-  const h = canvas.height;
+  const dpr = Math.max(1, Math.min(2, Number(canvas.dataset.dpr) || 1));
+  const w = canvas.width / dpr;
+  const h = canvas.height / dpr;
 
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = '#08101e';
   ctx.fillRect(0, 0, w, h);
 

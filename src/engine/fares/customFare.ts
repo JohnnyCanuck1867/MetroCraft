@@ -19,6 +19,7 @@ import {
   clampZurichZoneCount,
   computeZurichTripZoneStats,
   countUnassignedZurichWards,
+  formatShortHopHours,
   normalizeZurichPremiumZones,
 } from './zurichZones';
 import {
@@ -298,7 +299,7 @@ export function summarizeCustomRecipeLine(draft: FareNotebookSnapshot): string {
   const cfg = resolveCustomFareConfig(draft.fareModelPricing.custom);
   const parts: string[] = [];
   if (cfg.zonesEnabled && cfg.activeZoneMode === 'rings') parts.push(`Rings (${cfg.ringCountCache ?? 4})`);
-  else if (cfg.zonesEnabled && cfg.activeZoneMode === 'neighbourhoods') parts.push(`Grid (${cfg.gridCountCache ?? 4})`);
+  else if (cfg.zonesEnabled && cfg.activeZoneMode === 'neighbourhoods') parts.push(`Neighbourhoods (${cfg.gridCountCache ?? 4})`);
   else parts.push('Flat');
   if (cfg.modeMultipliersEnabled) parts.push('Modes');
   if (cfg.distanceEnabled) parts.push('Dist');
@@ -474,9 +475,9 @@ export function buildCustomReceiptDeck(
         slips.length,
         'Short-Hop',
         'Short-Hop Errand',
-        `Nearby stops (${cfg.shortHopMinutes} min limit)`,
+        `Nearby stops (${formatShortHopHours(cfg.shortHopMinutes)} limit)`,
         '10:40 AM',
-        [{ label: `Short-Hop Ticket (${cfg.shortHopMinutes}m)`, amount: cfg.shortHopPrice }]
+        [{ label: `Short-Hop Ticket (${formatShortHopHours(cfg.shortHopMinutes)})`, amount: cfg.shortHopPrice }]
       )
     );
   }
@@ -559,7 +560,7 @@ export function buildCustomReceiptDeck(
       finalize(
         slips.length,
         cfg.premiumZonesEnabled ? 'Zone ★' : 'Cross-Zone',
-        `${cfg.activeZoneMode === 'rings' ? 'Ring' : 'Grid'} Cross-Zone Trip`,
+        `${cfg.activeZoneMode === 'rings' ? 'Ring' : 'Neighbourhood'} Cross-Zone Trip`,
         'Outer Suburb → Central Core',
         '05:40 PM',
         lines

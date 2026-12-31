@@ -5,9 +5,10 @@ export {
   computeCivilCurveSpeed,
   getVehicleCurveCompatibility,
   getAnchorConstraint,
-  snapCurvedWaypointTile,
   sampleSubLegPolyline,
 } from './tracks/trackCurveGeometry';
+
+export { snapCurvedWaypointTile } from './tracks/trackWaypointChaining';
 
 export {
   type CorridorPlanResult,
@@ -15,11 +16,14 @@ export {
   type TrackTechSpecsInfo,
   isFreeformCurvedSpec,
   planCurvedCorridor,
+} from './tracks/trackCorridorPlanning';
+
+export {
   sampleCorridorPointAtDistance,
   commitCurvedCorridor,
   findTrackWideningSpan,
   inspectTrackAtTile,
-} from './tracks/trackCorridorPlanning';
+} from './tracks/trackWideningAndInspect';
 
 export {
   archiveMajorCorridorProject,

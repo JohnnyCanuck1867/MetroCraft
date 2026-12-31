@@ -93,6 +93,11 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
       st.portals.splice(porIdx, 1);
     }
 
+    const islandsBefore = st.safetyIslands.length;
+    const loopsBefore = st.loops.length;
+    const parkRidesBefore = st.parkRides.length;
+    const kissRidesBefore = (st.kissRides || []).length;
+    let bikeHubRemoved = false;
     const viewTier = activeElevationView === 'all' ? null : Number(activeElevationView);
     const trBefore = st.tracks.length;
     let redevSalvageNote: string | undefined;
@@ -177,6 +182,7 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
     for (const s of st.stations) {
       if (s.bikeHubTile && s.bikeHubTile.x === tx && s.bikeHubTile.y === ty) {
         s.bikeHubTile = null;
+        bikeHubRemoved = true;
         refundedM += (INFRA_SPECS.bike_hub.cost || 0.45) * 0.5;
       }
     }
@@ -248,7 +254,20 @@ export function handleTrackAndStationTool(ctx: TileToolContext): boolean {
       }
     }
 
-    if (refundedM > 0 || trBefore !== st.tracks.length || btIdx >= 0) {
+    const removedAny =
+      refundedM > 0 ||
+      trBefore !== st.tracks.length ||
+      btIdx >= 0 ||
+      depIdx >= 0 ||
+      stIdx >= 0 ||
+      porIdx >= 0 ||
+      islandsBefore !== st.safetyIslands.length ||
+      loopsBefore !== st.loops.length ||
+      parkRidesBefore !== st.parkRides.length ||
+      kissRidesBefore !== (st.kissRides || []).length ||
+      bikeHubRemoved;
+
+    if (removedAny) {
       if (st.gameMode === 'budget' && refundedM > 0) {
         st.treasury += refundedM;
         recordLedgerEntry(st, 'infra', 'Demolish Salvage', refundedM);
